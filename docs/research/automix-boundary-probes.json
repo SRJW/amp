@@ -1,0 +1,58 @@
+{
+  "scope": "Mathematical/static audit, not rendered audio or Apple implementation",
+  "source": "Amp/Core/Playback/SmartBlendAutoMix.swift",
+  "period_compatibility_tolerances": {
+    "direct": 0.14,
+    "half_double": 0.11
+  },
+  "tempo_cases": [
+    {
+      "outgoing_bpm": 120,
+      "incoming_bpm": 120,
+      "accepted_by_period_compatibility": true,
+      "overlap_seconds": 4,
+      "extra_incoming_beats_after_overlap": 0.0,
+      "eighth_beat_timestamp_difference_ms": 0.0,
+      "required_incoming_rate_to_match_outgoing": 1.0
+    },
+    {
+      "outgoing_bpm": 120,
+      "incoming_bpm": 128,
+      "accepted_by_period_compatibility": true,
+      "overlap_seconds": 4,
+      "extra_incoming_beats_after_overlap": 0.5333333333333333,
+      "eighth_beat_timestamp_difference_ms": 250.0,
+      "required_incoming_rate_to_match_outgoing": 0.9375
+    },
+    {
+      "outgoing_bpm": 120,
+      "incoming_bpm": 136,
+      "accepted_by_period_compatibility": true,
+      "overlap_seconds": 4,
+      "extra_incoming_beats_after_overlap": 1.0666666666666667,
+      "eighth_beat_timestamp_difference_ms": 470.58823529411757,
+      "required_incoming_rate_to_match_outgoing": 0.8823529411764706
+    },
+    {
+      "outgoing_bpm": 128,
+      "incoming_bpm": 92,
+      "accepted_by_period_compatibility": false,
+      "overlap_seconds": 4,
+      "extra_incoming_beats_after_overlap": -2.4,
+      "eighth_beat_timestamp_difference_ms": 1467.391304347826,
+      "required_incoming_rate_to_match_outgoing": 1.391304347826087
+    }
+  ],
+  "midpoint_unfiltered_gain": {
+    "outgoing": 0.944,
+    "incoming": 0.944,
+    "uncorrelated_power_change_db": 2.5097398426011908,
+    "identical_in_phase_signal_change_db": 5.520039799241002,
+    "qualification": "Gain envelopes only. Real EQ/filtering, signal correlation and material affect the result."
+  },
+  "tempo_hint_without_audio": {
+    "phase_ms": 0.0,
+    "confidence": 0.45,
+    "qualification": "Static source audit of the missing-audio hint fallback, not confidence measured on musical audio."
+  }
+}
