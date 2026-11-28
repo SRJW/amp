@@ -204,6 +204,8 @@ Persistencia existente a conservar: `settings.json`, `sound.json`, el JSON de tr
 
 ## 10. Orden de ejecución recomendado
 
+Antes de esta reestructuración, revisar los bloqueos transversales de [la auditoría del resto de amp](app-wide-audit.md), especialmente persistencia, identidad de archivos, transporte y tipografía nativa. Cambiar la ubicación de un control no resuelve esos comportamientos.
+
 1. **Veracidad y resets:** corregir S01–S03, separar restauraciones y distinguir configuración/estado efectivo. Sin tocar las preferencias del usuario por migración de UI.
 2. **Reubicar funciones existentes:** entrada de Now Playing, botones separados, widgets fuera de About, sonido unificado, waveform/visualizador juntos y enlace a personalizar Library. Mantener accesos contextuales.
 3. **Extraer páginas/componentes:** separar el archivo grande sin duplicar bindings, rutas o stores. Mantener tests de navegación y estados.

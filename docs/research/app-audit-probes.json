@@ -1,0 +1,54 @@
+{
+  "scope": "Audit evidence; no app files or user data are modified",
+  "rename": {
+    "method": "Actual checked-in SQLite schema plus a Python port of the pure identity hash; not an iOS scanner run",
+    "old_id": 7264987569336261966,
+    "renamed_id": -6259637583438011213,
+    "visible_playlist_entries_before": 1,
+    "visible_playlist_entries_after": 0,
+    "stored_playlist_references_after": 1,
+    "renamed_song_favorite": 0,
+    "stats_linked_to_new_id": 0,
+    "bookmarks_linked_to_new_id": 0
+  },
+  "end_of_track_timer": {
+    "method": "Static guard verification and illustrative event model, not rendered audio",
+    "events": [
+      "A is current; end-of-track timer is armed",
+      "Automatic mix starts B before A finishes",
+      "Pending transition commits current entry B",
+      "Engine retires outgoing A without forwarding its completion as a current-entry end",
+      "Any already queued A callback is rejected by the current-entry guard before timer handling"
+    ],
+    "result": "End-of-track stopping is not enforced at that mixed A/B boundary"
+  },
+  "alphabet": {
+    "method": "Illustration of first-letter anchors for an already nonalphabetical list",
+    "current_order": [
+      "Zulu",
+      "Alpha",
+      "Zebra",
+      "Beta"
+    ],
+    "anchors": {
+      "Z": 0,
+      "A": 1,
+      "B": 3
+    },
+    "alphabetical_rail_target_rows": [
+      1,
+      3,
+      0
+    ],
+    "monotonic": false,
+    "result": "The Z group is split across rows 0 and 2; the alphabetical rail is not a contiguous section index"
+  },
+  "source_sha256": {
+    "Amp/Core/Database/LibraryDatabase.swift": "f982fa5c43ae26444ca948a4240bdde5d66a1edde7746f60f006c93d160e1a6d",
+    "Amp/Core/Library/LibraryScanner.swift": "d8f43057b08a0bcb6f274c96c76aef9393c2e593c15f85c64db3a1d723d354e2",
+    "Amp/Core/Library/ArtistIdentity.swift": "926867847e73d9600f374134b45f7e401ef19810cd56bb773b7174385743e903",
+    "Amp/Core/Playback/PlayerController.swift": "9d1850547746a03d2c00dff4d83d30a740089602b05fbf98c3b21416f75c7abd",
+    "Amp/Core/Playback/AudioEngine.swift": "58a31855e065af77824b0f4eba07d182e5b0475db1f2c13211aac3b3941de2f3",
+    "Amp/Features/Library/SongAlphabetNavigation.swift": "5313f01661e7694e11b7132ff0c88c72e7cd7c0274340dab801caa1df32e1ef8"
+  }
+}
