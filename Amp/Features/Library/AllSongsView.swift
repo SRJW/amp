@@ -167,18 +167,7 @@ struct AllSongsView: View {
             ) {
                 VStack(alignment: .leading, spacing: Spacing.md) {
                     header
-                    if showsFilters { filters }
-                    if showsSearch {
-                        VStack(spacing: Spacing.sm) {
-                            GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,
-                                             close: closeSearch, identifier: "sectionSearchField", historyScope: "songs")
-                            if query.trimmed.isEmpty {
-                                RecentSearchesView(scope: "songs") { query = $0; searchFocused = true }
-                            }
-                        }
-                        .padding(.horizontal, Spacing.gutter)
-                        .task { searchFocused = true }
-                    }
+                    if showsFilters || hasFilters { filters }
                     if selecting { selectionActions }
                     if category == .recentlyPlayed { recentCollections }
                     if let effectiveSongs, (hasFilters || !query.trimmed.isEmpty) {
@@ -301,18 +290,45 @@ struct AllSongsView: View {
     }
 
     private var header: some View {
-        CategoryHeader(title: title, icon: folderPath == nil ? category.icon : "folder", count: (results ?? scopedSongs).count,
-                       selecting: selecting,
-                       shuffle: { dismissSearchKeyboard(); actions.playShuffled(results ?? [], source: playbackSource) },
-                       play: { dismissSearchKeyboard(); actions.playInOrder(results ?? [], source: playbackSource) },
-                       search: { showsSearch = true; searchFocused = true },
-                       select: { selecting.toggle(); if !selecting { selected.removeAll() } }) {
-            Picker(L("Sort by"), selection: $sort) {
-                ForEach(LibrarySort.songs, id: \.rawValue) { Text(L($0.label)).tag($0.rawValue) }
+        CategoryHeader(
+            title: title,
+            icon: folderPath == nil ? category.icon : "folder",
+            count: (results ?? scopedSongs).count,
+            selecting: selecting,
+            shuffle: { dismissSearchKeyboard(); actions.playShuffled(results ?? [], source: playbackSource) },
+            play: { dismissSearchKeyboard(); actions.playInOrder(results ?? [], source: playbackSource) },
+            search: { showsSearch = true; searchFocused = true },
+            select: { selecting.toggle(); if !selecting { selected.removeAll() } },
+            options: {
+                Picker(L("Sort by"), selection: $sort) {
+                    ForEach(LibrarySort.songs, id: \.rawValue) { Text(L($0.label)).tag($0.rawValue) }
+                }
+                Divider()
+                Button(showsFilters ? L("Hide filters") : L("Show filters"), systemImage: "line.3.horizontal.decrease") {
+                    showsFilters.toggle()
+                }
+                if hasFilters {
+                    Button(L("Clear filters"), systemImage: "xmark.circle", role: .destructive) {
+                        added = .any; genre = ""; mood = .all; format = ""
+                    }
+                }
+                Divider()
+                Button(L("Import music"), systemImage: "plus") { router.showsImporter = true }
+            },
+            isSearching: showsSearch,
+            filtersActive: showsFilters || hasFilters,
+            onToggleFilters: { showsFilters.toggle() },
+            searchContent: {
+                VStack(spacing: Spacing.sm) {
+                    GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,
+                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs")
+                    if query.trimmed.isEmpty {
+                        RecentSearchesView(scope: "songs") { query = $0; searchFocused = true }
+                    }
+                }
+                .task { searchFocused = true }
             }
-            Button(showsFilters ? L("Hide filters") : L("Show filters"), systemImage: "line.3.horizontal.decrease") { showsFilters.toggle() }
-            Button(L("Import music"), systemImage: "plus") { router.showsImporter = true }
-        }
+        )
     }
 
     @ViewBuilder private var recentCollections: some View {
@@ -333,10 +349,16 @@ struct AllSongsView: View {
     }
 
     private var filters: some View {
-        let columns = [GridItem(.flexible(), spacing: Spacing.sm), GridItem(.flexible(), spacing: Spacing.sm)]
-        return VStack(alignment: .leading, spacing: Spacing.sm) {
-            GlassGroup(spacing: Spacing.sm, enabled: settings.glassEnabled) {
-                LazyVGrid(columns: columns, spacing: Spacing.sm) {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassGroup(spacing: Spacing.xs, enabled: settings.glassEnabled) {
+                HStack(spacing: Spacing.xs) {
+                    Menu {
+                        Picker(L("Sort by"), selection: $sort) {
+                            ForEach(LibrarySort.songs, id: \.rawValue) { Text(L($0.label)).tag($0.rawValue) }
+                        }
+                    } label: {
+                        SongsFilterLabel(title: L((LibrarySort(rawValue: sort) ?? .title).shortLabel), symbol: "arrow.up.arrow.down", active: false)
+                    }
                     Menu {
                         Picker(L("Date added"), selection: $added) {
                             ForEach(SongAddedPeriod.allCases) { Text($0.description).tag($0) }
@@ -362,13 +384,23 @@ struct AllSongsView: View {
                             ForEach(LibraryMood.allCases, id: \.rawValue) { Text($0 == .all ? L("All moods") : $0.label).tag($0) }
                         }
                     } label: { SongsFilterLabel(title: mood == .all ? L("Mood") : mood.label, symbol: "sparkles", active: mood != .all) }
+                    if hasFilters {
+                        Button {
+                            added = .any; genre = ""; mood = .all; format = ""
+                        } label: {
+                            Label(L("Clear filters"), systemImage: "xmark.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.primary)
+                                .padding(.horizontal, Spacing.md)
+                                .frame(minHeight: 38)
+                                .glassCapsule(enabled: settings.glassEnabled, interactive: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.horizontal, Spacing.gutter)
             }
-            if hasFilters {
-                Button(L("Clear filters")) { added = .any; genre = ""; mood = .all; format = "" }
-                    .font(.caption).frame(minHeight: 44)
-            }
-        }.padding(.horizontal, Spacing.gutter)
+        }
     }
 
     private var genreTitle: String {

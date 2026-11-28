@@ -91,7 +91,7 @@ private struct AlbumTrackRow: View {
                     .frame(width: 24, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
                         .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
                         .lineLimit(1)
                     if !song.artist.isBlank {
@@ -100,6 +100,14 @@ private struct AlbumTrackRow: View {
                             .foregroundStyle(palette.onSurfaceVariant)
                             .lineLimit(1)
                     }
+                    HStack(spacing: 4) {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 9, weight: .semibold))
+                        Text(SongRowText.fileDetails(song))
+                            .font(.system(size: 11, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(palette.primary.opacity(0.78))
                 }
                 Spacer(minLength: 0)
             }

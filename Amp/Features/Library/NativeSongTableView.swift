@@ -12,7 +12,7 @@ struct NativeSongRow: Equatable, Sendable {
         let artistBlank = song.artist.isBlank
         let albumBlank = song.album.isBlank
         if !artistBlank && !albumBlank {
-            subtitle = "\(song.artist) - \(song.album)"
+            subtitle = "\(song.artist) · \(song.album)"
         } else if !artistBlank {
             subtitle = song.artist
         } else if !albumBlank {
@@ -405,20 +405,9 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
 
 /// Recycled UIKit cell for song lists: zero SwiftUI view graph overhead, O(1) layout, synchronous cached artwork.
 private final class NativeSongCell: UITableViewCell {
-    /// Crisp vertical 3-dot icon drawn without imageView transform so iOS never stretches it into dashes.
-    private static let verticalEllipsisImage: UIImage = {
-        let size = CGSize(width: 16, height: 18)
-        let renderer = UIGraphicsImageRenderer(size: size)
-        let img = renderer.image { ctx in
-            UIColor.black.setFill()
-            let diameter: CGFloat = 2.8
-            let x = (size.width - diameter) / 2
-            for dy in [-4.8, 0.0, 4.8] as [CGFloat] {
-                let y = (size.height - diameter) / 2 + dy
-                ctx.cgContext.fillEllipse(in: CGRect(x: x, y: y, width: diameter, height: diameter))
-            }
-        }
-        return img.withRenderingMode(.alwaysTemplate)
+    private static let horizontalEllipsisImage: UIImage = {
+        let config = UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
+        return UIImage(systemName: "ellipsis", withConfiguration: config) ?? UIImage()
     }()
 
     private let rowContentView = UIView()
@@ -433,6 +422,7 @@ private final class NativeSongCell: UITableViewCell {
     private let detailsLabel = UILabel()
     private let heartIconView = UIImageView()
     private let moreButton = UIButton(type: .system)
+    private let hairlineView = UIView()
 
     private var selectionWidthConstraint: NSLayoutConstraint!
     private var trailingConstraint: NSLayoutConstraint!
@@ -471,8 +461,9 @@ private final class NativeSongCell: UITableViewCell {
         rowContentView.addSubview(selectionImageView)
 
         artworkContainer.translatesAutoresizingMaskIntoConstraints = false
-        artworkContainer.layer.cornerRadius = 10
+        artworkContainer.layer.cornerRadius = 8
         artworkContainer.layer.cornerCurve = .continuous
+        artworkContainer.layer.borderWidth = 0.5
         artworkContainer.clipsToBounds = true
         artworkContainer.isUserInteractionEnabled = false
         rowContentView.addSubview(artworkContainer)
@@ -488,11 +479,11 @@ private final class NativeSongCell: UITableViewCell {
         artworkImageView.clipsToBounds = true
         artworkContainer.addSubview(artworkImageView)
 
-        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 16, weight: .medium)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.numberOfLines = 1
 
-        subtitleLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
+        subtitleLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
         subtitleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.numberOfLines = 1
 
@@ -529,7 +520,7 @@ private final class NativeSongCell: UITableViewCell {
         rowContentView.addSubview(textStack)
 
         moreButton.translatesAutoresizingMaskIntoConstraints = false
-        moreButton.setImage(Self.verticalEllipsisImage, for: .normal)
+        moreButton.setImage(Self.horizontalEllipsisImage, for: .normal)
         moreButton.imageView?.contentMode = .center
         moreButton.showsMenuAsPrimaryAction = true
         moreButton.accessibilityLabel = L("More options")
@@ -541,9 +532,13 @@ private final class NativeSongCell: UITableViewCell {
         ])
         contentView.addSubview(moreButton)
 
+        hairlineView.translatesAutoresizingMaskIntoConstraints = false
+        hairlineView.isUserInteractionEnabled = false
+        contentView.addSubview(hairlineView)
+
         selectionWidthConstraint = selectionImageView.widthAnchor.constraint(equalToConstant: 0)
-        moreWidthConstraint = moreButton.widthAnchor.constraint(equalToConstant: 30)
-        trailingConstraint = moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4)
+        moreWidthConstraint = moreButton.widthAnchor.constraint(equalToConstant: 36)
+        trailingConstraint = moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6)
 
         NSLayoutConstraint.activate([
             rowContentView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.md),
@@ -558,8 +553,8 @@ private final class NativeSongCell: UITableViewCell {
 
             artworkContainer.leadingAnchor.constraint(equalTo: selectionImageView.trailingAnchor),
             artworkContainer.centerYAnchor.constraint(equalTo: rowContentView.centerYAnchor),
-            artworkContainer.widthAnchor.constraint(equalToConstant: 52),
-            artworkContainer.heightAnchor.constraint(equalToConstant: 52),
+            artworkContainer.widthAnchor.constraint(equalToConstant: 50),
+            artworkContainer.heightAnchor.constraint(equalToConstant: 50),
 
             placeholderImageView.centerXAnchor.constraint(equalTo: artworkContainer.centerXAnchor),
             placeholderImageView.centerYAnchor.constraint(equalTo: artworkContainer.centerYAnchor),
@@ -577,6 +572,11 @@ private final class NativeSongCell: UITableViewCell {
             moreButton.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             moreWidthConstraint,
             moreButton.heightAnchor.constraint(equalToConstant: 44),
+
+            hairlineView.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
+            hairlineView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Spacing.md),
+            hairlineView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            hairlineView.heightAnchor.constraint(equalToConstant: 0.5),
         ])
     }
 
@@ -610,6 +610,8 @@ private final class NativeSongCell: UITableViewCell {
         let surfaceVariant = UIColor(palette.surfaceVariant)
 
         contentView.backgroundColor = isHighlighted ? primary.withAlphaComponent(PlayerButtonConstants.highlightOpacity) : .clear
+        hairlineView.backgroundColor = onSurface.withAlphaComponent(0.13)
+        artworkContainer.layer.borderColor = onSurface.withAlphaComponent(0.08).cgColor
 
         selectionWidthConstraint.constant = selecting ? 36 : 0
         selectionImageView.isHidden = !selecting
@@ -619,11 +621,12 @@ private final class NativeSongCell: UITableViewCell {
         }
 
         moreButton.isHidden = selecting
-        moreWidthConstraint.constant = selecting ? 0 : 30
+        moreWidthConstraint.constant = selecting ? 0 : 36
         trailingConstraint.constant = -trailingInset
-        moreButton.tintColor = onSurfaceVariant.withAlphaComponent(0.75)
+        moreButton.tintColor = onSurfaceVariant.withAlphaComponent(0.85)
 
         titleLabel.text = row.song.title
+        titleLabel.font = .systemFont(ofSize: 16, weight: isCurrent ? .semibold : .medium)
         titleLabel.textColor = isCurrent ? primary : onSurface
         subtitleLabel.text = row.subtitle
         subtitleLabel.textColor = onSurfaceVariant

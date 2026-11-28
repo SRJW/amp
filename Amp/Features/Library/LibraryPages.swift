@@ -126,7 +126,7 @@ struct LibraryOverviewView: View {
                     Button(L("Wi-Fi Transfer"), systemImage: "wifi") { router.open(Tool.wifiTransfer) }
                     Button(L(LibraryCustomizationText.action), systemImage: "slider.horizontal.3", action: customize)
                         .accessibilityIdentifier("customizeLibrary")
-                } label: { Image(systemName: "ellipsis").rotationEffect(.degrees(90)).frame(width: 44, height: 44) }
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
                 .accessibilityLabel(L("Library options"))
             }
         }

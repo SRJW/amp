@@ -103,10 +103,7 @@ enum SongRowText {
         } else {
             format = ext.isEmpty ? (codec.isEmpty ? "audio" : codec) : ext
         }
-        var details = [format]
-        if song.bitrate > 0 { details.append(MediaFormats.bitrateText(song.bitrate)) }
-        if song.sampleRate > 0 { details.append(MediaFormats.sampleRateText(song.sampleRate)) }
-        return (song.durationMs > 0 ? formatDuration(song.durationMs) : "–:–") + " | " + details.joined(separator: " · ")
+        return (song.durationMs > 0 ? formatDuration(song.durationMs) : "–:–") + " | " + format
     }
     static func accessibilityLabel(_ song: Song, includingFileDetails: Bool) -> String {
         var parts = [song.title, song.artist]
@@ -116,15 +113,16 @@ enum SongRowText {
 }
 
 /// A track in a list: artwork (or track number), title (highlighted when playing), "artist · album",
-/// a heart and the actions menu.
+/// format details without bitrate, favorite star, horizontal options menu, and iOS hairline divider.
 struct TrackRow: View {
     let song: Song
     let isCurrent: Bool
     var showTrackNumber = false
     var displayTrackNumber: Int? = nil
     var subtitle: String?
-    var showsFileDetails = false
+    var showsFileDetails = true
     var showsActions = true
+    var showsDivider = true
     var artworkURL: URL? = nil
     let actions: SongActions
     let onTap: () -> Void
@@ -133,96 +131,105 @@ struct TrackRow: View {
     @State private var swipe: CGFloat = 0
 
     var body: some View {
-        HStack(spacing: 4) {
-            // One native recognizer pair owns playback taps and row swipes. The tap waits
-            // for the horizontal pan to fail, so releasing a swipe cannot play this song.
-            HStack(spacing: Spacing.md) {
-                leading
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(song.title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
-                        .lineLimit(1)
-                    Text(subtitle ?? [song.artist, song.album].filter { !$0.isBlank }.joined(separator: " - "))
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(palette.onSurfaceVariant)
-                        .lineLimit(1)
-                    if showsFileDetails {
-                        HStack(spacing: 4) {
-                            Image(systemName: "music.note")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text(SongRowText.fileDetails(song))
-                                .font(.system(size: 11, weight: .medium))
-                                .lineLimit(1)
-                            if song.isFavorite {
-                                Image(systemName: "star.fill")
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                // One native recognizer pair owns playback taps and row swipes. The tap waits
+                // for the horizontal pan to fail, so releasing a swipe cannot play this song.
+                HStack(spacing: Spacing.md) {
+                    leading
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(song.title)
+                            .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
+                            .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
+                            .lineLimit(1)
+                        Text(subtitle ?? [song.artist, song.album].filter { !$0.isBlank }.joined(separator: " · "))
+                            .font(.system(size: 13.5, weight: .regular))
+                            .foregroundStyle(palette.onSurfaceVariant)
+                            .lineLimit(1)
+                        if showsFileDetails {
+                            HStack(spacing: 4) {
+                                Image(systemName: "music.note")
                                     .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(palette.primary)
+                                Text(SongRowText.fileDetails(song))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .lineLimit(1)
+                                if song.isFavorite {
+                                    Image(systemName: "star.fill")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(palette.primary)
+                                }
                             }
+                            .foregroundStyle(palette.primary.opacity(0.78))
+                        } else if song.isFavorite {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(palette.primary)
                         }
-                        .foregroundStyle(palette.primary.opacity(0.78))
-                    } else if song.isFavorite {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(palette.primary)
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-            .overlay {
-                PanInteraction(canBegin: { _, delta in HorizontalGestureIntent.accepts(delta) },
-                               change: { sample in
-                                   var transaction = Transaction()
-                                   transaction.disablesAnimations = true
-                                   withTransaction(transaction) { swipe = sample.translation.width.clamped(-112, 112) }
-                               },
-                               end: { sample in
-                                   resetSwipe()
-                                   switch SongSwipeAction.committed(translation: sample.translation, startedHorizontally: true) {
-                                   case .queue: actions.addToQueue(song)
-                                   case .like: actions.toggleFavorite(song)
-                                   case nil: break
-                                   }
-                               },
-                               cancel: resetSwipe,
-                               tap: { _ in onTap() })
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SongRowText.accessibilityLabel(song, includingFileDetails: showsFileDetails))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onTap() }
-            if showsActions {
-                Menu {
-                    SongActionItems(song: song, actions: actions)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 13, weight: .semibold))
-                        .rotationEffect(.degrees(90))
-                        .foregroundStyle(palette.onSurfaceVariant.opacity(0.75))
-                        .frame(width: 26, height: 44)
-                        .contentShape(Rectangle())
+                .contentShape(Rectangle())
+                .overlay {
+                    PanInteraction(canBegin: { _, delta in HorizontalGestureIntent.accepts(delta) },
+                                   change: { sample in
+                                       var transaction = Transaction()
+                                       transaction.disablesAnimations = true
+                                       withTransaction(transaction) { swipe = sample.translation.width.clamped(-112, 112) }
+                                   },
+                                   end: { sample in
+                                       resetSwipe()
+                                       switch SongSwipeAction.committed(translation: sample.translation, startedHorizontally: true) {
+                                       case .queue: actions.addToQueue(song)
+                                       case .like: actions.toggleFavorite(song)
+                                       case nil: break
+                                       }
+                                   },
+                                   cancel: resetSwipe,
+                                   tap: { _ in onTap() })
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .accessibilityLabel(L("More options"))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(SongRowText.accessibilityLabel(song, includingFileDetails: showsFileDetails))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onTap() }
+                if showsActions {
+                    Menu {
+                        SongActionItems(song: song, actions: actions)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(palette.onSurfaceVariant.opacity(0.85))
+                            .frame(width: 36, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("More options"))
+                }
             }
-        }
-        .padding(.leading, Spacing.md)
-        .padding(.trailing, showsActions ? 4 : Spacing.md)
-        .padding(.vertical, 6)
-        .offset(x: swipe)
-        .background(alignment: swipe >= 0 ? .leading : .trailing) {
-            if swipe != 0 {
-                Image(systemName: swipe > 0 ? "text.badge.plus" : (song.isFavorite ? "star.slash" : "star.fill"))
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(palette.primary)
-                    .frame(width: 64)
-                    .frame(maxHeight: .infinity)
-                    .background(palette.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
-                    .opacity(min(Double(abs(swipe) / 60), 1))
-                    .frame(width: abs(swipe), alignment: swipe > 0 ? .leading : .trailing)
-                    .clipped()
+            .padding(.leading, Spacing.md)
+            .padding(.trailing, showsActions ? Spacing.xs : Spacing.md)
+            .padding(.vertical, 7)
+            .offset(x: swipe)
+            .background(alignment: swipe >= 0 ? .leading : .trailing) {
+                if swipe != 0 {
+                    Image(systemName: swipe > 0 ? "text.badge.plus" : (song.isFavorite ? "star.slash" : "star.fill"))
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(palette.primary)
+                        .frame(width: 64)
+                        .frame(maxHeight: .infinity)
+                        .background(palette.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                        .opacity(min(Double(abs(swipe) / 60), 1))
+                        .frame(width: abs(swipe), alignment: swipe > 0 ? .leading : .trailing)
+                        .clipped()
+                }
+            }
+
+            if showsDivider {
+                Rectangle()
+                    .fill(palette.onSurface.opacity(0.13))
+                    .frame(height: 0.5)
+                    .padding(.leading, Spacing.md + 52 + Spacing.md)
+                    .padding(.trailing, Spacing.md)
             }
         }
         .modifier(PlayerRevealedSong(songID: song.id))

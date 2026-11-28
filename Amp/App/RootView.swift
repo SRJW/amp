@@ -206,8 +206,12 @@ struct RootView: View {
 
     @ToolbarContentBuilder private var categoryBack: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button { router.activate(.library) } label: { Image(systemName: "chevron.up").frame(width: 44, height: 44) }
-                .accessibilityLabel("Back to Library")
+            Button { router.activate(.library) } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Back to Library")
         }
     }
 

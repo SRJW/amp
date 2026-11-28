@@ -146,26 +146,34 @@ struct EntityCategoryView: View {
 
     @ViewBuilder
     private func headerSection(tracks: [Song]) -> some View {
-        CategoryHeader(title: category.title, icon: category.icon, count: tracks.count, selecting: selecting,
-                       shuffle: { remember(); actions.playShuffled(tracks) }, play: { remember(); actions.playInOrder(tracks) },
-                       search: { showsSearch = true; focused = true },
-                       select: { selecting.toggle(); if !selecting { selected.removeAll() } }) {
-            Picker("Sort by", selection: $sort) {
-                ForEach(category == .albums ? LibrarySort.albums : [.title, .titleDescending], id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+        CategoryHeader(
+            title: category.title,
+            icon: category.icon,
+            count: tracks.count,
+            selecting: selecting,
+            shuffle: { remember(); actions.playShuffled(tracks) },
+            play: { remember(); actions.playInOrder(tracks) },
+            search: { showsSearch = true; focused = true },
+            select: { selecting.toggle(); if !selecting { selected.removeAll() } },
+            options: {
+                Picker("Sort by", selection: $sort) {
+                    ForEach(category == .albums ? LibrarySort.albums : [.title, .titleDescending], id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                }
+                if category == .playlists { Button("New playlist", systemImage: "plus") { router.showsNewPlaylist = true } }
+                Button("Import music", systemImage: "plus") { router.showsImporter = true }
+            },
+            isSearching: showsSearch,
+            searchContent: {
+                VStack(spacing: Spacing.sm) {
+                    GlassSearchField(text: $query, prompt: "Search \(category.title.lowercased())", focused: $focused,
+                                     close: { focused = false; showsSearch = false; query = "" },
+                                     historyScope: "browse." + category.title.lowercased())
+                    if query.trimmed.isEmpty {
+                        RecentSearchesView(scope: "browse." + category.title.lowercased()) { query = $0; focused = true }
+                    }
+                }
             }
-            if category == .playlists { Button("New playlist", systemImage: "plus") { router.showsNewPlaylist = true } }
-            Button("Import music", systemImage: "plus") { router.showsImporter = true }
-        }
-        if showsSearch {
-            GlassSearchField(text: $query, prompt: "Search \(category.title.lowercased())", focused: $focused,
-                             close: { focused = false; showsSearch = false; query = "" },
-                             historyScope: "browse." + category.title.lowercased())
-                .padding(.horizontal, Spacing.gutter)
-            if query.trimmed.isEmpty {
-                RecentSearchesView(scope: "browse." + category.title.lowercased()) { query = $0; focused = true }
-                    .padding(.horizontal, Spacing.gutter)
-            }
-        }
+        )
     }
 
     private func computeEntities() async {
