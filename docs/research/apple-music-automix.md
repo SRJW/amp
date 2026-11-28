@@ -1,6 +1,6 @@
 # AutoMix de Apple Music: investigación y diseño para amp
 
-Investigación: 28 de noviembre de 2026. Código auditado: `74d6c2e`.
+Investigación: 28 de noviembre de 2026. Código auditado: `0709529` (los componentes de audio analizados no cambiaron respecto a `74d6c2e`).
 Alcance: fuentes públicas de Apple, bibliografía técnica de análisis musical, inspección del motor de amp y cálculos reproducibles. **Este documento es un diseño de implementación; no modifica el motor de reproducción ni demuestra paridad con Apple.**
 
 ## 1. Qué está confirmado y qué sigue siendo privado

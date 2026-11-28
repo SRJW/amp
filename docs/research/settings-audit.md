@@ -1,6 +1,6 @@
 # Auditoría de Settings y propuesta de reestructuración de amp
 
-28 de noviembre de 2026 · Base auditada: `74d6c2e`.
+28 de noviembre de 2026 · Base auditada: `0709529`. Se incorporaron también las acciones rápidas del icono y el cambio de nombre de All Songs a Songs. Los archivos centrales de Settings y audio permanecen iguales a `74d6c2e`.
 
 Alcance: inventario del código de Settings, preferencias persistidas, accesos contextuales, widget, mezcla, audio y navegación. Es una **auditoría técnica y de arquitectura de información**, no un estudio de uso con participantes ni una medición de frecuencia de uso. Las prioridades de presencia son recomendaciones basadas en tareas e impacto; deben contrastarse con pruebas de descubrimiento. Esta entrega no cambia pantallas ni valores guardados.
 
@@ -49,7 +49,7 @@ Settings
       └─ Updates
 ```
 
-Fuera de Settings: personalizar categorías de Library; ordenar canciones/álbumes; importar por Files o Wi-Fi; reglas por álbum/playlist en Transition Studio; búsqueda/descarga/ajuste temporal de letras por canción; temporizador; opciones rápidas del visualizador; configuración de cada widget en iOS. No todo debe trasladarse a Settings: hay acciones que pertenecen al contenido que modifican.
+Fuera de Settings: personalizar categorías de Library; ordenar canciones/álbumes; importar por Files o Wi-Fi; reglas por álbum/playlist en Transition Studio; búsqueda/descarga/ajuste temporal de letras por canción; temporizador; opciones rápidas del visualizador; configuración de cada widget en iOS y acciones rápidas al mantener pulsado el icono de amp. No todo debe trasladarse a Settings: hay acciones que pertenecen al contenido que modifican.
 
 ## 3. Hallazgos priorizados
 
@@ -76,6 +76,7 @@ Prioridad P0: control engañoso o conflicto de alcance. P1: descubrimiento y agr
 | S17 | P2 | Metadata Settings explica «keyless… No API keys are needed» | Detalle de implementación por delante de tarea y privacidad | Resumen orientado a buscar etiquetas/carátulas; proveedores y datos enviados en un detalle de privacidad |
 | S18 | P2 | Widget muestra identificador de App Group incluso funcionando | El diagnóstico de firma ocupa espacio de configuración habitual | Estado simple visible; identificador y FlareStore dentro de «Diagnóstico» cuando se solicite o exista error |
 | S19 | P2 | `SettingsLink` y `SettingsChoice` exigen minHeight 88 | Muchos enlaces y explicaciones hacen largas las páginas | Ajustar densidad de las filas de Settings según contenido/Dynamic Type, manteniendo targets accesibles; no tocar la geometría de la barra inferior |
+| S21 | P2 | `LibraryCategory.title` ahora muestra «Songs», pero la descripción de Continuous Playback conserva «All Songs» | La nueva pantalla y el texto de ayuda nombran distinto el mismo destino | Actualizar el copy y sus traducciones a «Songs» sin cambiar la clave de categoría |
 | S20 | P2 | `AppSettings.Stored.startSection` persiste; getter devuelve siempre `.library` | Valor heredado no representa una opción de inicio funcional | Documentarlo como legado; no crear un selector hasta que el comportamiento se implemente y valide |
 
 Los conflictos de S01–S03 son más importantes que añadir colores o iconos nuevos: el usuario debe poder predecir qué cambiará al tocar un control.
@@ -91,7 +92,7 @@ Mantener **nueve entradas**, reorganizadas en tres grupos. La mayor presencia vi
 | Música | Biblioteca y archivos | Número de canciones; acceso a importar y gestionar |
 | Tu amp | Now Playing | Fondo, botones, forma de onda y visualizador |
 | Tu amp | Apariencia y accesibilidad | Tema actual; fuente; superficies de cristal |
-| Tu amp | Widgets y controles del sistema | Tres diseños; estado de conexión |
+| Tu amp | Widgets y controles del sistema | Diseños, estado y atajos de iOS |
 | Tu amp | Idioma | Idioma elegido o «Sistema · Español» |
 | Soporte | Actualizaciones | Versión instalada; disponible solo si se verificó una nueva |
 | Soporte | Ayuda, privacidad y acerca de amp | Guía, datos, créditos y soporte |
@@ -136,6 +137,7 @@ No se han implementado esta raíz ni la búsqueda en esta entrega: son la propue
 | Modelos de widget | Widgets → Diseños e instrucciones | Configuración por instancia de WidgetKit, no un picker global ficticio |
 | Estado de compartición y refrescar widget | Widgets → Estado | `PlayerWidgetStorage` y snapshot; ID de App Group en detalle avanzado |
 | Información de controles del sistema | Widgets y controles del sistema | Lock Screen/centro de control como funciones del sistema; mostrar solo capacidades reales |
+| Acciones rápidas del icono | Widgets y controles del sistema → Atajos de iOS; ejecución desde el icono | Ya existen Aleatorio, Buscar, Favoritos y Wi-Fi. Actualmente son una lista fija, no hay selector de orden/acciones persistido |
 | Versión, comprobación y descarga | Actualizaciones | `ReleaseChecker` existente, conservar stamp de amp y estado de error real |
 | Guía, privacidad, GitHub, soporte y créditos | Ayuda, privacidad y acerca de | Créditos y diagnósticos con menor presencia que tareas frecuentes |
 
@@ -156,6 +158,8 @@ La futura mezcla adaptativa necesita esta página, pero no conviene publicar con
 ## 7. Widgets: visibilidad sin un selector que no funcione
 
 El código ya contiene `AmpWidgetConfiguration.style` con tres valores y un widget `AppIntentConfiguration`. También mantiene widgets compact e immersive con `StaticConfiguration` como alternativas de galería cuando la edición de intents no está expuesta. No hay que reemplazar esa compatibilidad.
+
+La función nueva `HomeScreenQuickActions.swift` registra además cuatro accesos al mantener pulsado el icono: Shuffle All, Search, Favorites y Wi-Fi Transfer. Merece una explicación breve en esta misma categoría, conservando su ejecución contextual y sin inventar personalización aún no implementada.
 
 La nueva página mostraría tres previews con los botones circulares de amp, instrucciones para añadir/editar y un estado sencillo. La elección de un widget existente pertenece a su configuración por instancia en iOS: un selector dentro de amp no debe afirmar que ha cambiado todos los widgets si no existe ese mecanismo. La página puede ayudar a elegir e indicar el siguiente paso exacto.
 
@@ -225,7 +229,7 @@ Estas son pruebas de aceptación propuestas. Esta auditoría se ha realizado ley
 
 - `Amp/Features/Settings/SettingsView.swift`: raíz (28), Appearance (245), Player background (444), Visualizer (980), Library (1040), Metadata (1095), About (1113), widget (1174), Audio (1250), Playback (1305).
 - `Amp/Core/Settings/AppSettings.swift`, `SettingsStore.swift`, `PlayerBackgroundSettings.swift`, `AppTypeface.swift`, `ReleaseChecker.swift`.
-- `Amp/App/AppBottomBar.swift`, `AppRouter.swift`, `RootView.swift` y `ToolView.swift`.
+- `Amp/App/AppBottomBar.swift`, `AppRouter.swift`, `RootView.swift`, `HomeScreenQuickActions.swift` y `ToolView.swift`.
 - `Amp/Features/Library/LibraryCustomizationView.swift`, `LibraryPages.swift`, `AllSongsView.swift` y `SearchView.swift`.
 - `Amp/Features/Settings/EqualizerView.swift`, `ReleaseCheckView.swift`.
 - `Amp/Core/Playback/PlaybackPreferences.swift`, `PlayerController.swift`, `Amp/Core/Model/Transition.swift`.
