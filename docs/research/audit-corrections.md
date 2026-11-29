@@ -25,6 +25,8 @@ simultánea de bytes, o varias copias idénticas que se mueven juntas, no se rea
 No se empareja por título o duración. Los IDs emitidos quedan reservados para impedir que un archivo nuevo herede referencias antiguas; las referencias huérfanas anteriores a esta migración también se comprueban. El borrado explícito elimina el digest del archivo y conserva solo la reserva anónima del ID. Las referencias antiguas se conservan para no atribuir
 favoritos o historial a una copia arbitraria.
 
+Los archivos nuevos reciben un ID independiente de su nombre/ruta; todos los IDs ya guardados se conservan.
+
 Las huellas se leen por bloques; las siguientes lecturas reutilizan las de archivos con la misma
 ruta, tamaño y fecha. La primera indexación realiza trabajo adicional de disco. Este coste debe
 medirse con bibliotecas grandes en dispositivo; no se afirma una mejora de batería o velocidad.

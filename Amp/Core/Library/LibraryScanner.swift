@@ -45,6 +45,7 @@ final class LibraryScanner: @unchecked Sendable {
         self.folder = folder
     }
 
+    /// Legacy identity for migration/reference probes. New files receive path-independent IDs.
     static func songId(forPath path: String) -> Int64 {
         IdentityHash.of("file:\(path)")
     }
@@ -82,6 +83,7 @@ final class LibraryScanner: @unchecked Sendable {
                 UNION SELECT song_id AS id FROM track_bookmarks
                 UNION SELECT song_id AS id FROM waveform_cache
                 UNION SELECT song_id AS id FROM library_imports
+                UNION SELECT item_id AS id FROM recently_played WHERE kind = 'SONG'
                 """) { $0.int64("id") })
         } else { referencedIDs = [] }
         var reservedIDs = Set(stored.keys).union(savedFingerprints.keys).union(referencedIDs)
@@ -101,8 +103,8 @@ final class LibraryScanner: @unchecked Sendable {
                 // Only an unambiguous full-content match may inherit the old identity.
                 id = candidates[0].1
             } else {
-                var candidate = Self.songId(forPath: file.path)
-                while reservedIDs.contains(candidate) { candidate = IdentityHash.of(UUID().uuidString) }
+                var candidate = IdentityHash.of(UUID().uuidString)
+                while candidate == 0 || reservedIDs.contains(candidate) { candidate = IdentityHash.of(UUID().uuidString) }
                 id = candidate
             }
             reservedIDs.insert(id)
