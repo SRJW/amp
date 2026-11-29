@@ -145,7 +145,7 @@ final class LibraryDatabase: @unchecked Sendable {
                 try db.execute("DELETE FROM \(table) WHERE song_id = ?", [song.id])
             }
             // Keep the issued ID reserved, but discard its content digest on explicit deletion.
-            try db.execute("UPDATE song_file_identity SET fingerprint = '' WHERE song_id = ?", [song.id])
+            try db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')", [song.id])
             try db.execute("DELETE FROM recently_played WHERE kind = 'SONG' AND item_id = ?", [song.id])
             try db.execute("DELETE FROM metadata_processing WHERE file_path = ?", [song.path])
             try db.execute("DELETE FROM songs WHERE id = ?", [song.id])
