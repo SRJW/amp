@@ -141,7 +141,7 @@ final class LibraryDatabase: @unchecked Sendable {
     func deleteSong(_ song: Song) throws {
         try db.transaction {
             for table in ["playlist_song_cross_ref", "song_artist_cross_ref", "unverified_credit_segment",
-                          "listening_stats", "track_bookmarks", "waveform_cache", "library_imports"] {
+                          "listening_stats", "track_bookmarks", "waveform_cache", "library_imports", "song_file_identity"] {
                 try db.execute("DELETE FROM \(table) WHERE song_id = ?", [song.id])
             }
             try db.execute("DELETE FROM recently_played WHERE kind = 'SONG' AND item_id = ?", [song.id])

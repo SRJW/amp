@@ -2,6 +2,33 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
+        let app = launch("player-light")
+        let menu = app.buttons["appMenu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        let navigation = app.buttons["appSection.library"].frame
+        menu.tap()
+        app.buttons["appMenu.settings"].tap()
+        let widgets = app.buttons["settingsWidgets"]
+        XCTAssertTrue(widgets.waitForExistence(timeout: 10))
+        for _ in 0..<5 {
+            if widgets.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        let overview = XCTAttachment(screenshot: app.screenshot())
+        overview.name = "Audited Settings grouped by Music, Your amp and Support"
+        overview.lifetime = .keepAlways; add(overview)
+        widgets.tap()
+        XCTAssertTrue(app.staticTexts["Choose a widget style"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Cover focus"].exists)
+        XCTAssertTrue(app.staticTexts["Compact"].exists)
+        XCTAssertTrue(app.staticTexts["Immersive"].exists)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midY, navigation.midY, accuracy: 0.5)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Widget styles and collapsed diagnostics in Settings"
+        shot.lifetime = .keepAlways; add(shot)
+    }
+
     @MainActor func testArtistPortraitScrollReturnsWithoutMovingNavigationOrBlockingActions() {
         let app = launch("artist")
         let page = app.scrollViews["artistPage"]

@@ -107,7 +107,8 @@ final class PlayerController {
     }
 
     private func armEndOfTrackTimer() {
-        let restart = pendingTransitionCommit != nil || engine.isCrossfading
+        let engineEntry = engine.currentPosition()?.entryId
+        let restart = pendingTransitionCommit != nil || (engineEntry != nil && engineEntry != state.currentEntry?.id)
         let position = currentPositionMs()
         let playing = intendsToPlay
         sleepTimerEndOfTrack = true
@@ -115,7 +116,8 @@ final class PlayerController {
         cancelPendingTransitionCommit()
         if restart {
             // Before commit, the engine may already have switched its active deck. Restore
-            // the track the user actually selected; after commit, finish the incoming track.
+            // the track the user actually selected. Once committed, the incoming track keeps
+            // its sounding fade and finishes normally; no restart or gain jump is needed.
             engine.cancelCrossfade()
             startCurrent(at: position, playing: playing, sameEntryRepeated: true)
         } else if let id = state.currentEntry?.id {

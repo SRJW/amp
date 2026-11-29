@@ -247,6 +247,7 @@ final class LibraryScanner: @unchecked Sendable {
             let liveFavorites = Set(try db.query("SELECT id FROM songs WHERE is_favorite != 0") { $0.int64("id") })
             let artwork = try database.artistArtworkByKey()
             for chunk in removed.chunked(into: 500) {
+                try db.execute("DELETE FROM song_file_identity WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
                 try db.execute("DELETE FROM library_imports WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
                 try db.execute("DELETE FROM songs WHERE id IN (\(placeholders(chunk.count)))", chunk)
             }

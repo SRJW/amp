@@ -47,6 +47,6 @@ struct NativeTypography: Equatable {
     }
 
     var gridTextHeight: CGFloat {
-        ceil(font(15, weight: .medium, style: .subheadline).lineHeight + font(12, style: .caption1).lineHeight + 18)
+        ceil(font(15, weight: .medium, style: .subheadline).lineHeight + font(12, style: .caption1).lineHeight + 12)
     }
 }

@@ -34,7 +34,7 @@ struct SettingsView: View {
         @Bindable var settings = settings
         SettingsPage {
             SettingsGroup(L("Music")) {
-                SettingsLink(L("Playback & transitions"), subtitle: L("Queue, sleep timer behavior and song transitions"), icon: "play.circle", page: .playback)
+                SettingsLink(L("Playback & transitions"), subtitle: L("Queue continuation and song transitions"), icon: "play.circle", page: .playback)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Sound & output"), subtitle: L("Headphones, bit-perfect playback and equalizer"), icon: "headphones", page: .audio)
                     .accessibilityIdentifier("settingsAudio")
@@ -379,6 +379,12 @@ private struct WidgetSettingsView: View {
                 Label(L("Immersive"), systemImage: "rectangle.inset.filled").padding(Spacing.lg)
                 Text(L("Choose a style in the iPhone widget gallery. Each widget can use its own style; amp keeps its playback button shapes."))
                     .font(.footnote).foregroundStyle(.secondary).padding(Spacing.lg)
+            }
+            SettingsGroup(L("System controls")) {
+                Text(L("Lock Screen and Control Center playback buttons use the same player as amp. Widget buttons control playback without opening the app."))
+                    .font(.subheadline).padding(Spacing.lg)
+                Text(L("Touch and hold the amp app icon for Shuffle all, Search, Favorites and Wi-Fi Transfer."))
+                    .font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom], Spacing.lg)
             }
             PlayerWidgetStatusSettings()
         }.navigationTitle(L("Widgets & system controls"))
