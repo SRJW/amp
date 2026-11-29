@@ -33,7 +33,7 @@ struct AmpPlaybackIntent: AudioPlaybackIntent {
         }
         guard player.state.currentSong != nil else {
             player.refreshSystemPlayback()
-            return .result()
+            throw PlaybackIntentError.noTrack
         }
         switch command {
         case .toggle: player.togglePlayPause()
@@ -48,9 +48,10 @@ struct AmpPlaybackIntent: AudioPlaybackIntent {
 }
 
 private enum PlaybackIntentError: LocalizedError {
-    case restoreTimedOut, libraryUnavailable
+    case restoreTimedOut, libraryUnavailable, noTrack
     var errorDescription: String? {
         switch self {
+        case .noTrack: "There is no saved track to control. Choose a song in amp first."
         case .restoreTimedOut: "amp is still restoring playback. Try the control again."
         case .libraryUnavailable: "amp couldn't open the saved library. Open amp to retry recovery."
         }

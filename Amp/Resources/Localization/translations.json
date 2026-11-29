@@ -979,6 +979,7 @@
     "Remove from playlist": "Quitar de la lista",
     "Remove previously saved lyrics": "Eliminar letra guardada",
     "Rename": "Renombrar",
+    "Reopen amp to retry reading saved data. Changes to an unreadable file are saved only after a recovery copy is made.": "Vuelve a abrir amp para reintentar la lectura de los datos guardados. Los cambios en un archivo ilegible solo se guardan después de crear una copia de recuperación.",
     "Report an amp issue": "Informar de un problema",
     "Rescan library now": "Volver a escanear ahora",
     "Reset to flat": "Restablecer a plano",

@@ -26,7 +26,7 @@ final class PlayerController {
     @ObservationIgnored let engine = AudioEngine()
     @ObservationIgnored private let database: LibraryDatabase
     @ObservationIgnored let transitions: TransitionSettingsStore
-    @ObservationIgnored private let persistence = JSONStore<PersistedPlaybackState>(name: "playback.json", debounce: .milliseconds(250))
+    @ObservationIgnored private let persistence: JSONStore<PersistedPlaybackState>
     @ObservationIgnored private var removals = QueueRemovals<QueueEntry>()
     @ObservationIgnored private lazy var history = SessionHistory(now: { Int64(Date().timeIntervalSince1970 * 1000) })
     @ObservationIgnored private lazy var listening = ListeningTracker(
@@ -158,7 +158,8 @@ final class PlayerController {
     /// The next track is queued gaplessly once this little of the current one remains.
     private static let gaplessLeadMs: Int64 = 8_000
 
-    init(database: LibraryDatabase, transitions: TransitionSettingsStore, settings: AppSettings? = nil) {
+    init(database: LibraryDatabase, transitions: TransitionSettingsStore, settings: AppSettings? = nil, persistence: JSONStore<PersistedPlaybackState>? = nil) {
+        self.persistence = persistence ?? JSONStore<PersistedPlaybackState>(name: "playback.json", debounce: .milliseconds(250))
         self.database = database
         self.transitions = transitions
         self.settings = settings
@@ -579,7 +580,7 @@ final class PlayerController {
             }
             setPosition(positionMs)
             state.durationMs = entry.song.durationMs
-            if playing { consecutiveErrors = 0 }
+            consecutiveErrors = 0
             currentEntryChanged(sameEntryRepeated: sameEntryRepeated)
             playingChanged(playing)
             updateSmartBlendStatus(position: positionMs)

@@ -83,11 +83,19 @@ final class SQLiteDatabase: @unchecked Sendable {
     init(path: String) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK else {
+            sqlite3_close_v2(handle)
+            handle = nil
             throw DatabaseError(message: "Could not open database at \(path)", sql: nil)
         }
         sqlite3_busy_timeout(handle, 5000)
-        try execute("PRAGMA journal_mode = WAL")
-        try execute("PRAGMA synchronous = NORMAL")
+        do {
+            try execute("PRAGMA journal_mode = WAL")
+            try execute("PRAGMA synchronous = NORMAL")
+        } catch {
+            sqlite3_close_v2(handle)
+            handle = nil
+            throw error
+        }
     }
 
     /// An in-memory database (tests).

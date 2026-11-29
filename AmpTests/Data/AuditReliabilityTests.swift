@@ -116,4 +116,29 @@ final class AuditReliabilityTests: XCTestCase {
         }
         XCTAssertTrue(LibrarySort.titleDescending.supportsAlphabetIndex)
     }
+    @MainActor
+    func testEndOfTrackTimerStopsBeforeQueueOrRepeatCanAdvance() async throws {
+        let dir = try folder()
+        let persistence = JSONStore<PersistedPlaybackState>(name: "queue.json", folder: dir)
+        let player = PlayerController(database: try LibraryDatabase.inMemory(), transitions: TransitionSettingsStore(), persistence: persistence)
+        for _ in 0..<100 {
+            if player.restoreFinished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(player.restoreFinished)
+        player.addToQueue(Song(id: 1, title: "A", artist: "Artist", album: "Album", durationMs: 10000, path: "a.mp3"))
+        player.addToQueue(Song(id: 2, title: "B", artist: "Artist", album: "Album", durationMs: 10000, path: "b.mp3"))
+        player.setRepeatMode(.all)
+        player.setSleepTimerEndOfTrack()
+        XCTAssertTrue(player.sleepTimerEndOfTrack)
+        let first = try XCTUnwrap(player.state.currentEntry?.id)
+        player.engine.onEntryFinished?(UUID()) // Stale completions cannot consume the timer.
+        XCTAssertTrue(player.sleepTimerEndOfTrack)
+        player.engine.onEntryFinished?(first)
+        XCTAssertFalse(player.sleepTimerActive)
+        XCTAssertEqual(player.state.currentSong?.id, 1)
+        XCTAssertFalse(player.state.isPlaying)
+        XCTAssertFalse(player.engine.isReady, "This state-only test must not start audio")
+    }
+
 }

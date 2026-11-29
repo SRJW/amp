@@ -7,6 +7,7 @@ final class PersistenceHealth {
     static let shared = PersistenceHealth()
     private(set) var problems: [String: String] = [:]
     @ObservationIgnored private var retries: [String: () -> Void] = [:]
+    var canRetryWrites: Bool { !retries.isEmpty }
     var hasProblems: Bool { !problems.isEmpty }
     var details: String { problems.keys.sorted().compactMap { problems[$0] }.joined(separator: "\n") }
 

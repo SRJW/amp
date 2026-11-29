@@ -27,14 +27,16 @@ struct PersistenceWarning: View {
                 Image(systemName: "exclamationmark.triangle")
                 Button(L("Some data needs attention")) { showsDetails = true }
                 Spacer(minLength: 0)
-                Button(L("Try again")) { health.retryWrites() }
+                if health.canRetryWrites { Button(L("Try again")) { health.retryWrites() } }
             }
             .font(.footnote).padding(12)
             .foregroundStyle(.primary).background(.regularMaterial)
             .accessibilityElement(children: .contain)
             .alert(L("Storage needs attention"), isPresented: $showsDetails) {
                 Button(L("OK"), role: .cancel) {}
-            } message: { Text(health.details) }
+            } message: {
+                Text(health.details + "\n\n" + L("Reopen amp to retry reading saved data. Changes to an unreadable file are saved only after a recovery copy is made."))
+            }
         }
     }
 }
