@@ -436,7 +436,11 @@ final class LibraryStore {
     /// Copies files picked in the document picker into the music folder, then rescans.
     func importFiles(_ urls: [URL]) {
         let folder = LibraryPaths.musicFolder
-        guard importProgress == nil, !urls.isEmpty else { return }
+        guard !urls.isEmpty else { return }
+        guard importProgress == nil else {
+            report(L("An import is already in progress. Wait for it to finish, then select the additional files again."))
+            return
+        }
         importSummary = nil
         importProgress = ScanProgress(total: urls.count)
         let store = self
