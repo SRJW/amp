@@ -110,13 +110,21 @@ final class AuditReliabilityTests: XCTestCase {
 
     @MainActor
     func testNonAlphabeticalOrdersDoNotProduceJumpAnchors() {
-        let cached = LibraryStore.buildCachedAllSongs(songs: [], facts: [:], albumsById: [:], albumCoverSong: [:], sort: .recentlyAdded)
-        XCTAssertTrue(cached.anchors.isEmpty)
-        for sort in [LibrarySort.recentlyAdded, .recentlyPlayed, .mostPlayed, .newestYear, .oldestYear] {
-            XCTAssertFalse(sort.supportsAlphabetIndex)
+        let songs = ["Zulu", "Alpha", "Zebra", "Beta"].enumerated().map { index, title in
+            Song(id: Int64(index + 1), title: title, artist: "Artist", album: "Album", durationMs: 1000,
+                 path: "\(index).mp3", dateModified: Int64(index * 100))
         }
-        XCTAssertTrue(LibrarySort.titleDescending.supportsAlphabetIndex)
+        for sort in [LibrarySort.recentlyAdded, .recentlyPlayed, .mostPlayed, .newestYear, .oldestYear] {
+            let cached = LibraryStore.buildCachedAllSongs(songs: songs, facts: [:], albumsById: [:], albumCoverSong: [:], sort: sort)
+            XCTAssertEqual(cached.songs.count, 4)
+            XCTAssertTrue(cached.anchors.isEmpty, "No letter index should imply sections in \(sort)")
+        }
+        let descending = LibraryStore.buildCachedAllSongs(songs: songs, facts: [:], albumsById: [:], albumCoverSong: [:], sort: .titleDescending)
+        XCTAssertEqual(descending.songs.first?.title, "Zulu")
+        XCTAssertEqual(descending.anchors["Z"], 0)
+        XCTAssertEqual(descending.anchors["A"], 3)
     }
+
     @MainActor
     func testEndOfTrackTimerStopsBeforeQueueOrRepeatCanAdvance() async throws {
         let dir = try folder()
