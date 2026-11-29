@@ -172,8 +172,12 @@ final class ArtworkLoader: @unchecked Sendable {
     func forget(path: String) {
         revisionsLock.withLock { revisions[path, default: 0] += 1 }
         // Versioned keys isolate this file in memory and disk cache, including reads already in flight.
-        Task { @MainActor in ArtworkChangeBroker.shared.notifyChanged(path: path) }
-        NotificationCenter.default.post(name: Self.didChange, object: path)
+        Task { @MainActor in
+            ArtworkChangeBroker.shared.notifyChanged(path: path)
+            // Scanner invalidation also originates off-main. UI/Combine subscribers must never
+            // mutate their artwork or palette state on the scanning thread.
+            NotificationCenter.default.post(name: Self.didChange, object: path)
+        }
     }
 
     /// Clears in-memory thumbnails (disk thumbnails remain for fast cold reload).

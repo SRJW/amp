@@ -204,4 +204,18 @@ final class AuditReliabilityTests: XCTestCase {
         XCTAssertFalse(player.engine.isReady)
     }
 
+    @MainActor
+    func testBackgroundArtworkInvalidationNotifiesUIOnTheMainThread() async {
+        let path = "/audit/\(UUID().uuidString)"
+        let event = expectation(description: "Artwork invalidation delivered")
+        let observer = NotificationCenter.default.addObserver(forName: ArtworkLoader.didChange, object: nil, queue: nil) { note in
+            guard note.object as? String == path else { return }
+            XCTAssertTrue(Thread.isMainThread)
+            event.fulfill()
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        await Task.detached { ArtworkLoader.shared.forget(path: path) }.value
+        await fulfillment(of: [event], timeout: 3)
+    }
+
 }

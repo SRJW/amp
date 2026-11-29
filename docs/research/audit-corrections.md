@@ -37,7 +37,7 @@ medirse con bibliotecas grandes en dispositivo; no se afirma una mejora de bater
 - **A08:** el índice alfabético no aparece en órdenes por fecha, año o reproducciones. El numeral
   sigue al inicio. La navegación en orden inverso y otros alfabetos requiere revisión de uso.
 - **A09:** el scanner invalida las carátulas de archivos modificados y las rutas trasladadas tras
-  confirmar la transacción. Aprovecha el broker existente para paletas, miniaturas y widget.
+  confirmar la transacción. Los avisos a UI se entregan en el hilo principal. Aprovecha el broker existente para paletas, miniaturas y widget.
 - **A10:** mensajes vacíos y estados de selección accesibles usan localización. Se añaden textos
   españoles para las opciones, avisos y mensajes nuevos; otros idiomas usan el fallback existente.
 - **A11:** el intent comunica timeout, biblioteca inaccesible o cola vacía como error, conservando
@@ -79,7 +79,7 @@ push, ni se promete aviso inmediato de nuevas versiones.
 
 ## Validación y pendientes
 
-Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora once
+Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora doce
 casos nuevos en XCTest, además de los tests existentes. La compilación y la suite de iOS se
 validan en GitHub Actions; registrar su revisión y resultado antes de considerar la entrega final.
 Linux no compila SwiftUI ni sustituye un iPhone con el perfil de firma real.
