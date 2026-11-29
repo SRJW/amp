@@ -718,7 +718,6 @@ private struct PlayerBackgroundSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     previewMetric(L(PlayerBackgroundControls.controlColorStyle), L(appearance.controlColorStyle.label))
                     previewMetric(L(PlayerBackgroundControls.buttonOpacity), "\(Int(appearance.buttonOpacity * 100))%")
-                    previewMetric(L(PlayerBackgroundControls.navBarCapsule), false ? L("On") : L("Off"))
                 }
                 .padding(.top, 2)
             }
@@ -840,16 +839,9 @@ private struct PlayerBackgroundMiniPreview: View {
 
     private var navIconColor: Color {
         if let controlColors {
-            let useOpaqueCapsuleInk = false
-            return useOpaqueCapsuleInk ? controlColors.navIcon : controlColors.accentInk.opacity(0.85)
+            return controlColors.accentInk.opacity(0.85)
         }
         return .white.opacity(0.88)
-    }
-
-    private var navCapsuleFill: Color {
-        let base = controlColors?.navCapsule ?? Color.black.opacity(0.55)
-        guard glassEnabled else { return base }
-        return base.opacity(colorScheme == .light ? 0.24 : 0.36)
     }
 
     private var accentInk: Color {
@@ -1194,6 +1186,7 @@ private struct PlayerWidgetStatusSettings: View {
         SettingsGroup(L("Home Screen widget")) {
             Text(L("Touch and hold your Home Screen → Edit → Add Widget → amp. Swipe to choose amp · Cover focus, amp · Compact or amp · Immersive. Each style adapts to your artwork's colors and lets you control playback without opening amp."))
                 .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, Spacing.lg).padding(.top, Spacing.lg)
+            DisclosureGroup(L("Diagnostics")) {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 if let storage = PlayerWidgetStorage.shared {
                     Label(L("Shared storage available"), systemImage: "checkmark.circle")
@@ -1209,6 +1202,7 @@ private struct PlayerWidgetStatusSettings: View {
                     player.refreshSystemPlayback()
                     readStatus()
                 }.buttonStyle(.bordered)
+            }
             }.padding(Spacing.lg)
         }
         .onAppear { readStatus() }
@@ -1336,13 +1330,20 @@ struct PlaybackSettingsView: View {
         }, set: { enabled in
             var global = transitions.config.global
             global.masterEnabled = enabled
+            transitions.setGlobal(global)
+        })
+    }
+
+    private var isDefaultEnabled: Bool {
+        isTransitionsEnabled && transitions.config.global.defaultChoice.specOrNil != nil
+    }
+
+    private var defaultTransitionBinding: Binding<Bool> {
+        Binding(get: { transitions.config.global.defaultChoice.specOrNil != nil }, set: { enabled in
+            var global = transitions.config.global
             if enabled {
-                if global.defaultChoice.specOrNil == nil {
-                    var spec = TransitionSpec.preset(.fade)
-                    spec.durationMs = 4_000
-                    global.defaultChoice = .custom(spec)
-                }
-            }
+                if global.defaultChoice.specOrNil == nil { global.defaultChoice = .custom(TransitionSpec.preset(.fade)) }
+            } else { global.defaultChoice = .off }
             transitions.setGlobal(global)
         })
     }
@@ -1410,11 +1411,17 @@ struct PlaybackSettingsView: View {
                     .padding(.vertical, 14)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .accessibilityIdentifier("songTransitionsToggle")
-                Text(L("Beginnings and endings of songs blend together seamlessly. Albums and playlists with Transition Studio rules keep their own settings."))
+                Text(L("This switch controls all transitions, including album, playlist and pair rules. Turning it off keeps your saved rules for later."))
                     .font(.footnote)
                     .foregroundStyle(palette.onSurfaceVariant)
                     .padding(.horizontal, Spacing.lg)
             }
+
+            SettingsGroup(L("Default transition")) {
+                Toggle(L("Use a default transition"), isOn: defaultTransitionBinding).padding(Spacing.lg)
+                Text(L("Used when no album, playlist or pair rule overrides it. Turning off the default does not turn off your custom rules."))
+                    .font(.footnote).foregroundStyle(palette.onSurfaceVariant).padding([.horizontal, .bottom], Spacing.lg)
+            }.disabled(!isTransitionsEnabled)
 
             // Transition Style card + footer caption
             VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -1431,8 +1438,8 @@ struct PlaybackSettingsView: View {
                     .foregroundStyle(palette.onSurfaceVariant)
                     .padding(.horizontal, Spacing.lg)
             }
-            .opacity(isTransitionsEnabled ? 1 : 0.48)
-            .disabled(!isTransitionsEnabled)
+            .opacity(isDefaultEnabled ? 1 : 0.48)
+            .disabled(!isDefaultEnabled)
 
             // Crossfade Duration card with 1s–12s slider and tick dots
             SettingsGroup(L("Crossfade Duration")) {
@@ -1474,8 +1481,8 @@ struct PlaybackSettingsView: View {
                 }
                 .padding(Spacing.lg)
             }
-            .opacity(isTransitionsEnabled ? 1 : 0.48)
-            .disabled(!isTransitionsEnabled)
+            .opacity(isDefaultEnabled ? 1 : 0.48)
+            .disabled(!isDefaultEnabled)
 
             // Granular automatic / manual transition rules
             SettingsGroup(L("When to transition")) {
@@ -1520,8 +1527,7 @@ struct PlaybackSettingsView: View {
                         .frame(minHeight: 36)
                 }
                 .padding(Spacing.lg)
-            }
-
+            }.disabled(!isTransitionsEnabled)
 
         }
         .navigationTitle(L("Playback & transitions"))

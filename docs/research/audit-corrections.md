@@ -1,0 +1,90 @@
+# Correcciones de la auditoría · primera implementación
+
+29 de noviembre de 2026. Rama `fix/audit-reliability-settings`.
+
+Esta implementación excluye el desarrollo de AutoMix. No sustituye el motor de audio ni cambia
+los centros, tamaños o materiales de la navegación. El historial de la auditoría original se
+conserva; sus probes describen la revisión auditada, no son tests de la implementación nueva.
+
+## Datos y reproducción
+
+| Hallazgo | Cambio implementado | Comprobación |
+|---|---|---|
+| A01 | Una base que no abre conduce a una pantalla de recuperación con reintento. La base original no se sustituye; la biblioteca temporal de dependencias no es navegable y los intents/atajos no pueden usarla. Se cierran conexiones SQLite fallidas. | Test con un archivo SQLite inválido; validación de la pantalla en iPhone pendiente. |
+| A02 | Errores JSON agrupados y visibles; reintento de la última escritura; copia de recuperación antes de sustituir un archivo ilegible; escrituras atómicas conservadas. | Tests de JSON inválido y recuperación tras fallo de escritura. |
+| A03 | Enumeración con errores propagados, propiedades obligatorias y segunda comprobación del inventario. Un escaneo incompleto no alcanza la reconciliación de bajas. | Tests con carpeta ausente y carpeta realmente vacía. |
+| A04 | Huella SHA-256 completa por archivo y conservación del ID en movimientos inequívocos; IDs nuevos no colisionan con canciones movidas; la cola recibe las rutas/metadatos actualizados sin reiniciar el audio. Migración aditiva de esquema 2 → 3. | Tests de traslado, favoritos, playlist, historial, marcadores, duplicados ambiguos y reutilización de la ruta original. |
+| A05 | Temporizador ligado a la entrada; evita mezcla y gapless anticipados, retira sucesoras ya preparadas y restablece la pista elegida si se arma durante una mezcla. | Test de fin de pista con cola/repetición y callback obsoleto; solapamiento audible en iPhone pendiente. |
+| A06 | La recuperación conserva la intención de pausa y comunica el archivo fallido. Se conserva el límite de un recorrido por la cola. | Test de seek pausado con archivo ausente y sucesora válida usando AVAudioEngine. |
+
+### Límites deliberados de la identidad
+
+La primera lectura después de actualizar establece las huellas existentes. No puede reconstruir
+con certeza movimientos ocurridos antes de establecer esa referencia. Un movimiento con edición
+simultánea de bytes, o varias copias idénticas que se mueven juntas, no se reasocia por conjetura.
+No se empareja por título o duración. Las referencias antiguas se conservan para no atribuir
+favoritos o historial a una copia arbitraria.
+
+Las huellas se leen por bloques; las siguientes lecturas reutilizan las de archivos con la misma
+ruta, tamaño y fecha. La primera indexación realiza trabajo adicional de disco. Este coste debe
+medirse con bibliotecas grandes en dispositivo; no se afirma una mejora de batería o velocidad.
+
+## Coherencia y feedback
+
+- **A07:** puente de tipografía del sistema a tablas/grillas UIKit: diseño, negrita, localización
+  y tamaños accesibles. Alturas calculadas con UIFontMetrics; los centros de navegación no cambian.
+  Encabezados hospedados reciben paleta, idioma y preferencias tipográficas explícitas.
+- **A08:** el índice alfabético no aparece en órdenes por fecha, año o reproducciones. El numeral
+  sigue al inicio. La navegación en orden inverso y otros alfabetos requiere revisión de uso.
+- **A09:** el scanner invalida las carátulas de archivos modificados y las rutas trasladadas tras
+  confirmar la transacción. Aprovecha el broker existente para paletas, miniaturas y widget.
+- **A10:** mensajes vacíos y estados de selección accesibles usan localización. Se añaden textos
+  españoles para las opciones, avisos y mensajes nuevos; otros idiomas usan el fallback existente.
+- **A11:** el intent comunica timeout, biblioteca inaccesible o cola vacía como error, conservando
+  `openAppWhenRun = false`. Esto no cambia los permisos de firma ni promete solucionar todos los
+  fallos de WidgetKit.
+- **A12:** progreso de importación, errores del selector y de marcadores; copias intermedias bajo
+  nombre oculto y publicación del archivo completo. La importación no incorpora cancelación de
+  copias ya en curso ni una nueva pantalla de historial de resultados.
+- **A13:** Wi-Fi distingue navegar dentro de amp de pasar al fondo. No se introduce timeout ni se
+  interrumpen transferencias largas por cambiar de página.
+- **A14:** documentación de widgets, nombres de IPA, comandos y navegación fija actualizada.
+
+El interruptor visual personalizado permite activar toda su superficie, incluida la etiqueta.
+La representación accesible conserva su Toggle enlazado al mismo estado. El test del teclado
+ya no depende de que exista una tecla inglesa «a».
+
+## Settings
+
+Nueve entradas principales, conservando las rutas antiguas y todas las claves de preferencias:
+
+- Música: **Reproducción y transiciones**, **Sonido y salida**, **Biblioteca y archivos**.
+- Tu amp: **Now Playing**, **Apariencia y accesibilidad**, **Widgets y controles del sistema**, **Idioma**.
+- Soporte: **Actualizaciones**, **Ayuda, privacidad e información**.
+
+El ecualizador se encuentra junto a salida/auriculares. Las herramientas de etiquetas/carátulas
+se encuentran en Biblioteca y archivos. Now Playing reúne fondo, cinco botones, waveform y acceso
+al visualizador. Widgets tiene presencia propia e instrucciones para elegir las tres variantes
+por instancia en la galería de iOS; no introduce un selector global que cambie widgets existentes.
+
+El interruptor de transiciones es realmente global. Otro control permite desactivar solo el
+valor predeterminado manteniendo reglas locales. El estado bit-perfect explica que se omiten
+las transiciones sin perder sus valores. Restablecer los ajustes globales requiere confirmación
+con alcance explícito. Restablecer el fondo ya no borra los cinco botones personalizados;
+los botones tienen una acción separada. La vista previa del reproductor conserva navegación
+sin cápsula y no ofrece el antiguo control de cápsula que no afectaba a la vista real.
+
+Actualizaciones sigue usando la comprobación de versiones existente. No se añade un servicio
+push, ni se promete aviso inmediato de nuevas versiones.
+
+## Validación y pendientes
+
+Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora once
+casos nuevos en XCTest, además de los tests existentes. La compilación y la suite de iOS se
+validan en GitHub Actions; registrar su revisión y resultado antes de considerar la entrega final.
+Linux no compila SwiftUI ni sustituye un iPhone con el perfil de firma real.
+
+Pendientes de dispositivo: material Liquid Glass, teclado/rotación, contraste de encabezados,
+Dynamic Type, restauración del widget con firma real, temporizador durante solapamiento audible,
+importación grande y coste inicial de huellas. No se han hecho ajustes especulativos de geometría
+ni se ha añadido un motor nuevo de mezcla.

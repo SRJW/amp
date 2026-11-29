@@ -137,6 +137,8 @@ struct RootView: View {
             let review = items.filter { $0.status != .done && $0.status != .unchanged }.count
             actions.show("Tag repair: \(fixed) fixed, \(review) need review. Results are available on the collection page.")
         }
+        .onChange(of: library.importSummary) { _, summary in if let summary { actions.show(summary) } }
+        .onChange(of: library.contentRevision) { _, _ in player.refreshLibrarySongs(library.songs) }
         .onChange(of: player.playbackError) { _, message in if let message { library.report(message) } }
         .sheet(item: Binding(get: {
             settings.introductionCompleted && !router.showsNowPlaying && !router.showsSearch ? releases.prompt : nil

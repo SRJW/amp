@@ -28,6 +28,7 @@ final class LibraryStore {
     private(set) var errorMessage: String?
     var isShowingError = false
     private(set) var importProgress: ScanProgress?
+    private(set) var importSummary: String?
 
     let database: LibraryDatabase
     struct CachedAllSongs: Sendable {
@@ -404,8 +405,10 @@ final class LibraryStore {
                     didChange = true
                 }
             } catch {
-                let message = "The library scan failed: \(error)"
-                await store.report(message)
+                await MainActor.run {
+                    let detail = (error as? LibraryScanner.ScanError)?.localizedMessage ?? error.localizedDescription
+                    store.report(L("The library scan failed: %@", detail))
+                }
             }
             await store.scanFinished(didChange: didChange)
         }
@@ -434,6 +437,7 @@ final class LibraryStore {
     func importFiles(_ urls: [URL]) {
         let folder = LibraryPaths.musicFolder
         guard importProgress == nil, !urls.isEmpty else { return }
+        importSummary = nil
         importProgress = ScanProgress(total: urls.count)
         let store = self
         Task.detached(priority: .userInitiated) {
@@ -456,8 +460,9 @@ final class LibraryStore {
             }
             let failures = failed
             await MainActor.run {
+                store.importSummary = L("Imported %d of %d files.", urls.count - failures.count, urls.count)
                 store.importProgress = nil
-                if !failures.isEmpty { store.report("Couldn't import: \(failures.joined(separator: ", "))") }
+                if !failures.isEmpty { store.report(L("Couldn't import: %@", failures.joined(separator: ", "))) }
                 store.scan()
             }
         }

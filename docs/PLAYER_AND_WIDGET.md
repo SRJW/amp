@@ -104,7 +104,7 @@ each Info.plist also supports an explicitly configured group. No private contain
 unrelated App Group is used as a fallback. A signer must retain the extension and authorize the
 same group for the app and widget; app code cannot grant a missing signing entitlement.
 
-**Settings → About amp → Home Screen widget** shows the resolved group, last shared title and
+**Settings → Widgets & system controls → Home Screen widget** shows the resolved group, last shared title and
 write errors, with a refresh action. The widget shows a permissions diagnostic instead of a fake
 empty player when it cannot access shared storage. Current metadata is republished on activation;
 artwork is written under a unique filename before its metadata is committed to avoid mismatched

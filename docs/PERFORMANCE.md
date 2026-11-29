@@ -43,14 +43,11 @@ unchanged URL, and database notification filtering. It does not replace these de
 
 ## Scrolling and animation work
 
-The floating controls follow consumed vertical scrolling over 120 points, then settle into one
-row (current section, mini player, Search). The small chrome view owns the changing fraction;
-library pages do not read it. Their bottom inset stays fixed so collapsing the controls cannot
-change the scroll position and feed another collapse/expand cycle. Section changes, navigation
-and Search expand the controls again. Horizontal shelves do not drive the vertical chrome.
-The section capsule previews a drag locally and selects a section only on release.
-On iOS 26+, the three glass surfaces share a `GlassEffectContainer` rather than rendering as
-independent glass groups.
+The four bottom navigation icons use shared safe-area metrics and remain fixed between Library
+and Now Playing. Library uses its glass surface; the full player uses bare icons. The mini player
+and navigation surface are hidden or repositioned for the software keyboard without leaving an
+empty capsule. Verify native press/drag feedback on the installed iOS version; scroll should not
+translate or collapse the shared icon centers.
 
 Synced lyrics use lazy rows and stop their refresh timeline while paused, backgrounded, hidden,
 or during player movement. Line-only lyrics update at 4 Hz; word-timed lyrics use 10 Hz when the
@@ -69,7 +66,7 @@ just to discover that no vectors exist. A saved index's model identity is cached
 rebuilds. `VybeStartupTests` checks model-factory calls for both cases.
 
 Phone checks: scroll Home, Albums, Library and a long album in both directions; test the top/bottom
-rubber band, horizontal shelves, tab taps and drags, opening Search, expanding the compact section
+rubber band, horizontal shelves, tab taps and drags, opening Search, opening the section
 button, and opening the player from either layout. Check VoiceOver and Reduce Motion. For energy,
 compare ten minutes of library scrolling and ten minutes of Now Playing with lyrics, using the
 same animated cover on both builds. Unit/simulator checks cannot establish device heat reduction.

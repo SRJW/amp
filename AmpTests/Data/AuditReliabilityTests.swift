@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import XCTest
 import SwiftUI
 @testable import Amp
@@ -139,6 +140,68 @@ final class AuditReliabilityTests: XCTestCase {
         XCTAssertEqual(player.state.currentSong?.id, 1)
         XCTAssertFalse(player.state.isPlaying)
         XCTAssertFalse(player.engine.isReady, "This state-only test must not start audio")
+    }
+
+    func testDatabaseOpenFailurePreservesTheOriginalFile() throws {
+        let dir = try folder(), url = dir.appendingPathComponent("library.sqlite")
+        let original = Data("not a SQLite database".utf8)
+        try original.write(to: url)
+        XCTAssertThrowsError(try LibraryDatabase(db: SQLiteDatabase(path: url.path)))
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    @MainActor
+    func testUnreadableTrackRecoveryPreservesPauseAndReportsTheFile() async throws {
+        let dir = try folder()
+        let name = "audit-\(UUID().uuidString).caf"
+        let missing = "missing-\(UUID().uuidString).caf"
+        let url = LibraryPaths.musicFolder.appendingPathComponent(name)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = buffer.frameCapacity
+        for channel in 0..<2 {
+            for frame in 0..<Int(buffer.frameLength) { buffer.floatChannelData![channel][frame] = 0 }
+        }
+        do {
+            let output = try AVAudioFile(forWriting: url, settings: format.settings)
+            try output.write(from: buffer)
+        }
+        let player = PlayerController(database: try LibraryDatabase.inMemory(), transitions: TransitionSettingsStore(),
+            persistence: JSONStore<PersistedPlaybackState>(name: "queue.json", folder: dir))
+        defer { player.pause(); player.engine.stopAll() }
+        for _ in 0..<100 {
+            if player.restoreFinished { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try AVAudioSession.sharedInstance().setActive(true)
+        await player.engine.setUp()
+        player.addToQueue(Song(id: 1, title: "Broken", artist: "Artist", album: "Album", durationMs: 1000, path: missing))
+        player.addToQueue(Song(id: 2, title: "Good", artist: "Artist", album: "Album", durationMs: 1000, path: name))
+        player.seek(to: 500)
+        XCTAssertEqual(player.state.currentSong?.id, 2)
+        XCTAssertFalse(player.state.isPlaying)
+        XCTAssertFalse(player.engine.isPlaying)
+        XCTAssertTrue(player.playbackError?.contains(missing) == true)
+    }
+
+    @MainActor
+    func testCatalogRefreshUpdatesEveryQueueOccurrenceWithoutChangingEntryIdentity() throws {
+        let dir = try folder()
+        let player = PlayerController(database: try LibraryDatabase.inMemory(), transitions: TransitionSettingsStore(),
+            persistence: JSONStore<PersistedPlaybackState>(name: "queue.json", folder: dir))
+        var song = Song(id: 1, title: "Before", artist: "Artist", album: "Album", durationMs: 1000, path: "before.caf")
+        player.addToQueue(song)
+        player.addToQueue(song)
+        let ids = player.state.queue.map(\.id)
+        song.path = "moved/after.caf"
+        song.title = "After"
+        player.refreshLibrarySongs([song])
+        XCTAssertEqual(player.state.queue.map(\.id), ids)
+        XCTAssertEqual(player.state.queue.map { $0.song.path }, [song.path, song.path])
+        XCTAssertEqual(player.state.currentSong?.title, "After")
+        XCTAssertFalse(player.state.isPlaying)
+        XCTAssertFalse(player.engine.isReady)
     }
 
 }

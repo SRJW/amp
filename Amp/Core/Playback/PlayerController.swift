@@ -354,6 +354,27 @@ final class PlayerController {
         engine.volume = volume
     }
 
+    /// Refresh metadata/locations after a successful catalog reload without changing entry UUIDs,
+    /// playback position or the sounding deck. Renamed files keep working for later seeks/repeats.
+    func refreshLibrarySongs(_ songs: [Song]) {
+        guard !state.queue.isEmpty else { return }
+        let queued = Set(state.queue.map { $0.song.id })
+        let available = Dictionary(songs.filter { queued.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var changed = false
+        for index in state.queue.indices {
+            let entry = state.queue[index]
+            guard let updated = available[entry.song.id], updated != entry.song else { continue }
+            state.queue[index] = QueueEntry(song: updated, origin: entry.origin, source: entry.source, id: entry.id)
+            changed = true
+        }
+        guard changed else { return }
+        state.durationMs = state.currentSong?.durationMs ?? 0
+        artworkSongId = nil
+        warmAdjacentFiles()
+        reevaluateTransition()
+        updateNowPlaying()
+    }
+
     // MARK: Queue edits
 
     func playNext(_ song: Song, source: PlaybackSource? = nil) {

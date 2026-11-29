@@ -136,11 +136,19 @@ final class LibraryScanner: @unchecked Sendable {
         case inaccessibleFolder, unreadableFile(String), folderChanged
         var errorDescription: String? {
             switch self {
+            case .inaccessibleFolder: "The music folder couldn't be read. Your library has been kept unchanged."
+            case .unreadableFile(let name): "Couldn't inspect \(name). Your library has been kept unchanged."
+            case .folderChanged: "The music folder changed during scanning. Please scan again."
+            }
+        }
+        @MainActor var localizedMessage: String {
+            switch self {
             case .inaccessibleFolder: L("The music folder couldn't be read. Your library has been kept unchanged.")
             case .unreadableFile(let name): L("Couldn't inspect %@. Your library has been kept unchanged.", name)
             case .folderChanged: L("The music folder changed during scanning. Please scan again.")
             }
         }
+
     }
 
     static func audioFiles(in folder: URL) throws -> [FoundFile] {
