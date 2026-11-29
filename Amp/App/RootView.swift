@@ -22,8 +22,32 @@ struct RootView: View {
     @State private var playerMotion = PlayerDragState()
     @State private var visualBudget = VisualWorkBudget.current
     var body: some View {
-        @Bindable var router = router
-        @Bindable var library = library
+        routedContent
+        .onAppear {
+            library.startWatchingMusicFolder()
+            library.scan()
+            Task { await releases.checkOnOpen() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                library.startWatchingMusicFolder()
+                library.scan()
+                Task { await releases.checkOnOpen() }
+            }
+            if phase == .background {
+                library.stopWatchingMusicFolder()
+                transfer.stop(.backgrounded)
+                player.persistNow()
+                sound.persistNow()
+                settings.persistNow()
+                transitions.persistNow()
+            }
+        }
+    }
+
+    /// Keep the long modifier chain in independently checked expressions. No view hierarchy,
+    /// safe-area metric or animation is changed by these computation boundaries.
+    @ViewBuilder private var presentationContent: some View {
         ZStack(alignment: .bottom) {
             palette.background.ignoresSafeArea()
             ZStack(alignment: .bottom) {
@@ -102,6 +126,11 @@ struct RootView: View {
             playerMotion.setPresented(shown, reduceMotion: reduceMotion)
         }
         .animation(.easeInOut(duration: 0.2), value: actions.message)
+
+    }
+
+    private var themedPresentation: some View {
+        presentationContent
         .environment(chrome)
         .environment(playerMotion)
         .environment(\.appNavigationIsShared, true)
@@ -113,6 +142,13 @@ struct RootView: View {
         .onChange(of: router.section) { _, _ in chrome.expand(reduceMotion: reduceMotion) }
         .onChange(of: router.showsSearch) { _, _ in chrome.expand(reduceMotion: reduceMotion) }
         .onChange(of: router.paths[router.section]?.count) { _, _ in chrome.expand(reduceMotion: reduceMotion) }
+
+    }
+
+    @ViewBuilder private var routedContent: some View {
+        @Bindable var router = router
+        @Bindable var library = library
+        themedPresentation
         .routerSheets(active: !router.showsNowPlaying || router.presentedTool != nil)
         .alert("New playlist", isPresented: $router.showsNewPlaylist) { NewPlaylistAlert() }
         .fileImporter(isPresented: $router.showsImporter, allowedContentTypes: [.audio, UTType(importedAs: "org.xiph.ogg")], allowsMultipleSelection: true) { result in
@@ -146,26 +182,7 @@ struct RootView: View {
             AppUpdatePrompt(release: release, checker: releases)
                 .preferredColorScheme(themeScheme)
         }
-        .onAppear {
-            library.startWatchingMusicFolder()
-            library.scan()
-            Task { await releases.checkOnOpen() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                library.startWatchingMusicFolder()
-                library.scan()
-                Task { await releases.checkOnOpen() }
-            }
-            if phase == .background {
-                library.stopWatchingMusicFolder()
-                transfer.stop(.backgrounded)
-                player.persistNow()
-                sound.persistNow()
-                settings.persistNow()
-                transitions.persistNow()
-            }
-        }
+
     }
 
     private func sectionStack(_ section: LibrarySection) -> some View {
