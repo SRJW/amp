@@ -413,7 +413,9 @@ final class LibraryInteractionTests: XCTestCase {
             let artworkBottom = app.buttons["openNowPlayingArtwork"].frame.maxY
             // AX's keyboard frame excludes iOS's predictive row on some runtimes.
             // Allow that system-owned row, then assert the app's entire nav is absent.
-            let keyHeight = app.keyboards.firstMatch.buttons["a"].frame.height
+            let keyboard = app.keyboards.firstMatch
+            let keyHeight = keyboard.keys.allElementsBoundByIndex.map { $0.frame.height }
+                .filter { $0 > 0 }.min() ?? keyboard.frame.height / 4
             XCTAssertLessThan(keyboardTop - artworkBottom, 30 + keyHeight,
                               "Only the native predictive row may separate mini player and keyboard")
             XCTAssertFalse(app.buttons["appSection.library"].exists, "Hide the entire navigation row, including its surface, while typing")

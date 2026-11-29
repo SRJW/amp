@@ -3,6 +3,13 @@ import Foundation
 enum LibrarySort: String, CaseIterable, Sendable {
     case title, titleDescending, recentlyAdded, recentlyPlayed, artist, album, newestYear, oldestYear, mostPlayed
 
+    var supportsAlphabetIndex: Bool {
+        switch self {
+        case .title, .titleDescending, .artist, .album: true
+        default: false
+        }
+    }
+
     var label: String {
         switch self {
         case .title: "Title · A–Z"

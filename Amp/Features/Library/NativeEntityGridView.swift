@@ -16,6 +16,11 @@ struct NativeEntityItem: Equatable, Sendable {
 /// Apple Music-style UIKit UICollectionView grid with cell recycling, velocity-aware
 /// artwork prefetching, and O(1) instant non-animated alphabet jumping.
 struct NativeEntityGridView<Header: View>: UIViewControllerRepresentable {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.locale) private var locale
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
     let items: [NativeEntityItem]
     let showsAlphabetPadding: Bool
     let emptyMessage: String
@@ -40,6 +45,7 @@ struct NativeEntityGridView<Header: View>: UIViewControllerRepresentable {
             emptyIcon: emptyIcon,
             isLoading: isLoading,
             palette: palette,
+            typography: NativeTypography(typeface: settings.typeface, bold: settings.boldText || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             artworkChangeVersion: artworkChangeVersion,
             scrollHandle: scrollHandle,
             header: header(),
@@ -54,7 +60,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     private static var cellID: String { "NativeEntityTileCell" }
     private static var headerID: String { "NativeEntityGridHeader" }
 
-    private let headerHost: UIHostingController<Header>
+    private let headerHost: UIHostingController<AnyView>
     private let emptyContainer = UIView()
     private let emptyIconView = UIImageView()
     private let emptyLabel = UILabel()
@@ -62,6 +68,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
 
     private var items: [NativeEntityItem] = []
     private var showsAlphabetPadding = false
+    private var typography = NativeTypography()
     private var palette = AppPalette.light
     private var artworkChangeVersion = 0
     private var onSelect: ((NativeEntityItem) -> Void)?
@@ -70,7 +77,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     private var lastLayoutWidth: CGFloat = 0
 
     init(header: Header) {
-        self.headerHost = UIHostingController(rootView: header)
+        self.headerHost = UIHostingController(rootView: AnyView(header))
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .vertical
         layout.minimumInteritemSpacing = Spacing.lg
@@ -152,6 +159,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         emptyIcon: String,
         isLoading: Bool,
         palette: AppPalette,
+        typography: NativeTypography = NativeTypography(),
         artworkChangeVersion: Int,
         scrollHandle: NativeScrollHandle,
         header: Header,
@@ -160,11 +168,13 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     ) {
         let needsReload = self.items != items
             || self.showsAlphabetPadding != showsAlphabetPadding
+            || self.typography != typography
             || self.palette != palette
             || self.artworkChangeVersion != artworkChangeVersion
 
         self.items = items
         self.showsAlphabetPadding = showsAlphabetPadding
+        self.typography = typography
         self.palette = palette
         self.artworkChangeVersion = artworkChangeVersion
         self.onSelect = onSelect
@@ -175,13 +185,21 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
             self.collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .top, animated: animated)
         }
 
-        headerHost.rootView = header
+        headerHost.rootView = AnyView(header
+            .environment(\.palette, palette)
+            .environment(\.locale, typography.locale)
+            .environment(\.sizeCategory, typography.sizeCategory)
+            .fontDesign(typography.typeface.design)
+            .fontWeight(typography.bold ? .bold : nil)
+            .environment(\.legibilityWeight, typography.bold ? .bold : nil))
+        emptyLabel.font = typography.font(15, style: .subheadline)
         let width = collectionView.bounds.width
         let previousHeight = cachedHeaderHeight
         if width > 0 { remeasureHeader(width: width) }
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 
         if needsReload {
+            collectionViewLayout.invalidateLayout()
             collectionView.reloadData()
         } else if abs(previousHeight - cachedHeaderHeight) > 0.5 {
             collectionViewLayout.invalidateLayout()
@@ -232,7 +250,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         guard let cell = collectionView.dequeueReusableCell(withReuseIdentifier: Self.cellID, for: indexPath) as? NativeEntityTileCell else {
             return UICollectionViewCell()
         }
-        cell.configure(item: items[indexPath.item], palette: palette, artworkChangeVersion: artworkChangeVersion)
+        cell.configure(item: items[indexPath.item], palette: palette, artworkChangeVersion: artworkChangeVersion, typography: typography)
         return cell
     }
 
@@ -275,7 +293,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         let columns = max(2, Int((available + Spacing.lg) / (ArtworkSize.gridMin + Spacing.lg)))
         let totalSpacing = Spacing.lg * CGFloat(columns - 1)
         let itemWidth = floor((available - totalSpacing) / CGFloat(columns))
-        return CGSize(width: itemWidth, height: itemWidth + 46)
+        return CGSize(width: itemWidth, height: itemWidth + max(46, typography.gridTextHeight))
     }
 
     // MARK: - UICollectionViewDataSourcePrefetching
@@ -421,7 +439,10 @@ private final class NativeEntityTileCell: UICollectionViewCell {
         monogramLabel.isHidden = true
     }
 
-    func configure(item: NativeEntityItem, palette: AppPalette, artworkChangeVersion: Int) {
+    func configure(item: NativeEntityItem, palette: AppPalette, artworkChangeVersion: Int, typography: NativeTypography = NativeTypography()) {
+        titleLabel.font = typography.font(15, weight: .semibold, style: .subheadline)
+        subtitleLabel.font = typography.font(12, style: .caption1)
+        monogramLabel.font = typography.font(36, weight: .bold, style: .largeTitle)
         isCircular = item.circular
         let onSurface = UIColor(palette.onSurface)
         let onSurfaceVariant = UIColor(palette.onSurfaceVariant)

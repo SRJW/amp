@@ -9,31 +9,69 @@ final class JSONStore<Value: Codable & Equatable> {
     private var pending: Task<Void, Never>?
     private let debounce: Duration
 
-    init(name: String, debounce: Duration = .milliseconds(400)) {
-        url = LibraryPaths.supportFolder.appendingPathComponent(name)
+    private var needsRecoveryCopy = false
+    private var latest: Value?
+
+    init(name: String, debounce: Duration = .milliseconds(400), folder: URL = LibraryPaths.supportFolder) {
+        url = folder.appendingPathComponent(name)
         self.debounce = debounce
     }
 
     func load() -> Value? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(Value.self, from: data)
-    }
-
-    func save(_ value: Value) {
-        pending?.cancel()
-        let url = self.url
-        let delay = debounce
-        pending = Task {
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let data = try? JSONEncoder().encode(value) else { return }
-            try? data.write(to: url, options: .atomic)
+        do {
+            let data = try Data(contentsOf: url)
+            let value = try JSONDecoder().decode(Value.self, from: data)
+            needsRecoveryCopy = false
+            PersistenceHealth.shared.resolved(url.path)
+            return value
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil // First launch is different from an unreadable or malformed file.
+        } catch {
+            needsRecoveryCopy = true
+            PersistenceHealth.shared.report(url.path,
+                L("Couldn't read %@. Default values are in use; the original file will be preserved before saving.", url.lastPathComponent))
+            return nil
         }
     }
 
-    /// Writes at once (e.g. when the app goes to the background).
-    func saveNow(_ value: Value) {
+    func save(_ value: Value) {
+        latest = value
         pending?.cancel()
-        if let data = try? JSONEncoder().encode(value) { try? data.write(to: url, options: .atomic) }
+        pending = Task { [weak self, debounce] in
+            do { try await Task.sleep(for: debounce) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.writeLatest()
+        }
+    }
+
+    /// Writes at once; callers and tests can distinguish applied UI state from durable state.
+    @discardableResult
+    func saveNow(_ value: Value) -> Bool {
+        latest = value
+        pending?.cancel()
+        return writeLatest()
+    }
+
+    @discardableResult
+    private func writeLatest() -> Bool {
+        guard let latest else { return false }
+        do {
+            let data = try JSONEncoder().encode(latest)
+            if needsRecoveryCopy {
+                // Never overwrite the only copy of an unreadable/invalid file. Failure to copy
+                // blocks this write, including permission errors and unavailable protected data.
+                let backup = url.appendingPathExtension("recovery-\(UUID().uuidString)")
+                try FileManager.default.copyItem(at: url, to: backup)
+                needsRecoveryCopy = false
+            }
+            try data.write(to: url, options: .atomic)
+            PersistenceHealth.shared.resolved(url.path)
+            return true
+        } catch {
+            PersistenceHealth.shared.report(url.path, L("Couldn't save %@. Some changes are not yet saved.", url.lastPathComponent),
+                retry: { [weak self] in _ = self?.writeLatest() })
+            return false
+        }
     }
 }
 

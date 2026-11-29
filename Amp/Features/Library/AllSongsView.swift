@@ -122,7 +122,7 @@ struct AllSongsView: View {
         let effectiveSongs = results ?? precomputed?.songs
         let effectiveRows = !rows.isEmpty ? rows : (precomputed?.rows ?? [])
         let effectiveAnchors = !indexAnchors.isEmpty ? indexAnchors : (precomputed?.anchors ?? [:])
-        let showsAlphabet = effectiveRows.count >= 8 && effectiveAnchors.count > 1
+        let showsAlphabet = (LibrarySort(rawValue: sort) ?? .title).supportsAlphabetIndex && effectiveRows.count >= 8 && effectiveAnchors.count > 1
         let songActions = router.songActions(actions, source: playbackSource)
         let artworkVersion = ArtworkChangeBroker.shared.version
 
@@ -215,7 +215,7 @@ struct AllSongsView: View {
                     return NativeSongRow.build(song: song, thumbnailURL: thumb)
                 }
                 let anchors: [String: Int]
-                if !snapshot.query.trimmed.isEmpty {
+                if !snapshot.query.trimmed.isEmpty || !sortMode.supportsAlphabetIndex {
                     anchors = [:]
                 } else {
                     switch sortMode {

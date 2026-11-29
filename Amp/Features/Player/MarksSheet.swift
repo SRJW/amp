@@ -70,7 +70,10 @@ struct MarksSheet: View {
                 TextField(L("Name"), text: $name)
                 Button(L("Cancel"), role: .cancel) {}
                 Button(L("Save")) {
-                    if let bookmark = renaming { try? library.database.renameBookmark(id: bookmark.id, label: name.trimmed) }
+                    if let bookmark = renaming {
+                        do { try library.database.renameBookmark(id: bookmark.id, label: name.trimmed) }
+                        catch { actions.show(L("Couldn't save the bookmark: %@", error.localizedDescription)) }
+                    }
                     load()
                 }
             }
@@ -84,7 +87,8 @@ struct MarksSheet: View {
             bookmarks = []
             return
         }
-        bookmarks = (try? library.database.bookmarks(songId: id)) ?? []
+        do { bookmarks = try library.database.bookmarks(songId: id) }
+        catch { actions.show(L("Couldn't read bookmarks: %@", error.localizedDescription)) }
     }
 
     private func addBookmark() {
@@ -98,7 +102,8 @@ struct MarksSheet: View {
     }
 
     private func delete(_ bookmark: TrackBookmark) {
-        try? library.database.deleteBookmark(id: bookmark.id)
+        do { try library.database.deleteBookmark(id: bookmark.id) }
+        catch { actions.show(L("Couldn't delete the bookmark: %@", error.localizedDescription)) }
         load()
     }
 

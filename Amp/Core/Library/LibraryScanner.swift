@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import Foundation
 
 struct ScanProgress: Equatable, Sendable {
@@ -49,16 +50,51 @@ final class LibraryScanner: @unchecked Sendable {
     }
 
     func scan(forceRewrite: Bool = false, progress: (ScanProgress) -> Void = { _ in }) throws -> WriteSummary {
-        let files = Self.audioFiles(in: folder)
+        let files = try Self.audioFiles(in: folder)
         progress(ScanProgress(scanned: 0, total: files.count))
         let stored = try storedSongs()
+        let byPath = Dictionary(stored.values.map { ($0.song.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let savedFingerprints = Dictionary(try database.db.query("SELECT song_id, fingerprint FROM song_file_identity") {
+            ($0.int64("song_id"), $0.string("fingerprint"))
+        }, uniquingKeysWith: { a, _ in a })
+        let paths = Set(files.map(\.path))
+        let missing = stored.values.filter { !paths.contains($0.song.path) }
+        let missingByFingerprint = Dictionary(grouping: missing.compactMap { item in
+            savedFingerprints[item.song.id].map { ($0, item.song.id) }
+        }, by: { $0.0 })
+        var fingerprints: [String: String] = [:]
+        for file in files {
+            if let existing = byPath[file.path], existing.song.fileSize == file.size,
+               existing.song.dateModified == file.modified, let saved = savedFingerprints[existing.song.id] {
+                fingerprints[file.path] = saved
+            } else {
+                fingerprints[file.path] = try Self.fingerprint(file.url)
+            }
+        }
+        let newByFingerprint = Dictionary(grouping: files.filter { byPath[$0.path] == nil }, by: { fingerprints[$0.path]! })
+        var reservedIDs = Set(stored.keys)
+        var identities: [Int64: String] = [:]
         var scanned: [ScannedSong] = []
         scanned.reserveCapacity(files.count)
         var changedIds = Set<Int64>()
         var seenIds = Set<Int64>()
         seenIds.reserveCapacity(files.count)
         for (index, file) in files.enumerated() {
-            let id = Self.songId(forPath: file.path)
+            let fingerprint = fingerprints[file.path]!
+            let id: Int64
+            if let existing = byPath[file.path] {
+                id = existing.song.id
+            } else if let candidates = missingByFingerprint[fingerprint], candidates.count == 1,
+                      newByFingerprint[fingerprint]?.count == 1 {
+                // Only an unambiguous full-content match may inherit the old identity.
+                id = candidates[0].1
+            } else {
+                var candidate = Self.songId(forPath: file.path)
+                while reservedIDs.contains(candidate) { candidate = IdentityHash.of(UUID().uuidString) }
+                id = candidate
+            }
+            reservedIDs.insert(id)
+            identities[id] = fingerprint
             seenIds.insert(id)
             if let existing = stored[id], existing.song.dateModified == file.modified, existing.song.fileSize == file.size,
                existing.song.path == file.path,
@@ -74,35 +110,67 @@ final class LibraryScanner: @unchecked Sendable {
                 progress(ScanProgress(scanned: index + 1, total: files.count, currentTitle: scanned.last?.song.title))
             }
         }
+        // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
+        // results or removals; the next watcher/manual scan retries against a stable folder.
+        guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
         let previousIds = Set(stored.keys)
         let hasRemovals = !previousIds.isSubset(of: seenIds)
-        if !forceRewrite && changedIds.isEmpty && !hasRemovals {
+        if !forceRewrite && changedIds.isEmpty && !hasRemovals && identities.allSatisfy({ savedFingerprints[$0.key] == $0.value }) {
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
             return WriteSummary(upserted: 0, removed: 0, albums: 0)
         }
         let model = LibraryModelBuilder.build(scanned.map(\.raw), aliases: try database.aliases())
-        let summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, forceRewrite: forceRewrite)
+        let summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: identities, forceRewrite: forceRewrite)
+        for item in scanned where changedIds.contains(item.song.id) {
+            ArtworkLoader.shared.forget(path: item.song.url.path)
+            if let previous = stored[item.song.id], previous.song.path != item.song.path {
+                ArtworkLoader.shared.forget(path: previous.song.url.path)
+            }
+        }
         progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
         return summary
     }
 
     /// Every playable file under [folder] (subfolders included, hidden files skipped), by path.
-    static func audioFiles(in folder: URL) -> [FoundFile] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
-        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
-                                                             options: [.skipsHiddenFiles, .skipsPackageDescendants])
-        else { return [] }
-        var found: [FoundFile] = []
-        for case let url as URL in enumerator where audioExtensions.contains(url.pathExtension.lowercased()) {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
-                  let path = LibraryPaths.relativePath(of: url, in: folder)
-            else { continue }
-            found.append(FoundFile(
-                url: url, path: path, size: Int64(values.fileSize ?? 0),
-                modified: Int64((values.contentModificationDate ?? .distantPast).timeIntervalSince1970 * 1000)
-            ))
+    enum ScanError: LocalizedError {
+        case inaccessibleFolder, unreadableFile(String), folderChanged
+        var errorDescription: String? {
+            switch self {
+            case .inaccessibleFolder: L("The music folder couldn't be read. Your library has been kept unchanged.")
+            case .unreadableFile(let name): L("Couldn't inspect %@. Your library has been kept unchanged.", name)
+            case .folderChanged: L("The music folder changed during scanning. Please scan again.")
+            }
         }
+    }
+
+    static func audioFiles(in folder: URL) throws -> [FoundFile] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        guard try folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { throw ScanError.inaccessibleFolder }
+        var enumerationError: Error?
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }) else { throw ScanError.inaccessibleFolder }
+        var found: [FoundFile] = []
+        for case let url as URL in enumerator {
+            let values = try url.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            guard audioExtensions.contains(url.pathExtension.lowercased()), values.isRegularFile == true else { continue }
+            guard let size = values.fileSize, let modified = values.contentModificationDate,
+                  let path = LibraryPaths.relativePath(of: url, in: folder) else { throw ScanError.unreadableFile(url.lastPathComponent) }
+            found.append(FoundFile(url: url, path: path, size: Int64(size), modified: Int64(modified.timeIntervalSince1970 * 1000)))
+        }
+        if let enumerationError { throw enumerationError }
         return found.sorted { $0.path < $1.path }
+    }
+
+    private static func fingerprint(_ url: URL) throws -> String {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var hash = SHA256()
+        while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Reads one file's tags and audio format.
@@ -160,7 +228,7 @@ final class LibraryScanner: @unchecked Sendable {
     /// Writes one scan atomically: derived tables are replaced; favorites, playlists, statistics,
     /// bookmarks, artwork and aliases are kept. Unchanged song rows are skipped for fast incremental imports.
     private func write(model: LibraryModel, scanned: [ScannedSong], stored: [Int64: ScannedSong],
-                       changedIds: Set<Int64>, forceRewrite: Bool) throws -> WriteSummary {
+                       changedIds: Set<Int64>, identities: [Int64: String], forceRewrite: Bool) throws -> WriteSummary {
         let db = database.db
         let previousIds = Set(stored.keys)
         let scannedIds = Set(scanned.map(\.song.id))
@@ -173,6 +241,9 @@ final class LibraryScanner: @unchecked Sendable {
             for chunk in removed.chunked(into: 500) {
                 try db.execute("DELETE FROM library_imports WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
                 try db.execute("DELETE FROM songs WHERE id IN (\(placeholders(chunk.count)))", chunk)
+            }
+            for (id, fingerprint) in identities {
+                try db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)", [id, fingerprint])
             }
             let importedAt = LibraryDatabase.now()
             for item in scanned {
@@ -311,7 +382,7 @@ extension LibraryPaths {
     static func relativePath(of url: URL, in folder: URL) -> String? {
         let base = folder.standardizedFileURL.resolvingSymlinksInPath().path
         let full = url.standardizedFileURL.resolvingSymlinksInPath().path
-        guard full.hasPrefix(base) else { return nil }
+        guard full.hasPrefix(base + "/") else { return nil }
         return String(full.dropFirst(base.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 }

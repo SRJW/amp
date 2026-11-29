@@ -6,7 +6,7 @@ import Foundation
 final class LibraryDatabase: @unchecked Sendable {
     let db: SQLiteDatabase
 
-    static let schemaVersion = 2
+    static let schemaVersion = 3
 
     init(db: SQLiteDatabase) throws {
         self.db = db
@@ -38,6 +38,12 @@ final class LibraryDatabase: @unchecked Sendable {
                         SELECT id, date_modified FROM songs;
                     """)
                 try db.execute("PRAGMA user_version = 2")
+            }
+        }
+        if db.userVersion < 3 {
+            try db.transaction {
+                try db.execute("CREATE TABLE IF NOT EXISTS song_file_identity (song_id INTEGER PRIMARY KEY NOT NULL, fingerprint TEXT NOT NULL)")
+                try db.execute("PRAGMA user_version = 3")
             }
         }
     }

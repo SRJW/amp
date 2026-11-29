@@ -2,13 +2,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-enum SettingsPageRoute: String, Hashable { case appearance, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits }
+enum SettingsPageRoute: String, Hashable { case appearance, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits, player, widgets, updates }
 
 struct SettingsDestinationView: View {
     let page: SettingsPageRoute
     var body: some View {
         Group {
             switch page {
+            case .player: NowPlayingSettingsView()
+            case .widgets: WidgetSettingsView()
+            case .updates: SettingsPage { SettingsGroup(L("Updates")) { ReleaseCheckView() } }.navigationTitle(L("Updates"))
             case .appearance: AppearanceSettingsView()
             case .language: LanguageSettingsView()
             case .visualizer: VisualizerSettingsView()
@@ -30,30 +33,30 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var settings = settings
         SettingsPage {
-            SettingsGroup(L("Personalize")) {
-                SettingsLink(L("Themes & Appearance"), subtitle: L("Colors, themes and appearance"), icon: "paintpalette.fill", page: .appearance)
+            SettingsGroup(L("Music")) {
+                SettingsLink(L("Playback & transitions"), subtitle: L("Queue, sleep timer behavior and song transitions"), icon: "play.circle", page: .playback)
+                Divider().padding(.leading, 72)
+                SettingsLink(L("Sound & output"), subtitle: L("Headphones, bit-perfect playback and equalizer"), icon: "headphones", page: .audio)
+                    .accessibilityIdentifier("settingsAudio")
+                Divider().padding(.leading, 72)
+                SettingsLink(L("Library & files"), subtitle: L("Music folder, scanning, tags and artwork"), icon: "folder.fill", page: .library)
+                    .accessibilityIdentifier("settingsMusicLibrary")
+            }
+            SettingsGroup(L("Your amp")) {
+                SettingsLink(L("Now Playing"), subtitle: L("Artwork, action buttons, waveform and visualizer"), icon: "waveform", page: .player)
+                Divider().padding(.leading, 72)
+                SettingsLink(L("Appearance & accessibility"), subtitle: L("Theme, system font, bold text and transparency"), icon: "paintpalette.fill", page: .appearance)
+                Divider().padding(.leading, 72)
+                SettingsLink(L("Widgets & system controls"), subtitle: L("Widget styles, playback controls and diagnostics"), icon: "rectangle.on.rectangle", page: .widgets)
+                    .accessibilityIdentifier("settingsWidgets")
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Language"), subtitle: settings.language == .system ? "\(L("System default")) (\(settings.language.resolved.nativeName))" : settings.language.nativeName, icon: "globe", page: .language)
                     .accessibilityIdentifier("settingsLanguage")
             }
-            SettingsGroup(L("Sound")) {
-                SettingsLink(L("Playback"), subtitle: L("Continuous playback, song transitions and waveform"), icon: "play.circle", page: .playback)
+            SettingsGroup(L("Support")) {
+                SettingsLink(L("Updates"), subtitle: L("Installed version and available releases"), icon: "arrow.down.circle", page: .updates)
                 Divider().padding(.leading, 72)
-                SettingsLink(L("Audio"), subtitle: L("Pause on disconnect and resume on connect"), icon: "headphones", page: .audio)
-                    .accessibilityIdentifier("settingsAudio")
-                Divider().padding(.leading, 72)
-                SettingsLink(L("Audio & Equalizer"), subtitle: L("8-band equalizer, presets and audio effects"), icon: "slider.vertical.3", tool: .equalizer)
-                Divider().padding(.leading, 72)
-                SettingsLink(L("Visualizer"), subtitle: L("Style and feel of the Now Playing visualizer"), icon: "waveform", page: .visualizer)
-            }
-            SettingsGroup(L("Library")) {
-                SettingsLink(L("Music Library"), subtitle: L("Music folder, scanning and your collection"), icon: "folder.fill", page: .library)
-                    .accessibilityIdentifier("settingsMusicLibrary")
-                Divider().padding(.leading, 72)
-                SettingsLink(L("Metadata & Artwork"), subtitle: L("Tags, cover art and online sources"), icon: "number", page: .metadata)
-            }
-            SettingsGroup(L("About")) {
-                SettingsLink(L("About amp"), subtitle: L("Version, privacy and source code"), icon: "info.circle.fill", page: .about)
+                SettingsLink(L("Help, privacy & about"), subtitle: L("Guide, privacy, version and source code"), icon: "info.circle.fill", page: .about)
             }
         }
         .navigationTitle(L("Settings"))
@@ -294,7 +297,6 @@ private struct AppearanceSettingsView: View {
                 Toggle(L("Glass surfaces"), isOn: Binding(get: { settings.glassEnabled }, set: { settings.glassEnabled = $0 }))
                     .accessibilityIdentifier("settingsGlassEnabled").padding(Spacing.lg)
             }
-            PlayerBackgroundSettingsLink()
             Text(L("For system appearance and transparency options, open iPhone Settings → Accessibility → Display & Text Size. Liquid Glass options also depend on your iOS version."))
                 .font(.footnote).foregroundStyle(.secondary)
             Text(L("Import custom colors from a theme ZIP or manifest.json."))
@@ -313,6 +315,73 @@ private struct AppearanceSettingsView: View {
             }
         }
         .navigationTitle(L("Themes & Appearance"))
+    }
+}
+
+
+private struct NowPlayingSettingsView: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.palette) private var palette
+    @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
+    var body: some View {
+        SettingsPage {
+            PlayerBackgroundSettingsLink()
+            SettingsGroup(L("Action buttons")) {
+                        VStack(spacing: 0) {
+                            ForEach(0..<NowPlayingActionButton.slotCount, id: \.self) { slot in
+                                if slot > 0 { Divider().padding(.leading, Spacing.lg) }
+                                HStack(spacing: Spacing.md) {
+                                    Text(L("Button %d", slot + 1))
+                                        .font(.body.weight(.medium))
+                                        .foregroundStyle(palette.onSurface)
+                                    Spacer()
+                                    Picker(L("Button %d", slot + 1), selection: Binding(
+                                        get: { settings.nowPlayingButtons[slot] },
+                                        set: { settings.setNowPlayingButton($0, at: slot) }
+                                    )) {
+                                        ForEach(NowPlayingActionButton.allCases) { option in
+                                            Label(L(option.label), systemImage: option.systemImage).tag(option)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                }
+                                .padding(.horizontal, Spacing.lg)
+                                .padding(.vertical, 10)
+                            }
+                        }
+                    }
+            SettingsGroup("") {
+                Button(L("Restore action buttons")) { settings.nowPlayingButtons = NowPlayingActionButton.defaults }
+                    .padding(Spacing.lg)
+            }
+                        SettingsGroup(L("Waveform")) {
+                Picker(L("Mode"), selection: $waveformMode) {
+                    ForEach(PlayerWaveformMode.allCases) { mode in Text(L(mode.label)).tag(mode.rawValue) }
+                }
+                .pickerStyle(.inline)
+                .padding(Spacing.lg)
+                .accessibilityIdentifier("waveformMode")
+            }
+            SettingsGroup(L("Visualization")) {
+                SettingsLink(L("Visualizer"), subtitle: L("Style and feel of the Now Playing visualizer"), icon: "waveform", page: .visualizer)
+            }
+        }.navigationTitle(L("Now Playing"))
+    }
+}
+
+private struct WidgetSettingsView: View {
+    var body: some View {
+        SettingsPage {
+            SettingsGroup(L("Choose a widget style")) {
+                Label(L("Cover focus"), systemImage: "photo").padding(Spacing.lg)
+                Label(L("Compact"), systemImage: "rectangle.compress.vertical").padding(Spacing.lg)
+                Label(L("Immersive"), systemImage: "rectangle.inset.filled").padding(Spacing.lg)
+                Text(L("Choose a style in the iPhone widget gallery. Each widget can use its own style; amp keeps its playback button shapes."))
+                    .font(.footnote).foregroundStyle(.secondary).padding(Spacing.lg)
+            }
+            PlayerWidgetStatusSettings()
+        }.navigationTitle(L("Widgets & system controls"))
     }
 }
 
@@ -406,9 +475,7 @@ private struct PlayerBackgroundSettingsLink: View {
 
     private var summary: String {
         let style = L(settings.playerBackground.gradientStyle.label)
-        if settings.playerBackground.navBarCapsule {
-            return "\(style) · \(L(PlayerBackgroundControls.navBarCapsule))"
-        }
+
         return style
     }
 
@@ -467,13 +534,6 @@ private struct PlayerBackgroundSettingsView: View {
         })
     }
 
-    private var navBarCapsule: Binding<Bool> {
-        Binding(get: { settings.playerBackground.navBarCapsule }, set: {
-            var appearance = settings.playerBackground
-            appearance.navBarCapsule = $0
-            settings.playerBackground = appearance
-        })
-    }
 
     private var controlColorStyle: Binding<PlayerControlColorStyle> {
         Binding(get: { settings.playerBackground.controlColorStyle }, set: {
@@ -521,15 +581,6 @@ private struct PlayerBackgroundSettingsView: View {
                     .accessibilityIdentifier("settingsPlayerGradientStyle")
 
                     SettingsGroup(L(PlayerBackgroundControls.controlsSection)) {
-                        VStack(alignment: .leading, spacing: Spacing.xs) {
-                            Toggle(L(PlayerBackgroundControls.navBarCapsule), isOn: navBarCapsule)
-                                .accessibilityIdentifier("settingsPlayerNavBarCapsule")
-                            Text(L(PlayerBackgroundControls.navBarCapsuleDescription))
-                                .font(.footnote)
-                                .foregroundStyle(palette.onSurfaceVariant)
-                        }
-                        .padding(Spacing.lg)
-                        Divider().padding(.leading, Spacing.lg)
                         VStack(alignment: .leading, spacing: Spacing.sm) {
                             Text(L(PlayerBackgroundControls.controlColorStyle))
                                 .font(.body)
@@ -609,36 +660,10 @@ private struct PlayerBackgroundSettingsView: View {
                         .padding(Spacing.lg)
                     }
 
-                    SettingsGroup(L("Action buttons")) {
-                        VStack(spacing: 0) {
-                            ForEach(0..<NowPlayingActionButton.slotCount, id: \.self) { slot in
-                                if slot > 0 { Divider().padding(.leading, Spacing.lg) }
-                                HStack(spacing: Spacing.md) {
-                                    Text(L("Button %d", slot + 1))
-                                        .font(.body.weight(.medium))
-                                        .foregroundStyle(palette.onSurface)
-                                    Spacer()
-                                    Picker(L("Button %d", slot + 1), selection: Binding(
-                                        get: { settings.nowPlayingButtons[slot] },
-                                        set: { settings.setNowPlayingButton($0, at: slot) }
-                                    )) {
-                                        ForEach(NowPlayingActionButton.allCases) { option in
-                                            Label(L(option.label), systemImage: option.systemImage).tag(option)
-                                        }
-                                    }
-                                    .labelsHidden()
-                                    .pickerStyle(.menu)
-                                }
-                                .padding(.horizontal, Spacing.lg)
-                                .padding(.vertical, 10)
-                            }
-                        }
-                    }
 
                     SettingsGroup("") {
                         Button {
                             settings.playerBackground = PlayerBackgroundSettings()
-                            settings.nowPlayingButtons = NowPlayingActionButton.defaults
                         } label: {
                             HStack {
                                 Image(systemName: "arrow.counterclockwise")
@@ -693,7 +718,7 @@ private struct PlayerBackgroundSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     previewMetric(L(PlayerBackgroundControls.controlColorStyle), L(appearance.controlColorStyle.label))
                     previewMetric(L(PlayerBackgroundControls.buttonOpacity), "\(Int(appearance.buttonOpacity * 100))%")
-                    previewMetric(L(PlayerBackgroundControls.navBarCapsule), appearance.navBarCapsule ? L("On") : L("Off"))
+                    previewMetric(L(PlayerBackgroundControls.navBarCapsule), false ? L("On") : L("Off"))
                 }
                 .padding(.top, 2)
             }
@@ -815,7 +840,7 @@ private struct PlayerBackgroundMiniPreview: View {
 
     private var navIconColor: Color {
         if let controlColors {
-            let useOpaqueCapsuleInk = appearance.navBarCapsule && !glassEnabled
+            let useOpaqueCapsuleInk = false
             return useOpaqueCapsuleInk ? controlColors.navIcon : controlColors.accentInk.opacity(0.85)
         }
         return .white.opacity(0.88)
@@ -916,9 +941,8 @@ private struct PlayerBackgroundMiniPreview: View {
                 Text("FLAC · 44.1 KHZ")
                     .font(.system(size: 5, weight: .bold))
                     .foregroundStyle(accentInk.opacity(0.80))
-                    .padding(.bottom, appearance.navBarCapsule ? 2 : 0)
 
-                // Mini 4-icon bottom navigation bar with live contour capsule
+                // Preview the same bare navigation icons used in Now Playing.
                 HStack {
                     PlayerLibraryGlyph().scaleEffect(0.28).frame(width: 14, height: 14)
                     Spacer()
@@ -931,18 +955,6 @@ private struct PlayerBackgroundMiniPreview: View {
                 .foregroundStyle(navIconColor)
                 .padding(.horizontal, 12)
                 .frame(height: 18)
-                .background {
-                    if appearance.navBarCapsule {
-                        Capsule()
-                            .fill(navCapsuleFill)
-                            .overlay {
-                                if glassEnabled {
-                                    Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.6)
-                                }
-                            }
-                            .padding(.horizontal, 4)
-                    }
-                }
                 .padding(.bottom, 7)
             }
         }
@@ -1043,6 +1055,10 @@ private struct LibrarySettingsView: View {
 
     var body: some View {
         SettingsPage {
+            SettingsGroup(L("Tools")) {
+                SettingsLink(L("Metadata & Artwork"), subtitle: L("Tags, cover art and online sources"), icon: "number", page: .metadata)
+            }
+
             SettingsGroup(L("Music folder")) {
                 HStack(spacing: Spacing.lg) {
                     SettingsIcon(symbol: "folder.fill")
@@ -1135,7 +1151,6 @@ private struct AboutSettingsView: View {
                 Text(L("amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets."))
                     .font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom], Spacing.lg)
             }
-            PlayerWidgetStatusSettings()
             SettingsGroup(L("Privacy")) {
                 Label(L("Music stays on your iPhone"), systemImage: "iphone").padding(Spacing.lg)
                 Text(L("Your music files and library index stay on this device. Online lyrics, metadata and artwork searches use the song or artist details needed for the request."))
@@ -1164,7 +1179,6 @@ private struct AboutSettingsView: View {
                 Text("amp is maintained in SRJW/amp. Based on Erhu for iOS by Mohammed Azeemulla Khan, with original Android contributions by Lochan Thakke and Kshitij Kekunnaya. Original licenses and image credits remain applicable.")
                     .font(.footnote).foregroundStyle(.secondary).padding(Spacing.lg)
             }
-            SettingsGroup(L("Updates")) { ReleaseCheckView() }
         }
         .navigationTitle(L("About amp"))
         .sheet(isPresented: $showingIntroduction) { IntroductionView().preferredColorScheme(themeScheme) }
@@ -1265,6 +1279,10 @@ private struct AudioSettingsView: View {
     var body: some View {
         @Bindable var settings = settings
         SettingsPage {
+            SettingsGroup(L("Sound")) {
+                SettingsLink(L("Audio & Equalizer"), subtitle: L("8-band equalizer, presets and audio effects"), icon: "slider.vertical.3", tool: .equalizer)
+            }
+
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SettingsGroup(L("Headphones & Bluetooth")) {
                     Toggle(L("Pause on Disconnect"), isOn: $settings.pauseOnDisconnect)
@@ -1306,10 +1324,10 @@ struct PlaybackSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(TransitionSettingsStore.self) private var transitions
     @Environment(\.palette) private var palette
-    @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
+    @State private var confirmsReset = false
 
     private var isTransitionsEnabled: Bool {
-        transitions.config.global.masterEnabled && transitions.config.global.defaultChoice.specOrNil != nil
+        transitions.config.global.masterEnabled
     }
 
     private var transitionsEnabledBinding: Binding<Bool> {
@@ -1317,16 +1335,13 @@ struct PlaybackSettingsView: View {
             isTransitionsEnabled
         }, set: { enabled in
             var global = transitions.config.global
-            // Keep masterEnabled true so per-album / per-playlist Transition Studio rules remain active.
-            global.masterEnabled = true
+            global.masterEnabled = enabled
             if enabled {
                 if global.defaultChoice.specOrNil == nil {
                     var spec = TransitionSpec.preset(.fade)
                     spec.durationMs = 4_000
                     global.defaultChoice = .custom(spec)
                 }
-            } else {
-                global.defaultChoice = .off
             }
             transitions.setGlobal(global)
         })
@@ -1370,18 +1385,23 @@ struct PlaybackSettingsView: View {
         @Bindable var settings = settings
         SettingsPage {
             VStack(alignment: .leading, spacing: Spacing.sm) {
-                Toggle(L("Continuous Playback"), isOn: $settings.continuousPlayback)
+                Toggle(L("Continue from Search into Songs"), isOn: $settings.continuousPlayback)
                     .font(.body.weight(.medium))
                     .padding(.horizontal, Spacing.lg)
                     .padding(.vertical, 14)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .accessibilityIdentifier("continuousPlaybackToggle")
-                Text(L("When you play a song from Search, playback continues through All Songs in your chosen sort order while respecting Shuffle and Repeat."))
+                Text(L("When you play a song from Search, playback continues through Songs in your chosen sort order while respecting Shuffle and Repeat."))
                     .font(.footnote)
                     .foregroundStyle(palette.onSurfaceVariant)
                     .padding(.horizontal, Spacing.lg)
             }
 
+
+            if settings.bitPerfectMode {
+                Text(L("Transitions are bypassed while bit-perfect playback is enabled. Your transition settings are kept."))
+                    .font(.footnote).foregroundStyle(palette.onSurfaceVariant)
+            }
             // Top master toggle card + footer caption (matching Song Transitions layout)
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 Toggle(L("Song Transitions"), isOn: transitionsEnabledBinding)
@@ -1495,23 +1515,22 @@ struct PlaybackSettingsView: View {
                             .accessibilityLabel(L("Short manual crossfade duration"))
                     }
                     Divider()
-                    Button(L("Restore crossfade defaults")) { transitions.setGlobal(GlobalTransitionSettings()) }
+                    Button(L("Restore global transition settings")) { confirmsReset = true }
                         .foregroundStyle(palette.primary)
                         .frame(minHeight: 36)
                 }
                 .padding(Spacing.lg)
             }
 
-            SettingsGroup(L("Waveform")) {
-                Picker(L("Mode"), selection: $waveformMode) {
-                    ForEach(PlayerWaveformMode.allCases) { mode in Text(L(mode.label)).tag(mode.rawValue) }
-                }
-                .pickerStyle(.inline)
-                .padding(Spacing.lg)
-                .accessibilityIdentifier("waveformMode")
-            }
+
         }
-        .navigationTitle(L("Playback"))
+        .navigationTitle(L("Playback & transitions"))
+        .confirmationDialog(L("Restore global transition settings?"), isPresented: $confirmsReset) {
+            Button(L("Restore"), role: .destructive) { transitions.setGlobal(GlobalTransitionSettings()) }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("This resets the global switch, default transition and automatic/manual rules. Album, playlist and pair settings are kept."))
+        }
     }
 
     private func transitionStyleRow(_ style: TransitionStyleOption) -> some View {

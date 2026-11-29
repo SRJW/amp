@@ -1,7 +1,7 @@
 # Performance checks
 
 The iOS workflow runs `LibraryPerformanceTests` alongside the regression suite and uploads
-`Erhu-test-results` (an `.xcresult` bundle). Open the bundle in Xcode to inspect wall-clock
+`Amp-test-results` (an `.xcresult` bundle). Open the bundle in Xcode to inspect wall-clock
 and CPU measurements for building a synthetic library of 10,000 tracks. Compare runs with
 the same Xcode, simulator and runner class. These measurements are not device temperature
 or battery measurements, and there is no established performance baseline yet.
@@ -15,10 +15,10 @@ On a Mac, generate the project with `xcodegen generate`, select an installed iPh
 with `xcrun simctl list devices available`, then run:
 
 ```sh
-xcodebuild test -project Erhu.xcodeproj -scheme Erhu \
+xcodebuild test -project Amp.xcodeproj -scheme Amp \
   -destination 'id=<simulator-UUID>' \
-  -only-testing:ErhuTests/LibraryPerformanceTests \
-  -resultBundlePath /tmp/Erhu-performance.xcresult CODE_SIGNING_ALLOWED=NO
+  -only-testing:AmpTests/LibraryPerformanceTests \
+  -resultBundlePath /tmp/Amp-performance.xcresult CODE_SIGNING_ALLOWED=NO
 ```
 
 Use a fresh result bundle path for each run. Linux syntax parsing does not compile or execute
@@ -73,3 +73,8 @@ rubber band, horizontal shelves, tab taps and drags, opening Search, expanding t
 button, and opening the player from either layout. Check VoiceOver and Reduce Motion. For energy,
 compare ten minutes of library scrolling and ten minutes of Now Playing with lyrics, using the
 same animated cover on both builds. Unit/simulator checks cannot establish device heat reduction.
+
+
+Navigation validation must preserve the shared icon centers in Library and Now Playing.
+Only the material behind those icons changes in the player; scrolling must not collapse or
+translate the fixed navigation. Verify keyboard, rotation and accessibility settings on iPhone.

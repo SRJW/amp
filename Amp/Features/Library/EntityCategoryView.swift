@@ -62,12 +62,12 @@ struct EntityCategoryView: View {
             if usesNativeGrid {
                 let effectiveItems = !resolvedGridItems.isEmpty ? resolvedGridItems : (precomputed?.items ?? [])
                 let effectiveAnchors = !resolvedGridAnchors.isEmpty ? resolvedGridAnchors : (precomputed?.anchors ?? [:])
-                let showsAlphabet = effectiveAnchors.count > 1
+                let showsAlphabet = (LibrarySort(rawValue: sort) ?? .title).supportsAlphabetIndex && effectiveAnchors.count > 1
                 ZStack(alignment: .bottomTrailing) {
                     NativeEntityGridView(
                         items: effectiveItems,
                         showsAlphabetPadding: showsAlphabet,
-                        emptyMessage: "No \(category.title.lowercased()) found.",
+                        emptyMessage: L("No results in %@.", L(category.title)),
                         emptyIcon: category.icon,
                         isLoading: !loaded && precomputed == nil,
                         palette: palette,
@@ -239,7 +239,7 @@ struct EntityCategoryView: View {
                         placeholderSymbol: "square.stack"
                     )
                 }
-                gridAnchors = isSearching ? [:] : SongAlphabet.indexAnchors(albums) {
+                gridAnchors = isSearching || !(LibrarySort(rawValue: sortRaw) ?? .title).supportsAlphabetIndex ? [:] : SongAlphabet.indexAnchors(albums) {
                     sortRaw == LibrarySort.artist.rawValue ? $0.artist : $0.title
                 }
             case .artists:
@@ -320,7 +320,7 @@ struct EntityCategoryView: View {
             }
 
             let anchors: [String: String]
-            if isSearching {
+            if isSearching || !(LibrarySort(rawValue: sortRaw) ?? .title).supportsAlphabetIndex {
                 anchors = [:]
             } else if selecting {
                 anchors = SongAlphabet.anchors(songs, id: \.listScrollAnchor, title: \.title)
@@ -376,7 +376,7 @@ struct EntityCategoryView: View {
         }
     }
 
-    private var empty: some View { EmptyState(message: "No \(category.title.lowercased()) found.", systemImage: category.icon) }
+    private var empty: some View { EmptyState(message: L("No results in %@.", L(category.title)), systemImage: category.icon) }
     private func remember() { SearchHistoryStore.shared.remember(query, in: "browse." + category.title.lowercased()) }
 }
 

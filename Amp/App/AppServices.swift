@@ -3,7 +3,15 @@ import Foundation
 /// The app's long-lived objects (Android's Hilt singletons).
 @MainActor
 final class AppServices {
-    static let shared = AppServices()
+    private(set) static var shared = AppServices()
+    let databaseOpenError: String?
+
+    static func retryDatabase() throws -> AppServices {
+        let database = try LibraryDatabase.open()
+        let recovered = AppServices(database: database)
+        shared = recovered
+        return recovered
+    }
 
     let database: LibraryDatabase
     let library: LibraryStore
@@ -21,9 +29,17 @@ final class AppServices {
     let artwork: ArtworkFetcherStore
     let waveforms: WaveformStore
 
-    private init() {
-        // A database that cannot be opened falls back to memory: the app still works this session.
-        database = (try? LibraryDatabase.open()) ?? (try! LibraryDatabase.inMemory())
+    private init(database suppliedDatabase: LibraryDatabase? = nil) {
+        do {
+            database = try suppliedDatabase ?? LibraryDatabase.open()
+            databaseOpenError = nil
+        } catch {
+            // A placeholder satisfies service dependencies, but the app shows a blocking recovery
+            // screen and intents refuse commands. It is never offered as a usable library.
+            database = try! LibraryDatabase.inMemory()
+            databaseOpenError = error.localizedDescription
+            LifecycleLog.record("library open failed: \(error)")
+        }
         library = LibraryStore(database: database)
         settings = AppSettings()
         transitions = TransitionSettingsStore()

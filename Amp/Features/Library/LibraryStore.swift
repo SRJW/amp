@@ -27,6 +27,7 @@ final class LibraryStore {
     private(set) var scanProgress: ScanProgress?
     private(set) var errorMessage: String?
     var isShowingError = false
+    private(set) var importProgress: ScanProgress?
 
     let database: LibraryDatabase
     struct CachedAllSongs: Sendable {
@@ -168,6 +169,7 @@ final class LibraryStore {
         }
         let anchors: [String: Int]
         switch sort {
+        case .recentlyAdded, .recentlyPlayed, .mostPlayed, .newestYear, .oldestYear: anchors = [:]
         case .artist: anchors = SongAlphabet.indexAnchors(sorted, title: \.artist)
         case .album: anchors = SongAlphabet.indexAnchors(sorted, title: \.album)
         default: anchors = SongAlphabet.indexAnchors(sorted, title: \.title)
@@ -431,21 +433,30 @@ final class LibraryStore {
     /// Copies files picked in the document picker into the music folder, then rescans.
     func importFiles(_ urls: [URL]) {
         let folder = LibraryPaths.musicFolder
+        guard importProgress == nil, !urls.isEmpty else { return }
+        importProgress = ScanProgress(total: urls.count)
         let store = self
         Task.detached(priority: .userInitiated) {
             var failed: [String] = []
-            for url in urls {
+            for (index, url) in urls.enumerated() {
                 let accessing = url.startAccessingSecurityScopedResource()
                 defer { if accessing { url.stopAccessingSecurityScopedResource() } }
                 let destination = uniqueDestination(for: url.lastPathComponent, in: folder)
                 do {
-                    try FileManager.default.copyItem(at: url, to: destination)
+                    // Stage under a hidden name on the same volume. Folder scans cannot see
+                    // half-copied music; move publishes only a complete file atomically.
+                    let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
+                    defer { try? FileManager.default.removeItem(at: staging) }
+                    try FileManager.default.copyItem(at: url, to: staging)
+                    try FileManager.default.moveItem(at: staging, to: destination)
                 } catch {
                     failed.append(url.lastPathComponent)
                 }
+                await MainActor.run { store.importProgress = ScanProgress(scanned: index + 1, total: urls.count) }
             }
             let failures = failed
             await MainActor.run {
+                store.importProgress = nil
                 if !failures.isEmpty { store.report("Couldn't import: \(failures.joined(separator: ", "))") }
                 store.scan()
             }

@@ -32,10 +32,10 @@ struct PaletteToggleStyle: ToggleStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
-        HStack {
-            configuration.label
-            Spacer(minLength: 16)
-            Button { configuration.isOn.toggle() } label: {
+        Button { configuration.isOn.toggle() } label: {
+            HStack {
+                configuration.label
+                Spacer(minLength: 16)
                 Capsule()
                     .fill(configuration.isOn ? palette.filledButton : palette.surfaceVariant)
                     .overlay { Capsule().strokeBorder(palette.outline, lineWidth: 1) }
@@ -46,10 +46,10 @@ struct PaletteToggleStyle: ToggleStyle {
                     }
                     .frame(width: 51, height: 31)
                     .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.5)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: configuration.isOn)
         .accessibilityRepresentation {

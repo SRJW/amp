@@ -41,6 +41,7 @@ struct WifiTransferView: View {
                 help("3. Choose files or a folder (or drag them in) and press Send to phone.")
                 help("Music is saved to amp's folder (Files › On My iPhone › amp) and appears in your library shortly after.")
                 help("Keep amp open while sending: iOS pauses the transfer when the app is in the background.")
+                help("You can browse other pages in amp while the transfer stays active. Tap Stop to end the session.")
             }.toolSectionAppearance()
             Section("If the page does not load") {
                 help("Check both devices use the same network (not a guest network: those often block devices from seeing each other).")
@@ -80,7 +81,7 @@ struct WifiTransferView: View {
             case .failedToStart(let detail): return ("Could not start", "The transfer server didn't start (\(detail)). Check that Wi-Fi is on, then try again.")
             case .idleTimeout: return ("Transfer is off", "Stopped after 10 minutes without activity.")
             case .sessionExpired: return ("Transfer is off", "The session reached its time limit.")
-            case .backgrounded: return ("Transfer is off", "Stopped because amp left the screen.")
+            case .backgrounded: return ("Transfer is off", "Stopped because amp moved to the background.")
             default: return ("Transfer is off", "Send songs and folders from a computer's browser straight to this phone.")
             }
         }

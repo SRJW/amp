@@ -41,7 +41,7 @@ amp solo elimina archivos propios de su carpeta de música. Si iOS impide borrar
 
 ## Widget y controles de iOS
 
-Añade **amp Player** desde la galería de widgets de iOS. El widget muestra la canción actual y permite abrir el reproductor; los enlaces de control abren amp para ejecutar la acción.
+Añade **amp Player** desde la galería de widgets de iOS. El widget muestra la canción actual. Sus botones anterior, play/pausa y siguiente usan un intent de reproducción sin abrir la interfaz; tocar el contenido permite abrir el reproductor. Los estilos se eligen en la galería de widgets de iOS; en amp, Settings → Widgets & system controls explica las opciones y muestra el diagnóstico.
 
 La instalación debe conservar la extensión y un App Group compartido correctamente provisionado. La aparición del widget y su acceso a los datos dependen de la firma utilizada. Más detalles: [reproductor y widget](docs/PLAYER_AND_WIDGET.md).
 

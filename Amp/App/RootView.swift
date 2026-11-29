@@ -64,6 +64,16 @@ struct RootView: View {
             if let tool = router.presentedTool { toolScreen(tool).transition(.opacity) }
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                PersistenceWarning()
+                if let progress = library.importProgress {
+                    ProgressView(L("Importing music: %d of %d", progress.scanned, progress.total),
+                                 value: Double(progress.scanned), total: Double(max(progress.total, 1)))
+                        .font(.footnote).padding(12).background(.regularMaterial)
+                }
+            }
+        }
         .overlay {
             if router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil {
                 ExpandedLyrics(
@@ -106,7 +116,11 @@ struct RootView: View {
         .routerSheets(active: !router.showsNowPlaying || router.presentedTool != nil)
         .alert("New playlist", isPresented: $router.showsNewPlaylist) { NewPlaylistAlert() }
         .fileImporter(isPresented: $router.showsImporter, allowedContentTypes: [.audio, UTType(importedAs: "org.xiph.ogg")], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { library.importFiles(urls) }
+            switch result {
+            case .success(let urls): library.importFiles(urls)
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { library.report(L("Couldn't import files: %@", error.localizedDescription)) }
+            }
         }
         .alert("Something went wrong", isPresented: $library.isShowingError) {
             Button("OK", role: .cancel) {}

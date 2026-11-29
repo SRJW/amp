@@ -21,12 +21,16 @@ struct AmpPlaybackIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         #if !AMP_WIDGET_EXTENSION
         LifecycleLog.record("widget playback intent command=\(command.rawValue) foregroundRequested=false")
+        guard AppServices.shared.databaseOpenError == nil else { throw PlaybackIntentError.libraryUnavailable }
         let player = AppServices.shared.player
         for _ in 0..<200 {
             if player.restoreFinished { break }
             try await Task.sleep(for: .milliseconds(50))
         }
-        guard player.restoreFinished else { return .result() }
+        guard player.restoreFinished else {
+            LifecycleLog.record("widget playback intent restore timeout command=\(command.rawValue)")
+            throw PlaybackIntentError.restoreTimedOut
+        }
         guard player.state.currentSong != nil else {
             player.refreshSystemPlayback()
             return .result()
@@ -40,5 +44,15 @@ struct AmpPlaybackIntent: AudioPlaybackIntent {
         player.refreshSystemPlayback()
         #endif
         return .result()
+    }
+}
+
+private enum PlaybackIntentError: LocalizedError {
+    case restoreTimedOut, libraryUnavailable
+    var errorDescription: String? {
+        switch self {
+        case .restoreTimedOut: "amp is still restoring playback. Try the control again."
+        case .libraryUnavailable: "amp couldn't open the saved library. Open amp to retry recovery."
+        }
     }
 }

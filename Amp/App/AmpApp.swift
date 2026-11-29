@@ -79,6 +79,7 @@ struct AmpApp: App {
     }
 
     private func performPendingQuickAction() {
+        guard services.databaseOpenError == nil else { return }
         guard let action = HomeScreenQuickActionManager.shared.consumePending(restored: services.player.restoreFinished) else { return }
         logLifecycle("performPendingQuickAction action=\(action.rawValue)")
         switch action {
@@ -102,6 +103,7 @@ struct AmpApp: App {
     }
 
     private func openRequestedPlayer() {
+        guard services.databaseOpenError == nil else { return }
         guard let request = playerLaunch.take(restored: services.player.restoreFinished) else { return }
         logLifecycle("openRequestedPlayer consumed command=\(request.command?.rawValue ?? "none")")
         switch request.command {
@@ -121,6 +123,11 @@ struct AmpApp: App {
     }
 
     @ViewBuilder private var appContent: some View {
+        if let error = services.databaseOpenError {
+            LibraryRecoveryView(error: error) {
+                services = try AppServices.retryDatabase()
+            }
+        } else {
         #if DEBUG
         if let argument = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--amp-interaction-probe=") }),
            let page = argument.split(separator: "=").last {
@@ -129,6 +136,7 @@ struct AmpApp: App {
         #else
         RootView()
         #endif
+        }
     }
 
 }

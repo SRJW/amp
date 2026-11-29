@@ -27,6 +27,11 @@ struct NativeSongRow: Equatable, Sendable {
 /// Apple Music-style UIKit table view with recycled cells, fixed O(1) row height,
 /// velocity-aware artwork prefetching, deferred menus, and instant non-animated index jumps.
 struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.sizeCategory) private var sizeCategory
+    @Environment(\.locale) private var locale
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
     let rows: [NativeSongRow]
     let currentSongID: Int64?
     let highlightedSongID: Int64?
@@ -65,6 +70,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
             emptyIcon: emptyIcon,
             isLoading: isLoading,
             palette: palette,
+            typography: NativeTypography(typeface: settings.typeface, bold: settings.boldText || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             colorScheme: colorScheme,
             artworkChangeVersion: artworkChangeVersion,
             scrollHandle: scrollHandle,
@@ -80,7 +86,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
 @MainActor
 final class NativeSongTableController<Header: View>: UITableViewController, UITableViewDataSourcePrefetching {
     private static var cellID: String { "NativeSongCell" }
-    private let headerHost: UIHostingController<Header>
+    private let headerHost: UIHostingController<AnyView>
     private let emptyContainer = UIView()
     private let emptyIconView = UIImageView()
     private let emptyLabel = UILabel()
@@ -94,6 +100,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private var selectedIDs: Set<Int64> = []
     private var showsFileDetails = true
     private var showsAlphabetPadding = false
+    private var typography = NativeTypography()
     private var palette = AppPalette.light
     private var colorScheme: ColorScheme = .light
     private var artworkChangeVersion = 0
@@ -105,7 +112,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private var lastHeaderHeight: CGFloat = 0
 
     init(header: Header, accessibilityIdentifier: String) {
-        self.headerHost = UIHostingController(rootView: header)
+        self.headerHost = UIHostingController(rootView: AnyView(header))
         self.tableAccessibilityID = accessibilityIdentifier
         super.init(style: .plain)
     }
@@ -192,6 +199,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         emptyIcon: String,
         isLoading: Bool,
         palette: AppPalette,
+        typography: NativeTypography = NativeTypography(),
         colorScheme: ColorScheme,
         artworkChangeVersion: Int,
         scrollHandle: NativeScrollHandle,
@@ -206,6 +214,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             || self.selecting != selecting
             || self.showsFileDetails != showsFileDetails
             || self.showsAlphabetPadding != showsAlphabetPadding
+            || self.typography != typography
             || self.palette != palette
             || self.colorScheme != colorScheme
             || self.artworkChangeVersion != artworkChangeVersion
@@ -220,6 +229,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         self.selectedIDs = selectedIDs
         self.showsFileDetails = showsFileDetails
         self.showsAlphabetPadding = showsAlphabetPadding
+        self.typography = typography
         self.palette = palette
         self.colorScheme = colorScheme
         self.artworkChangeVersion = artworkChangeVersion
@@ -233,12 +243,19 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             self.tableView.scrollToRow(at: IndexPath(row: index, section: 0), at: position, animated: animated)
         }
 
-        let targetRowHeight: CGFloat = showsFileDetails ? 70 : 62
+        let targetRowHeight = typography.songHeight(details: showsFileDetails)
         if tableView.rowHeight != targetRowHeight {
             tableView.rowHeight = targetRowHeight
         }
 
-        headerHost.rootView = header
+        headerHost.rootView = AnyView(header
+            .environment(\.palette, palette)
+            .environment(\.locale, typography.locale)
+            .environment(\.sizeCategory, typography.sizeCategory)
+            .fontDesign(typography.typeface.design)
+            .fontWeight(typography.bold ? .bold : nil)
+            .environment(\.legibilityWeight, typography.bold ? .bold : nil))
+        emptyLabel.font = typography.font(15, style: .subheadline)
         layoutHeaderIfNeeded(force: false)
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 
@@ -311,6 +328,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             isHighlighted: isHighlighted,
             selecting: selecting,
             isSelected: isSelected,
+            typography: typography,
             showsFileDetails: showsFileDetails,
             trailingInset: trailingPad,
             palette: palette,
@@ -596,6 +614,7 @@ private final class NativeSongCell: UITableViewCell {
         isHighlighted: Bool,
         selecting: Bool,
         isSelected: Bool,
+        typography: NativeTypography = NativeTypography(),
         showsFileDetails: Bool,
         trailingInset: CGFloat,
         palette: AppPalette,
@@ -626,7 +645,9 @@ private final class NativeSongCell: UITableViewCell {
         moreButton.tintColor = onSurfaceVariant.withAlphaComponent(0.85)
 
         titleLabel.text = row.song.title
-        titleLabel.font = .systemFont(ofSize: 16, weight: isCurrent ? .semibold : .medium)
+        titleLabel.font = typography.font(16, weight: isCurrent ? .semibold : .medium)
+        subtitleLabel.font = typography.font(13.5, style: .subheadline)
+        detailsLabel.font = typography.font(11, weight: .medium, style: .caption2)
         titleLabel.textColor = isCurrent ? primary : onSurface
         subtitleLabel.text = row.subtitle
         subtitleLabel.textColor = onSurfaceVariant
@@ -658,7 +679,7 @@ private final class NativeSongCell: UITableViewCell {
         }
 
         rowContentView.accessibilityLabel = cachedAccessibilityLabel
-        rowContentView.accessibilityValue = selecting ? (isSelected ? "Selected" : "Not selected") : nil
+        rowContentView.accessibilityValue = selecting ? (isSelected ? L("Selected") : L("Not selected")) : nil
         accessibilityElements = selecting ? [rowContentView] : [rowContentView, moreButton]
 
         artworkContainer.backgroundColor = surfaceVariant

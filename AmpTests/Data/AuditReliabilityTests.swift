@@ -1,0 +1,119 @@
+import Foundation
+import XCTest
+import SwiftUI
+@testable import Amp
+
+final class AuditReliabilityTests: XCTestCase {
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testMoveKeepsIdentityFavoritesPlaylistStatsAndBookmarks() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let old = dir.appendingPathComponent("one.mp3")
+        try TagFixtures.mp3(v4: true).write(to: old)
+        let scanner = LibraryScanner(database: database, folder: dir)
+        _ = try scanner.scan()
+        let song = try XCTUnwrap(database.allSongs().first)
+        try database.setFavorite(songId: song.id, true)
+        let playlist = try database.createPlaylist(name: "Keep", songIds: [song.id])
+        _ = try database.addBookmark(songId: song.id, positionMs: 1500)
+        try database.recordPlay(songId: song.id)
+        try FileManager.default.moveItem(at: old, to: dir.appendingPathComponent("renamed.mp3"))
+        _ = try scanner.scan()
+        let moved = try XCTUnwrap(database.allSongs().first)
+        XCTAssertEqual(moved.id, song.id)
+        XCTAssertEqual(moved.path, "renamed.mp3")
+        XCTAssertTrue(moved.isFavorite)
+        XCTAssertEqual(try database.playlistEntries(playlist).map(\.song.id), [song.id])
+        XCTAssertEqual(try database.bookmarks(songId: moved.id).count, 1)
+        XCTAssertEqual(try database.db.query("SELECT play_count FROM listening_stats WHERE song_id = ?", [moved.id]) { $0.int("play_count") }, [1])
+        // A different new file at the old location must not collide with the retained ID.
+        try TagFixtures.flac().write(to: old)
+        _ = try scanner.scan()
+        XCTAssertEqual(try database.allSongs().count, 2)
+        XCTAssertEqual(try database.song(id: song.id)?.path, "renamed.mp3")
+    }
+
+    func testAmbiguousDuplicateMovesNeverAssignFavoriteToAnArbitraryCopy() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let bytes = TagFixtures.mp3(v4: true)
+        for name in ["a.mp3", "b.mp3"] { try bytes.write(to: dir.appendingPathComponent(name)) }
+        let scanner = LibraryScanner(database: database, folder: dir)
+        _ = try scanner.scan()
+        let old = try database.allSongs()
+        try database.setFavorite(songId: old[0].id, true)
+        for (a, b) in [("a.mp3", "c.mp3"), ("b.mp3", "d.mp3")] {
+            try FileManager.default.moveItem(at: dir.appendingPathComponent(a), to: dir.appendingPathComponent(b))
+        }
+        _ = try scanner.scan()
+        XCTAssertTrue(Set(try database.allSongs().map(\.id)).isDisjoint(with: Set(old.map(\.id))))
+        XCTAssertTrue(try database.favoriteSongs().isEmpty)
+    }
+
+    func testMissingFolderAbortsWithoutRemovingTheExistingIndexButEmptyFolderIsValid() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let file = dir.appendingPathComponent("one.mp3")
+        try TagFixtures.mp3(v4: true).write(to: file)
+        let scanner = LibraryScanner(database: database, folder: dir)
+        _ = try scanner.scan()
+        let broken = LibraryScanner(database: database, folder: dir.appendingPathComponent("missing"))
+        XCTAssertThrowsError(try broken.scan())
+        XCTAssertEqual(try database.allSongs().count, 1)
+        try FileManager.default.removeItem(at: file)
+        XCTAssertEqual(try scanner.scan().removed, 1)
+    }
+
+    @MainActor
+    func testCorruptJSONIsPreservedBeforeReplacement() throws {
+        let dir = try folder(), url = dir.appendingPathComponent("settings.json")
+        let invalid = Data("{broken".utf8)
+        try invalid.write(to: url)
+        let store = JSONStore<[String: Int]>(name: "settings.json", folder: dir)
+        XCTAssertNil(store.load())
+        XCTAssertNotNil(PersistenceHealth.shared.problems[url.path])
+        XCTAssertTrue(store.saveNow(["volume": 7]))
+        XCTAssertEqual(store.load(), ["volume": 7])
+        let backup = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first { $0.lastPathComponent.hasPrefix("settings.json.recovery-") })
+        XCTAssertEqual(try Data(contentsOf: backup), invalid)
+        XCTAssertNil(PersistenceHealth.shared.problems[url.path])
+    }
+
+    @MainActor
+    func testFailedJSONWriteIsVisibleAndCanRetryTheLatestValue() throws {
+        let base = try folder(), dir = base.appendingPathComponent("not-created")
+        let store = JSONStore<[String: Int]>(name: "state.json", folder: dir)
+        let key = dir.appendingPathComponent("state.json").path
+        defer { PersistenceHealth.shared.resolved(key) }
+        XCTAssertFalse(store.saveNow(["n": 1]))
+        XCTAssertNotNil(PersistenceHealth.shared.problems[key])
+        XCTAssertFalse(store.saveNow(["n": 2]))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        PersistenceHealth.shared.retryWrites()
+        XCTAssertEqual(store.load(), ["n": 2])
+        XCTAssertNil(PersistenceHealth.shared.problems[key])
+    }
+
+    @MainActor
+    func testNativeTypographyAccommodatesAccessibilityAndRespectsDesign() {
+        let normal = NativeTypography()
+        let large = NativeTypography(bold: true, sizeCategory: .accessibilityExtraExtraExtraLarge)
+        XCTAssertGreaterThan(large.songHeight(details: true), normal.songHeight(details: true))
+        XCTAssertGreaterThan(large.gridTextHeight, normal.gridTextHeight)
+        XCTAssertNotEqual(NativeTypography(typeface: .rounded).font(16).fontName, normal.font(16).fontName)
+        XCTAssertNotEqual(NativeTypography(bold: true).font(16).fontName, normal.font(16).fontName)
+    }
+
+    @MainActor
+    func testNonAlphabeticalOrdersDoNotProduceJumpAnchors() {
+        let cached = LibraryStore.buildCachedAllSongs(songs: [], facts: [:], albumsById: [:], albumCoverSong: [:], sort: .recentlyAdded)
+        XCTAssertTrue(cached.anchors.isEmpty)
+        for sort in [LibrarySort.recentlyAdded, .recentlyPlayed, .mostPlayed, .newestYear, .oldestYear] {
+            XCTAssertFalse(sort.supportsAlphabetIndex)
+        }
+        XCTAssertTrue(LibrarySort.titleDescending.supportsAlphabetIndex)
+    }
+}

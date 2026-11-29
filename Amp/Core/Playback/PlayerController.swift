@@ -62,6 +62,7 @@ final class PlayerController {
     private(set) var sleepTimerEndOfTrack = false
     private(set) var sleepTimerPlayLastSongToEnd = true
     private(set) var sleepTimerConfiguredMinutes = 30
+    @ObservationIgnored private var sleepTimerEntryID: UUID?
     @ObservationIgnored private var sleepTimerTask: Task<Void, Never>?
     var sleepTimerActive: Bool { sleepTimerEndOfTrack || sleepTimerDeadline != nil }
     @ObservationIgnored private var consecutiveErrors = 0
@@ -85,7 +86,7 @@ final class PlayerController {
         sleepTimerPlayLastSongToEnd = playLastSongToEnd
         guard minutes > 0 else {
             if playLastSongToEnd {
-                sleepTimerEndOfTrack = true
+                armEndOfTrackTimer()
             }
             return
         }
@@ -102,14 +103,35 @@ final class PlayerController {
     func setSleepTimerEndOfTrack() {
         cancelSleepTimer()
         sleepTimerPlayLastSongToEnd = true
+        armEndOfTrackTimer()
+    }
+
+    private func armEndOfTrackTimer() {
+        let restart = pendingTransitionCommit != nil || engine.isCrossfading
+        let position = currentPositionMs()
+        let playing = intendsToPlay
         sleepTimerEndOfTrack = true
+        sleepTimerEntryID = state.currentEntry?.id
+        cancelPendingTransitionCommit()
+        if restart {
+            // Before commit, the engine may already have switched its active deck. Restore
+            // the track the user actually selected; after commit, finish the incoming track.
+            engine.cancelCrossfade()
+            startCurrent(at: position, playing: playing, sameEntryRepeated: true)
+        } else if let id = state.currentEntry?.id {
+            engine.dropQueuedAfterCurrent(currentEntry: id)
+        }
+        reevaluateTransition()
     }
 
     func cancelSleepTimer() {
+        let hadEndTimer = sleepTimerEndOfTrack
         sleepTimerTask?.cancel()
         sleepTimerTask = nil
         sleepTimerDeadline = nil
         sleepTimerEndOfTrack = false
+        sleepTimerEntryID = nil
+        if hadEndTimer { reevaluateTransition() }
     }
 
     private func triggerSleepTimer() {
@@ -117,7 +139,7 @@ final class PlayerController {
         sleepTimerTask = nil
         sleepTimerDeadline = nil
         if finishCurrentTrack {
-            sleepTimerEndOfTrack = true
+            armEndOfTrackTimer()
         } else {
             sleepTimerEndOfTrack = false
             if intendsToPlay { pause() }
@@ -268,7 +290,7 @@ final class PlayerController {
         do {
             try engine.seek(entryId: entry.id, url: entry.song.url, toMs: target)
         } catch {
-            handleError(entry)
+            handleError(entry, playing: state.isPlaying)
             return
         }
         setPosition(target)
@@ -580,7 +602,7 @@ final class PlayerController {
                 startCurrent(at: positionMs, playing: playing, sameEntryRepeated: sameEntryRepeated)
             }
         } catch {
-            handleError(entry)
+            handleError(entry, playing: playing)
         }
     }
 
@@ -595,7 +617,7 @@ final class PlayerController {
     /// An entry played to its end on the engine.
     private func entryFinished(_ entryId: UUID) {
         guard entryId == state.currentEntry?.id else { return }
-        if sleepTimerEndOfTrack {
+        if sleepTimerEndOfTrack, sleepTimerEntryID == nil || sleepTimerEntryID == entryId {
             cancelSleepTimer()
             pause()
             return
@@ -638,23 +660,33 @@ final class PlayerController {
 
     /// A file that is gone or unreadable must not stall the queue: skip to the next entry, but give
     /// up after one full pass so a queue of broken files cannot loop forever.
-    private func handleError(_ entry: QueueEntry) {
+    private func handleError(_ entry: QueueEntry, playing: Bool) {
         NSLog("amp: cannot play \(entry.song.path)")
+        let message = L("Couldn't play %@.", entry.song.url.lastPathComponent)
+        if sleepTimerEndOfTrack {
+            cancelSleepTimer()
+            engine.stopAll()
+            playingChanged(false)
+            playbackError = message
+            return
+        }
         consecutiveErrors += 1
         if consecutiveErrors < state.queue.count,
            let next = PlayOrder.next(after: state.currentIndex, count: state.queue.count, repeatMode: state.repeatMode, userSkip: true) {
             artworkDirection = 1
             state.currentIndex = next
-            startCurrent(at: 0, playing: true)
+            startCurrent(at: 0, playing: playing)
         } else {
             consecutiveErrors = 0
             engine.stopAll()
             playingChanged(false)
             state.status = .idle
         }
+        playbackError = message
     }
 
     private func currentEntryChanged(sameEntryRepeated: Bool) {
+        if sleepTimerEndOfTrack { sleepTimerEntryID = state.currentEntry?.id }
         warmAdjacentFiles()
         let song = state.currentSong
         listening.onItemChanged(song?.id, durationMs: song?.durationMs ?? 0, isPlaying: state.isPlaying)
@@ -775,7 +807,7 @@ final class PlayerController {
         smartBlendAnalysisTask = nil
         plannedSmartBlendTempoMatched = false
 
-        guard !engine.bitPerfectEnabled, let current = state.currentEntry else {
+        guard !sleepTimerEndOfTrack, !engine.bitPerfectEnabled, let current = state.currentEntry else {
             plannedTransition = nil
             updateSmartBlendStatus(position: currentPositionMs())
             return
@@ -892,7 +924,7 @@ final class PlayerController {
     }
 
     private func checkTransition(position: Int64) {
-        guard let planned = plannedTransition, planned.entryId == state.currentEntry?.id, state.isPlaying else { return }
+        guard !sleepTimerEndOfTrack, let planned = plannedTransition, planned.entryId == state.currentEntry?.id, state.isPlaying else { return }
         let untilStart = planned.plan.startAtMs - position
         guard untilStart <= Self.transitionLeadMs else { return }
         let wasTempoMatched = plannedSmartBlendTempoMatched
@@ -942,7 +974,7 @@ final class PlayerController {
     }
 
     private func checkGapless(position: Int64) {
-        guard plannedTransition == nil, let current = state.currentEntry,
+        guard !sleepTimerEndOfTrack, plannedTransition == nil, let current = state.currentEntry,
               current.song.durationMs - position <= Self.gaplessLeadMs,
               let nextIndex = PlayOrder.next(after: state.currentIndex, count: state.queue.count, repeatMode: state.repeatMode, userSkip: false),
               nextIndex != state.currentIndex
