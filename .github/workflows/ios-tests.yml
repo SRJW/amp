@@ -6,7 +6,7 @@ on:
         description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
         type: choice
         default: full
-        options: [full, audit]
+        options: [full, audit, audit-units, audit-ui]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-tests-${{ github.ref }}
+  group: ios-tests-${{ github.ref }}-${{ inputs.scope || 'full' }}
   cancel-in-progress: true
 jobs:
   tests:
@@ -76,15 +76,17 @@ jobs:
           build/source-file-stamps.json
         key: ${{ steps.setup.outputs.build-cache-key }}
     - name: Start a fresh simulator immediately before UI testing
+      if: ${{ inputs.scope != 'audit-units' }}
       run: |
         xcrun simctl shutdown "$UI_SIMULATOR_ID" >/dev/null 2>&1 || true
         xcrun simctl boot "$UI_SIMULATOR_ID"
         open -a Simulator --args -CurrentDeviceUDID "$UI_SIMULATOR_ID"
         xcrun simctl bootstatus "$UI_SIMULATOR_ID" -b > build/ui-boot.log 2>&1
     - name: Run native interaction checks
+      if: ${{ inputs.scope != 'audit-units' }}
       run: |
         selection=(-only-testing:AmpInteractionTests)
-        if [ "${{ inputs.scope }}" = "audit" ]; then
+        if [ "${{ inputs.scope }}" != "full" ]; then
           selection=()
           for test in \
             testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation \
@@ -108,7 +110,7 @@ jobs:
       if: always()
       run: python3 Tools/report_native_interactions.py build/ui-tests.log
     - name: Boot a clean simulator for the complete unit suite
-      if: ${{ !cancelled() && steps.simulator-build.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.simulator-build.outcome == 'success' }}
       id: unit-simulator
       run: |
         xcrun simctl shutdown "$UI_SIMULATOR_ID" >/dev/null 2>&1 || true
@@ -117,11 +119,11 @@ jobs:
         xcrun simctl boot "$DEVICE"
         xcrun simctl bootstatus "$DEVICE" -b > build/unit-boot.log 2>&1
     - name: Run unit, artwork and regression tests
-      if: ${{ !cancelled() && steps.unit-simulator.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.unit-simulator.outcome == 'success' }}
       run: |
         set -o pipefail
         selection=(-only-testing:AmpTests)
-        if [ "${{ inputs.scope }}" = "audit" ]; then
+        if [ "${{ inputs.scope }}" != "full" ]; then
           # BPM inference is untouched: AutoMix work was explicitly deferred.
           selection+=(-skip-testing:AmpTests/TempoTests)
         fi
@@ -185,12 +187,16 @@ jobs:
         fi
     - name: Verify and report executed test counts
       if: ${{ !cancelled() && steps.simulator-build.outcome == 'success' }}
-      run: python3 Tools/report_ci_tests.py build/InteractionResults.xcresult build/TestResults.xcresult
+      run: |
+        results=()
+        if [ "${{ inputs.scope }}" != "audit-units" ]; then results+=(build/InteractionResults.xcresult); fi
+        if [ "${{ inputs.scope }}" != "audit-ui" ]; then results+=(build/TestResults.xcresult); fi
+        python3 Tools/report_ci_tests.py "${results[@]}"
     - name: Upload test results and performance measurements
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: Amp-test-results
+        name: Amp-test-results-${{ inputs.scope || 'full' }}
         path: |
           build/InteractionResults.xcresult
           build/TestResults.xcresult
