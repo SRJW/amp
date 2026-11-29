@@ -87,11 +87,41 @@ sin cápsula y no ofrece el antiguo control de cápsula que no afectaba a la vis
 Actualizaciones sigue usando la comprobación de versiones existente. No se añade un servicio
 push, ni se promete aviso inmediato de nuevas versiones.
 
+## Regresión encontrada al validar la vuelta al minirreproductor
+
+En iOS 26, después de cerrar el reproductor, el área accesible de Play/Pause podía ocupar toda
+la cápsula del minirreproductor y tapar el botón del título. El cristal interactivo estaba aplicado
+al contenedor compuesto. Ese contenedor mantiene ahora el mismo material como fondo decorativo;
+cada botón conserva su región de entrada y el feedback propio. Play/Pause aplica el efecto nativo
+directamente a su etiqueta acotada, y el botón tiene su propio frame y elemento accesible; el efecto
+no vive en una forma interactiva dentro del fondo. La etiqueta decorativa queda fuera del árbol
+accesible; el nombre y el identificador pertenecen al botón real. Los controles sueltos mantienen
+el cristal interactivo. No se cambian dimensiones, centros ni navegación. Las pruebas abren,
+cierran y vuelven a abrir el reproductor con y sin Reducir movimiento, y comprueban que las zonas
+accesibles de título y Play/Pause no se solapan.
+
 ## Validación y pendientes
 
-Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora catorce
-casos nuevos en XCTest, además de los tests existentes. La compilación y la suite de iOS se
-validan en GitHub Actions; registrar su revisión y resultado antes de considerar la entrega final.
+Validación completada, con revisiones identificadas:
+
+- **Herramientas:** 10 pruebas Python aprobadas.
+- **Unitarias:** 716 aprobadas, 1 omitida, 0 fallos (717 casos), revisión `17f59b3`.
+  [Ejecución de unidades](https://github.com/SRJW/amp/actions/runs/46318501856).
+  Incluye los 14 nuevos casos de fiabilidad. Se excluye el análisis de tempo sin cambios,
+  dentro del trabajo de AutoMix aplazado; el benchmark de VYBE retirado no pertenece al target.
+- **Interfaz:** 6 aprobadas, 0 fallos, revisión `97a63f1`.
+  [Ejecución de interfaz](https://github.com/SRJW/amp/actions/runs/46321003737).
+  Comprueba búsqueda de widgets desde Settings, contraste sin carátula, teclado, coordenadas
+  compartidas de navegación y ciclos de cierre/reapertura con y sin Reducir movimiento.
+  Las únicas modificaciones de aplicación entre ambas revisiones son la presentación del
+  botón del minirreproductor y su superficie de cristal, comprobadas en esta ronda de interfaz.
+- **IPA única 1.1.256:** app y widget compilados, parche de FlareStore aplicado y verificado,
+  archivo ZIP íntegro, versiones/identificadores consistentes y SHA-256 coincidente con la
+  verificación del parche. Los permisos declarados se conservan; siguen requiriendo una firma
+  válida para el dispositivo. [Compilación](https://github.com/SRJW/amp/actions/runs/46321007011).
+  Las comprobaciones nativas de empaquetado también cubren borrado, waveform, almacenamiento
+  del widget, cambios rápidos de portada, historial, compartir audio y detección de versiones.
+
 Linux no compila SwiftUI ni sustituye un iPhone con el perfil de firma real.
 
 Pendientes de dispositivo: material Liquid Glass, teclado/rotación, contraste de encabezados,
