@@ -14,13 +14,12 @@ struct FloatingControlGlass: ViewModifier {
     var isContainer = false
 
     @ViewBuilder func body(content: Content) -> some View {
-        if active && surfaceOpacity >= 1 && !isContainer {
-            surface(content.padding(.vertical, verticalOutset), interactive: true)
+        if active && surfaceOpacity >= 1 {
+            surface(content.padding(.vertical, verticalOutset), interactive: !isContainer)
                 .padding(.vertical, -verticalOutset)
                 .transition(.identity)
         } else if active && surfaceOpacity > 0 {
-            // A compound surface is decorative; its child controls own input.
-            // During the player dissolve, fade only this same material.
+            // During the player dissolve, fade only the material.
             content.padding(.vertical, verticalOutset)
                 .background {
                     surface(Color.clear, interactive: false)

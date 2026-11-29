@@ -86,24 +86,13 @@ struct MiniPlayer: View {
             }
             .frame(maxWidth: .infinity)
             Button { player.togglePlayPause() } label: {
-                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: MiniPlayerMetrics.playSize, weight: .bold))
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 42, height: 42)
-                    .background {
-                        if #available(iOS 26.0, *), settings.glassEnabled {
-                            Circle()
-                                .fill(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.55))
-                                .glassEffect(.regular.interactive(), in: .circle)
-                                .shadow(color: .black.opacity(colorScheme == .dark ? 0.24 : 0.08), radius: 6, y: 2)
-                        } else {
-                            Circle()
-                                .fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.07))
-                        }
-                    }
+                playbackLabel(isPlaying: state.isPlaying)
                     .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
                     .contentShape(Rectangle())
             }
+            .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("miniPlayerPlayPause")
         }
@@ -137,6 +126,23 @@ struct MiniPlayer: View {
             withTransaction(instant) { next = frames.finish() }
             if next { animateTrackChange() }
             else { settlement = nil }
+        }
+    }
+
+    @ViewBuilder private func playbackLabel(isPlaying: Bool) -> some View {
+        let glyph = Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+            .font(.system(size: MiniPlayerMetrics.playSize, weight: .bold))
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 42, height: 42)
+        if #available(iOS 26.0, *), settings.glassEnabled {
+            // Bind native interaction to this bounded control, rather than an
+            // interactive shape in its background that can adopt the card's frame.
+            glyph
+                .background(Circle().fill(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.55)))
+                .glassEffect(.regular.interactive(), in: .circle)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.24 : 0.08), radius: 6, y: 2)
+        } else {
+            glyph.background(Circle().fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.07)))
         }
     }
 
