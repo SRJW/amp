@@ -144,7 +144,7 @@ final class LibraryBrowseHistoryTests: XCTestCase {
         try sqlite.execute("DROP TABLE library_imports")
         try sqlite.execute("PRAGMA user_version = 1")
         database = try LibraryDatabase(db: sqlite)
-        XCTAssertEqual(sqlite.userVersion, 2)
+        XCTAssertEqual(sqlite.userVersion, LibraryDatabase.schemaVersion)
         XCTAssertEqual(try database.libraryBrowseFacts()[1]?.addedAt, 123)
         try sqlite.execute("UPDATE songs SET date_modified = 999 WHERE id = 1")
         database = try LibraryDatabase(db: sqlite)
@@ -183,6 +183,9 @@ final class LibraryBrowseHistoryTests: XCTestCase {
         XCTAssertTrue(imports.isEmpty)
         try TagFixtures.mp3(v4: true).write(to: file)
         _ = try scanner.scan()
-        XCTAssertGreaterThan(try XCTUnwrap(database.libraryBrowseFacts()[id]?.addedAt), 123)
+        let reimportedID = try XCTUnwrap(database.allSongs().first?.id)
+        XCTAssertNotEqual(reimportedID, id, "A removed song's identity must not transfer to a later import at the same path")
+        XCTAssertNil(try database.libraryBrowseFacts()[id])
+        XCTAssertGreaterThan(try XCTUnwrap(database.libraryBrowseFacts()[reimportedID]?.addedAt), 123)
     }
 }

@@ -25,7 +25,8 @@ final class OggAudioTests: XCTestCase {
             XCTAssertEqual(audio.framePosition, 28096, "The same reader supports accurate seeking")
             XCTAssertEqual(try Data(contentsOf: url), original)
             XCTAssertEqual((metadata["channels"] as? NSNumber)?.intValue, channels)
-            XCTAssertEqual(TagReader.read(url).artist, "Amp tests")
+            // Embedded fixture metadata stays unchanged when the app is rebranded.
+            XCTAssertEqual(TagReader.read(url).artist, "Erhu tests")
             XCTAssertEqual(AudioFormatInfo.read(url, fileSize: Int64(original.count)).durationMs, 1000)
         }
     }

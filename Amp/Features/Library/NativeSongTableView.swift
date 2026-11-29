@@ -27,7 +27,7 @@ struct NativeSongRow: Equatable, Sendable {
 /// Apple Music-style UIKit table view with recycled cells, fixed O(1) row height,
 /// velocity-aware artwork prefetching, deferred menus, and instant non-animated index jumps.
 struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
-    @Environment(AppSettings.self) private var settings
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
@@ -70,7 +70,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
             emptyIcon: emptyIcon,
             isLoading: isLoading,
             palette: palette,
-            typography: NativeTypography(typeface: settings.typeface, bold: settings.boldText || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
+            typography: NativeTypography(typeface: settings?.typeface ?? .system, bold: settings?.boldText == true || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             colorScheme: colorScheme,
             artworkChangeVersion: artworkChangeVersion,
             scrollHandle: scrollHandle,

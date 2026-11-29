@@ -173,6 +173,7 @@ final class TagReaderTests: XCTestCase {
         XCTAssertEqual(["Rock", "Pop"], ID3.genres(["Rock", "Pop"]))
         XCTAssertEqual(["Remix"], ID3.genres(["(RX)"]))
         XCTAssertEqual([], ID3.genres(["(-1)"]))
-        XCTAssertEqual(["-5"], ID3.genres(["-5"]))
+        // Genre normalization rejects values without any letters, including negative numeric tags.
+        XCTAssertEqual([], ID3.genres(["-5"]))
     }
 }

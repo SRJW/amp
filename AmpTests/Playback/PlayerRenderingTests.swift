@@ -536,27 +536,33 @@ final class PlayerRenderingTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil; previous?.makeKeyAndVisible() }
         window.layoutIfNeeded(); controller.view.layoutIfNeeded()
-        @MainActor func sample() throws -> [Double] {
+        @MainActor func sample(attach: Bool = true) throws -> [Double] {
             let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
             let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 controller.view.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: true)
             }
-            let attachment = XCTAttachment(image: image)
-            attachment.lifetime = .keepAlways
-            add(attachment)
+            if attach {
+                let attachment = XCTAttachment(image: image)
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
             return try rgbaPixels(XCTUnwrap(image.cgImage)).color(x: 100, y: 300)
         }
         try await Task.sleep(for: .milliseconds(250))
         let first = try sample()
         selection.song = songs[1]
-        // Sample near the middle of the eased 880 ms fade, not in its slow start.
-        try await Task.sleep(for: .milliseconds(440))
-        let middle = try sample()
-        try await Task.sleep(for: .milliseconds(850))
+        // Artwork is loaded asynchronously. Observe actual rendered frames rather
+        // than assuming the animation starts at the selection's wall-clock time.
+        var frames: [[Double]] = []
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(60))
+            frames.append(try sample(attach: false))
+        }
         let last = try sample()
         XCTAssertGreaterThan(first[0] - last[0], 0.10, "Red cover must change to blue: \(first) -> \(last)")
-        XCTAssertGreaterThan(middle[2], first[2] + 0.02, "The actual animation must show blue before settling: \(first), \(middle), \(last)")
-        XCTAssertGreaterThan(middle[0], last[0] + 0.02, "The actual animation must retain red at an intermediate frame: \(first), \(middle), \(last)")
+        XCTAssertTrue(frames.contains { $0[2] > first[2] + 0.02 && $0[0] > last[0] + 0.02 },
+                      "A real intermediate frame must contain both covers, rather than jumping: \(frames)")
 
     }
 

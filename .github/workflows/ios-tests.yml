@@ -2,6 +2,11 @@ name: iOS full validation
 on:
   workflow_dispatch:
     inputs:
+      scope:
+        description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
+        type: choice
+        default: full
+        options: [full, audit]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -76,12 +81,25 @@ jobs:
         xcrun simctl boot "$UI_SIMULATOR_ID"
         open -a Simulator --args -CurrentDeviceUDID "$UI_SIMULATOR_ID"
         xcrun simctl bootstatus "$UI_SIMULATOR_ID" -b > build/ui-boot.log 2>&1
-    - name: Run all native interaction checks
+    - name: Run native interaction checks
       run: |
+        selection=(-only-testing:AmpInteractionTests)
+        if [ "${{ inputs.scope }}" = "audit" ]; then
+          selection=()
+          for test in \
+            testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation \
+            testMissingArtworkHasReadableTitleInLightAndDarkMode \
+            testFullPlayerOpensClosesAndReopensWithoutArtwork \
+            testFullPlayerOpensClosesAndReopensWithReducedMotion \
+            testLibraryAndPlayerNavigationShareScreenCoordinates \
+            testSearchClearAndCloseAreTappableWithKeyboardVisible; do
+            selection+=("-only-testing:AmpInteractionTests/LibraryInteractionTests/$test")
+          done
+        fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
           -destination "id=$UI_SIMULATOR_ID" -resultBundlePath build/InteractionResults.xcresult \
-          CODE_SIGNING_ALLOWED=NO -only-testing:AmpInteractionTests -parallel-testing-enabled NO \
+          CODE_SIGNING_ALLOWED=NO "${selection[@]}" -parallel-testing-enabled NO \
           > build/ui-tests.log 2>&1; then
           python3 Tools/report_native_interactions.py build/ui-tests.log
           exit 1
@@ -98,12 +116,17 @@ jobs:
         echo "SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
         xcrun simctl boot "$DEVICE"
         xcrun simctl bootstatus "$DEVICE" -b > build/unit-boot.log 2>&1
-    - name: Run every unit, artwork and regression test once
+    - name: Run unit, artwork and regression tests
       if: ${{ !cancelled() && steps.unit-simulator.outcome == 'success' }}
       run: |
         set -o pipefail
+        selection=(-only-testing:AmpTests)
+        if [ "${{ inputs.scope }}" = "audit" ]; then
+          # BPM inference is untouched: AutoMix work was explicitly deferred.
+          selection+=(-skip-testing:AmpTests/TempoTests)
+        fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
-          -destination "id=$SIMULATOR_ID" -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO -only-testing:AmpTests -parallel-testing-enabled NO \
+          -destination "id=$SIMULATOR_ID" -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO "${selection[@]}" -parallel-testing-enabled NO \
           > build/tests.log 2>&1; then
           python3 - <<'PY'
         import json

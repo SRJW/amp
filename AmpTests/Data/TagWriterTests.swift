@@ -231,7 +231,12 @@ final class TagWriterTests: XCTestCase {
         let stbl = MP4Writer.box("stbl", MP4Writer.box("stco", stcoBody))
         let moov = MP4Writer.box("trak", MP4Writer.box("mdia", MP4Writer.box("minf", stbl)))
         let shifted = try MP4Writer.shiftChunkOffsets(moov, after: 500, by: 250)
-        let stco = try MP4Writer.children(MP4Writer.body(MP4Writer.children(MP4Writer.body(MP4Writer.children(MP4Writer.body(MP4Writer.children(shifted)[0].box))[0].box))[0].box))[0].box
+        var container = shifted
+        var stco = Data()
+        for type in ["trak", "mdia", "minf", "stbl", "stco"] {
+            stco = try XCTUnwrap(MP4Writer.children(container).first { $0.type == type }).box
+            container = MP4Writer.body(stco)
+        }
         XCTAssertEqual(stco.uint32BE(16), 100, "Chunks before moov must stay untouched")
         XCTAssertEqual(stco.uint32BE(20), 1250, "Chunks after moov must shift by delta")
     }

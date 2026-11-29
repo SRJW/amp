@@ -12,7 +12,8 @@ final class LibraryInteractionTests: XCTestCase {
         let widgets = app.buttons["settingsWidgets"]
         XCTAssertTrue(widgets.waitForExistence(timeout: 10))
         for _ in 0..<5 {
-            if widgets.isHittable { break }
+            let mini = app.buttons["openNowPlaying"]
+            if widgets.isHittable && widgets.frame.maxY < mini.frame.minY { break }
             app.scrollViews.firstMatch.swipeUp()
         }
         let overview = XCTAttachment(screenshot: app.screenshot())
@@ -114,6 +115,8 @@ final class LibraryInteractionTests: XCTestCase {
             mini.tap()
             let title = app.buttons["nowPlayingTitle"]
             XCTAssertTrue(title.waitForExistence(timeout: 10))
+            let hittable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in title.isHittable }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [hittable], timeout: 15), .completed)
             let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 self.contrastingPixelCount(title.screenshot().image, lightBackground: mode == "light") > 20
             }, object: nil)
@@ -512,8 +515,7 @@ final class LibraryInteractionTests: XCTestCase {
         XCTAssertTrue(mini.waitForExistence(timeout: 20), "The local fixture must load into the real mini player")
         let title = app.buttons["nowPlayingTitle"]
         let transport = app.buttons["nowPlayingPlayPause"]
-        let close = app.buttons["closeNowPlaying"]
-        func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 10) {
+        @discardableResult func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 15) -> Bool {
             let visible = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 element.exists && element.isHittable
             }, object: nil)
@@ -530,16 +532,17 @@ final class LibraryInteractionTests: XCTestCase {
             }
             XCTAssertEqual(result, .completed,
                            "Timed out waiting for \(element.identifier) to become hittable on \(page)")
+            return result == .completed
         }
         for cycle in 0..<2 {
             // On a cold simulator the mini player can enter accessibility before
             // launch and initial library layout finish. Later presentation checks
             // retain their shorter deadline to catch close/reopen regressions.
-            waitUntilHittable(mini, timeout: cycle == 0 ? 30 : 10)
+            guard waitUntilHittable(mini, timeout: cycle == 0 ? 30 : 15) else { return }
             mini.tap()
-            waitUntilHittable(title)
+            guard waitUntilHittable(title) else { return }
             XCTAssertEqual(title.label, "Player presentation regression")
-            waitUntilHittable(transport)
+            guard waitUntilHittable(transport) else { return }
             // Playback is exercised through the full-screen controls, rather than
             // just checking that an invisible overlay exists in accessibility.
             let paused = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -556,10 +559,11 @@ final class LibraryInteractionTests: XCTestCase {
             screenshot.name = page + "-full-player"
             screenshot.lifetime = .keepAlways
             add(screenshot)
-            app.buttons["nowPlayingMenu"].tap()
-            waitUntilHittable(close)
-            close.tap()
-            waitUntilHittable(mini)
+            // The current player closes with its artwork drag, rather than a
+            // retired menu item. Exercise the same gesture available to users.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80)))
+            guard waitUntilHittable(mini) else { return }
             XCTAssertFalse(title.exists)
         }
         mini.tap()

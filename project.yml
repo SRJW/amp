@@ -57,7 +57,11 @@ targets:
   AmpTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [AmpTests]
+    sources:
+      - path: AmpTests
+        # VYBE discovery and its bundled encoder were retired together. Keep its
+        # real-model benchmark source for the standalone probe, outside app tests.
+        excludes: [Vybe/CompactSentenceEmbedderTests.swift]
     dependencies:
       - target: Amp
     settings:

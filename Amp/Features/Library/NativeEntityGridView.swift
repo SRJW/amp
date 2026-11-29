@@ -16,7 +16,7 @@ struct NativeEntityItem: Equatable, Sendable {
 /// Apple Music-style UIKit UICollectionView grid with cell recycling, velocity-aware
 /// artwork prefetching, and O(1) instant non-animated alphabet jumping.
 struct NativeEntityGridView<Header: View>: UIViewControllerRepresentable {
-    @Environment(AppSettings.self) private var settings
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.locale) private var locale
     @Environment(\.legibilityWeight) private var legibilityWeight
@@ -45,7 +45,7 @@ struct NativeEntityGridView<Header: View>: UIViewControllerRepresentable {
             emptyIcon: emptyIcon,
             isLoading: isLoading,
             palette: palette,
-            typography: NativeTypography(typeface: settings.typeface, bold: settings.boldText || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
+            typography: NativeTypography(typeface: settings?.typeface ?? .system, bold: settings?.boldText == true || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             artworkChangeVersion: artworkChangeVersion,
             scrollHandle: scrollHandle,
             header: header(),
