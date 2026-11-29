@@ -89,10 +89,10 @@ struct MiniPlayer: View {
                 playbackLabel(isPlaying: state.isPlaying)
                     .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
                     .contentShape(Rectangle())
+                    .accessibilityHidden(true)
             }
             .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
             .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("miniPlayerPlayPause")
         }
