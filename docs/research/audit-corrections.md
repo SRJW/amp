@@ -69,6 +69,14 @@ se encuentran en Biblioteca y archivos. Now Playing reúne fondo, cinco botones,
 al visualizador. Widgets tiene presencia propia e instrucciones para elegir las tres variantes
 por instancia en la galería de iOS; no introduce un selector global que cambie widgets existentes.
 
+La búsqueda de ajustes encuentra destinos y sinónimos (SF Pro, negrita, DAC, carátula, wifi, widget)
+sin buscar ni enviar archivos musicales. Biblioteca enlaza la personalización existente, Files y
+Wi-Fi. Diseño de fuente y negrita están en Texto; los temas importados se gestionan en un grupo
+desplegable y se pueden borrar sin aplicarlos. Las filas no fuerzan 88 puntos de altura: se adaptan
+al contenido con un mínimo accesible de 44. El movimiento del visualizador se identifica con su
+alcance. Los detalles de proveedores/datos de búsqueda están bajo Privacidad, después de la tarea.
+La raíz muestra tema/fuente activos, número de canciones y versión instalada.
+
 El interruptor de transiciones es realmente global. Otro control permite desactivar solo el
 valor predeterminado manteniendo reglas locales. El estado bit-perfect explica que se omiten
 las transiciones sin perder sus valores. Restablecer los ajustes globales requiere confirmación

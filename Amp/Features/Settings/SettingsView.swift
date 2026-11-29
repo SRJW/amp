@@ -30,22 +30,81 @@ struct SettingsDestinationView: View {
 /// The Android settings groups, adapted to the controls and tools available on iOS.
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @State private var query = ""
+    @FocusState private var searchFocused: Bool
+    @Environment(LibraryStore.self) private var library: LibraryStore?
+    @Environment(\.palette) private var palette
+
     var body: some View {
-        @Bindable var settings = settings
         SettingsPage {
+            HStack(spacing: Spacing.md) {
+                Image(systemName: "magnifyingglass").foregroundStyle(palette.onSurfaceVariant)
+                TextField(L("Search settings"), text: $query)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($searchFocused).submitLabel(.search)
+                    .onSubmit { searchFocused = false }
+                    .accessibilityIdentifier("settingsSearch")
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .accessibilityLabel(L("Clear search"))
+                }
+            }.padding(Spacing.lg).background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
+            if query.trimmed.isEmpty { groups }
+            else { searchResults }
+        }.navigationTitle(L("Settings"))
+    }
+
+    private var searchResults: some View {
+        SettingsGroup(L("Search results")) {
+            let matches = Self.searchEntries.filter { entry in
+                let terms = [L(entry.title), L(entry.subtitle), entry.keywords].joined(separator: " ")
+                return terms.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    .contains(query.trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
+            }
+            if matches.isEmpty { Text(L("No matching settings")).foregroundStyle(.secondary).padding(Spacing.lg) }
+            ForEach(matches, id: \.page) { entry in
+                SettingsLink(L(entry.title), subtitle: L(entry.subtitle), icon: entry.icon, page: entry.page)
+                    .accessibilityIdentifier(entry.page == .widgets ? "settingsWidgets" : "settingsResult.\(entry.page.rawValue)")
+            }
+        }
+    }
+
+    private struct SearchEntry {
+        let title: String
+        let subtitle: String
+        let icon: String
+        let page: SettingsPageRoute
+        let keywords: String
+    }
+    private static let searchEntries: [SearchEntry] = [
+        .init(title: "Playback & transitions", subtitle: "Queue continuation and song transitions", icon: "play.circle", page: .playback, keywords: "crossfade fade shuffle repeat queue sleep mezcla fundido cola reproducción"),
+        .init(title: "Sound & output", subtitle: "Headphones, bit-perfect playback and equalizer", icon: "headphones", page: .audio, keywords: "DAC EQ equalizer bit perfect headphones auriculares ecualizador sonido salida"),
+        .init(title: "Library & files", subtitle: "Music folder, scanning, tags and artwork", icon: "folder.fill", page: .library, keywords: "import files wifi scan alphabet haptics categories biblioteca archivos importar carpetas ordenar categorías háptica"),
+        .init(title: "Now Playing", subtitle: "Artwork, action buttons, waveform and visualizer", icon: "waveform", page: .player, keywords: "artwork cover waveform buttons gradient blur fondo carátula botones forma de onda"),
+        .init(title: "Appearance & accessibility", subtitle: "Theme, system font, bold text and transparency", icon: "paintpalette.fill", page: .appearance, keywords: "SF Pro font bold rounded serif monospaced glass theme dark light fuente negrita redondeada cristal tema oscuro claro"),
+        .init(title: "Widgets & system controls", subtitle: "Widget styles, playback controls and diagnostics", icon: "rectangle.on.rectangle", page: .widgets, keywords: "widget lock screen control center shortcuts controles pantalla bloqueo atajos"),
+        .init(title: "Language", subtitle: "App language", icon: "globe", page: .language, keywords: "language idioma español english"),
+        .init(title: "Updates", subtitle: "Installed version and available releases", icon: "arrow.down.circle", page: .updates, keywords: "version update release versión actualización ipa"),
+        .init(title: "Help, privacy & about", subtitle: "Guide, privacy, version and source code", icon: "info.circle", page: .about, keywords: "privacy help guide credits about privacidad ayuda guía créditos"),
+        .init(title: "Metadata & Artwork", subtitle: "Tags, cover art and online sources", icon: "number", page: .metadata, keywords: "tags artwork fetcher metadata etiquetas metadatos portadas proveedores"),
+        .init(title: "Visualizer", subtitle: "Style and feel of the Now Playing visualizer", icon: "waveform", page: .visualizer, keywords: "visualizer spectrum motion sensitivity smoothing visualizador espectro movimiento sensibilidad suavizado")
+    ]
+
+    private var groups: some View {
+        Group {
             SettingsGroup(L("Music")) {
                 SettingsLink(L("Playback & transitions"), subtitle: L("Queue continuation and song transitions"), icon: "play.circle", page: .playback)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Sound & output"), subtitle: L("Headphones, bit-perfect playback and equalizer"), icon: "headphones", page: .audio)
                     .accessibilityIdentifier("settingsAudio")
                 Divider().padding(.leading, 72)
-                SettingsLink(L("Library & files"), subtitle: L("Music folder, scanning, tags and artwork"), icon: "folder.fill", page: .library)
+                SettingsLink(L("Library & files"), subtitle: library.map { L("%d songs · Files, scanning and tags", $0.songs.count) } ?? L("Music folder, scanning, tags and artwork"), icon: "folder.fill", page: .library)
                     .accessibilityIdentifier("settingsMusicLibrary")
             }
             SettingsGroup(L("Your amp")) {
                 SettingsLink(L("Now Playing"), subtitle: L("Artwork, action buttons, waveform and visualizer"), icon: "waveform", page: .player)
                 Divider().padding(.leading, 72)
-                SettingsLink(L("Appearance & accessibility"), subtitle: L("Theme, system font, bold text and transparency"), icon: "paintpalette.fill", page: .appearance)
+                SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Widgets & system controls"), subtitle: L("Widget styles, playback controls and diagnostics"), icon: "rectangle.on.rectangle", page: .widgets)
                     .accessibilityIdentifier("settingsWidgets")
@@ -54,12 +113,11 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settingsLanguage")
             }
             SettingsGroup(L("Support")) {
-                SettingsLink(L("Updates"), subtitle: L("Installed version and available releases"), icon: "arrow.down.circle", page: .updates)
+                SettingsLink(L("Updates"), subtitle: AppBuildVersion.version(in: Bundle.main.infoDictionary ?? [:]), icon: "arrow.down.circle", page: .updates)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Help, privacy & about"), subtitle: L("Guide, privacy, version and source code"), icon: "info.circle.fill", page: .about)
             }
         }
-        .navigationTitle(L("Settings"))
     }
 }
 
@@ -99,7 +157,7 @@ private struct SettingsChoice<Leading: View>: View {
                     .font(.title3).foregroundStyle(selected ? palette.primary : palette.onSurfaceVariant)
             }
             .padding(Spacing.lg)
-            .frame(minHeight: 88)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .pressable()
@@ -240,7 +298,7 @@ private struct SettingsLink: View {
                 .accessibilityHidden(true)
         }
         .padding(Spacing.lg)
-        .frame(minHeight: 88)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 }
@@ -253,18 +311,14 @@ private struct AppearanceSettingsView: View {
     var body: some View {
         SettingsPage {
             SettingsGroup(L("App theme")) {
+                Text(L("Current theme: %@", settings.customTheme?.name ?? L(settings.theme.label)))
+                    .font(.subheadline).foregroundStyle(.secondary).padding(Spacing.lg)
                 ForEach(ThemeChoice.allCases) { choice in
                     SettingsChoice(title: L(choice.label), subtitle: L(choice.settingsDescription),
                                    selected: settings.customTheme == nil && settings.theme == choice, choose: {
                         settings.useCustomTheme(nil)
                         settings.theme = choice
                     }) { ThemeSwatch(choice: choice) }
-                }
-                ForEach(settings.importedThemes) { theme in
-                    SettingsChoice(title: theme.name, subtitle: L("By %@", theme.author),
-                                   selected: settings.customTheme?.id == theme.id, choose: { settings.useCustomTheme(theme.id) }) {
-                        Circle().fill(theme.palette.surface).overlay(Circle().fill(theme.palette.primary).padding(10))
-                    }
                 }
             }
             SettingsGroup(L("Your themes")) {
@@ -274,26 +328,31 @@ private struct AppearanceSettingsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if let theme = settings.customTheme {
-                    Button(role: .destructive) { settings.deleteTheme(theme.id) } label: {
-                        Label(L("Delete %@", theme.name), systemImage: "trash")
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(Spacing.lg)
-                            .contentShape(Rectangle())
+                DisclosureGroup(L("Manage imported themes")) {
+                    ForEach(settings.importedThemes) { theme in
+                        VStack(alignment: .leading, spacing: 0) {
+                            SettingsChoice(title: theme.name, subtitle: L("By %@", theme.author),
+                                           selected: settings.customTheme?.id == theme.id, choose: { settings.useCustomTheme(theme.id) }) {
+                                Circle().fill(theme.palette.surface).overlay(Circle().fill(theme.palette.primary).padding(10))
+                            }
+                            Button(role: .destructive) { settings.deleteTheme(theme.id) } label: {
+                                Label(L("Delete %@", theme.name), systemImage: "trash")
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(Spacing.lg)
+                            }.buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
-                }
+                }.padding(Spacing.lg)
                 if let themeMessage { Text(themeMessage).font(.footnote).foregroundStyle(.secondary).padding(Spacing.lg) }
             }
-            SettingsGroup(L("Typeface")) {
+            SettingsGroup(L("Text")) {
                 Picker(L("App font"), selection: Binding(get: { settings.typeface }, set: { settings.typeface = $0 })) {
                     ForEach(AppTypeface.allCases) { font in Text(L(font.label)).fontDesign(font.design).tag(font) }
                 }.padding(Spacing.lg)
-            }
-            SettingsGroup(L("Display")) {
+                Divider().padding(.leading, Spacing.lg)
                 Toggle(L("Bold text"), isOn: Binding(get: { settings.boldText }, set: { settings.boldText = $0 }))
                     .accessibilityIdentifier("settingsBoldText").padding(Spacing.lg)
-                Divider().padding(.leading, Spacing.lg)
+            }
+            SettingsGroup(L("Display")) {
                 Toggle(L("Glass surfaces"), isOn: Binding(get: { settings.glassEnabled }, set: { settings.glassEnabled = $0 }))
                     .accessibilityIdentifier("settingsGlassEnabled").padding(Spacing.lg)
             }
@@ -303,7 +362,13 @@ private struct AppearanceSettingsView: View {
                 .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .fileImporter(isPresented: $importingTheme, allowedContentTypes: [.zip, .json]) { result in
-            guard case .success(let url) = result else { return }
+            let url: URL
+            switch result {
+            case .success(let selected): url = selected
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { themeMessage = error.localizedDescription }
+                return
+            }
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
@@ -1018,8 +1083,8 @@ private struct VisualizerSettingsView: View {
                         Text(L("Smooth")).tag(VisualizerSmoothing.smooth)
                     }
                 }
-                SettingsValueRow(title: L("Reduce motion"), icon: "figure.walk.motion") {
-                    Toggle(L("Reduce motion"), isOn: $settings.visualizer.reduceMotion)
+                SettingsValueRow(title: L("Reduce visualizer motion"), icon: "figure.walk.motion") {
+                    Toggle(L("Reduce visualizer motion"), isOn: $settings.visualizer.reduceMotion)
                         .fixedSize()
                 }
             }
@@ -1049,11 +1114,22 @@ private struct VisualizerSettingsView: View {
 
 private struct LibrarySettingsView: View {
     @Environment(LibraryStore.self) private var library
+    @Environment(AppRouter.self) private var router
+    @State private var customizing = false
     @AppStorage(SongAlphabetPreferences.hapticsKey) private var alphabetHaptics = SongAlphabetPreferences.defaultHaptics
 
     var body: some View {
         SettingsPage {
             SettingsGroup(L("Tools")) {
+                Button { router.showsImporter = true } label: {
+                    Label(L("Import music"), systemImage: "square.and.arrow.down")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(Spacing.lg)
+                }.buttonStyle(.plain)
+                SettingsLink(L("Wi-Fi Transfer"), subtitle: L("Add music from another device on your Wi-Fi network"), icon: "wifi", tool: .wifiTransfer)
+                Button { customizing = true } label: {
+                    Label(L(LibraryCustomizationText.action), systemImage: "line.3.horizontal.decrease")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(Spacing.lg)
+                }.buttonStyle(.plain).accessibilityIdentifier("settingsLibraryCustomization")
                 SettingsLink(L("Metadata & Artwork"), subtitle: L("Tags, cover art and online sources"), icon: "number", page: .metadata)
             }
 
@@ -1102,6 +1178,7 @@ private struct LibrarySettingsView: View {
                 SettingsValueRow(title: L("Artists"), icon: "person.2") { Text("\(library.artists.count)").monospacedDigit() }
             }
         }
+        .sheet(isPresented: $customizing) { LibraryCustomizationView() }
         .navigationTitle(L("Music Library"))
     }
 }
@@ -1117,8 +1194,14 @@ private struct MetadataSettingsView: View {
                     SettingsLink(L(motion.label), subtitle: L("Manage your downloaded album covers"), icon: motion.icon, tool: motion)
                 }
             }
-            Text(L("Metadata and artwork searches use keyless iTunes Search, MusicBrainz, Deezer, Wikidata and Wikimedia Commons. No API keys are needed."))
-                .font(.footnote).foregroundStyle(.secondary)
+            Text(L("Find missing tags and cover art, then review changes before applying them to your music."))
+                .font(.subheadline).foregroundStyle(.secondary)
+            SettingsGroup(L("Privacy & online sources")) {
+                DisclosureGroup(L("What is sent when searching?")) {
+                    Text(L("Online searches send song, artist or album search terms to iTunes Search, MusicBrainz, Deezer, Wikidata or Wikimedia Commons. Your audio files are not uploaded by these searches. Review each tool's results before writing changes."))
+                        .font(.footnote).foregroundStyle(.secondary).padding(.top, Spacing.md)
+                }.padding(Spacing.lg)
+            }
         }
         .navigationTitle(L("Metadata & Artwork"))
     }

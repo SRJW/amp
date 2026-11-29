@@ -19,6 +19,14 @@ final class LibraryInteractionTests: XCTestCase {
         let overview = XCTAttachment(screenshot: app.screenshot())
         overview.name = "Audited Settings grouped by Music, Your amp and Support"
         overview.lifetime = .keepAlways; add(overview)
+        // Search reaches the same destination without relying on a row hidden
+        // behind the stationary mini-player or on a particular phone height.
+        app.scrollViews.firstMatch.swipeDown()
+        let search = app.textFields["settingsSearch"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("widget\n")
+        XCTAssertTrue(widgets.waitForExistence(timeout: 10))
         widgets.tap()
         XCTAssertTrue(app.staticTexts["Choose a widget style"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Cover focus"].exists)
