@@ -26,7 +26,7 @@ final class LibraryBrowseViewTests: XCTestCase {
                                         showsSearch: Binding(get: { search.revealed }, set: { search.revealed = $0 })) {
                     Text("Sort")
                 } content: { EmptyView() }
-            }.environment(router).environment(LibraryChromeState()).environment(\.artworkSection, router.section))
+            }.environment(router).environment(LibraryChromeState()).environment(AppSettings()).environment(\.artworkSection, router.section))
             window.rootViewController = host
             window.makeKeyAndVisible(); window.layoutIfNeeded()
             for _ in 0..<100 {
@@ -61,7 +61,7 @@ final class LibraryBrowseViewTests: XCTestCase {
             } content: {
                 LazyVStack { ForEach(0..<100) { Text("Album \($0)").frame(height: 44) } }
             }
-        }.environment(router).environment(LibraryChromeState()).environment(\.artworkSection, .library))
+        }.environment(router).environment(LibraryChromeState()).environment(AppSettings()).environment(\.artworkSection, .library))
         window.rootViewController = host
         window.makeKeyAndVisible()
         window.layoutIfNeeded()

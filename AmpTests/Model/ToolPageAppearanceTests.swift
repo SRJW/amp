@@ -32,7 +32,7 @@ final class ToolPageAppearanceTests: XCTestCase {
             let root = VStack {
                 Probe { menu = $0 }.modifier(ToolPageAppearance())
                 Probe { settings = $0 }.modifier(ToolPageAppearance()).modifier(ToolPageAppearance())
-            }.environment(\.palette, palette).environment(\.colorScheme, scheme)
+            }.environment(AppSettings()).environment(\.palette, palette).environment(\.colorScheme, scheme)
             window.rootViewController = UIHostingController(rootView: root)
             window.makeKeyAndVisible(); window.layoutIfNeeded()
             for _ in 0..<150 {
