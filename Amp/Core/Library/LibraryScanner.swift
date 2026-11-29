@@ -72,7 +72,19 @@ final class LibraryScanner: @unchecked Sendable {
             }
         }
         let newByFingerprint = Dictionary(grouping: files.filter { byPath[$0.path] == nil }, by: { fingerprints[$0.path]! })
-        var reservedIDs = Set(stored.keys)
+        // Old playlist/stat/bookmark references can predate the fingerprint migration. A new
+        // file at that old path must never inherit an orphan's identity merely by path hash.
+        let referencedIDs: Set<Int64>
+        if files.contains(where: { byPath[$0.path] == nil }) {
+            referencedIDs = Set(try database.db.query("""
+                SELECT song_id AS id FROM playlist_song_cross_ref
+                UNION SELECT song_id AS id FROM listening_stats
+                UNION SELECT song_id AS id FROM track_bookmarks
+                UNION SELECT song_id AS id FROM waveform_cache
+                UNION SELECT song_id AS id FROM library_imports
+                """) { $0.int64("id") })
+        } else { referencedIDs = [] }
+        var reservedIDs = Set(stored.keys).union(savedFingerprints.keys).union(referencedIDs)
         var identities: [Int64: String] = [:]
         var scanned: [ScannedSong] = []
         scanned.reserveCapacity(files.count)
@@ -113,14 +125,16 @@ final class LibraryScanner: @unchecked Sendable {
         // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
         // results or removals; the next watcher/manual scan retries against a stable folder.
         guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
+        let fingerprintChanges = identities.filter { savedFingerprints[$0.key] != $0.value }
+        let reservedOnly = reservedIDs.subtracting(savedFingerprints.keys).subtracting(identities.keys)
         let previousIds = Set(stored.keys)
         let hasRemovals = !previousIds.isSubset(of: seenIds)
-        if !forceRewrite && changedIds.isEmpty && !hasRemovals && identities.allSatisfy({ savedFingerprints[$0.key] == $0.value }) {
+        if !forceRewrite && changedIds.isEmpty && !hasRemovals && fingerprintChanges.isEmpty && reservedOnly.isEmpty {
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
             return WriteSummary(upserted: 0, removed: 0, albums: 0)
         }
         let model = LibraryModelBuilder.build(scanned.map(\.raw), aliases: try database.aliases())
-        let summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: identities, forceRewrite: forceRewrite)
+        let summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: fingerprintChanges, reservedOnly: reservedOnly, forceRewrite: forceRewrite)
         for item in scanned where changedIds.contains(item.song.id) {
             ArtworkLoader.shared.forget(path: item.song.url.path)
             if let previous = stored[item.song.id], previous.song.path != item.song.path {
@@ -236,7 +250,7 @@ final class LibraryScanner: @unchecked Sendable {
     /// Writes one scan atomically: derived tables are replaced; favorites, playlists, statistics,
     /// bookmarks, artwork and aliases are kept. Unchanged song rows are skipped for fast incremental imports.
     private func write(model: LibraryModel, scanned: [ScannedSong], stored: [Int64: ScannedSong],
-                       changedIds: Set<Int64>, identities: [Int64: String], forceRewrite: Bool) throws -> WriteSummary {
+                       changedIds: Set<Int64>, identities: [Int64: String], reservedOnly: Set<Int64>, forceRewrite: Bool) throws -> WriteSummary {
         let db = database.db
         let previousIds = Set(stored.keys)
         let scannedIds = Set(scanned.map(\.song.id))
@@ -247,9 +261,12 @@ final class LibraryScanner: @unchecked Sendable {
             let liveFavorites = Set(try db.query("SELECT id FROM songs WHERE is_favorite != 0") { $0.int64("id") })
             let artwork = try database.artistArtworkByKey()
             for chunk in removed.chunked(into: 500) {
-                try db.execute("DELETE FROM song_file_identity WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
                 try db.execute("DELETE FROM library_imports WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
                 try db.execute("DELETE FROM songs WHERE id IN (\(placeholders(chunk.count)))", chunk)
+            }
+            // An empty fingerprint reserves an old ID without retaining file content metadata.
+            for id in reservedOnly {
+                try db.execute("INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')", [id])
             }
             for (id, fingerprint) in identities {
                 try db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)", [id, fingerprint])

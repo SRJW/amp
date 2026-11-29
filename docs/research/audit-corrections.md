@@ -22,7 +22,7 @@ conserva; sus probes describen la revisión auditada, no son tests de la impleme
 La primera lectura después de actualizar establece las huellas existentes. No puede reconstruir
 con certeza movimientos ocurridos antes de establecer esa referencia. Un movimiento con edición
 simultánea de bytes, o varias copias idénticas que se mueven juntas, no se reasocia por conjetura.
-No se empareja por título o duración. Las referencias antiguas se conservan para no atribuir
+No se empareja por título o duración. Los IDs emitidos quedan reservados para impedir que un archivo nuevo herede referencias antiguas; las referencias huérfanas anteriores a esta migración también se comprueban. El borrado explícito elimina el digest del archivo y conserva solo la reserva anónima del ID. Las referencias antiguas se conservan para no atribuir
 favoritos o historial a una copia arbitraria.
 
 Las huellas se leen por bloques; las siguientes lecturas reutilizan las de archivos con la misma
@@ -79,7 +79,7 @@ push, ni se promete aviso inmediato de nuevas versiones.
 
 ## Validación y pendientes
 
-Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora doce
+Las diez pruebas de herramientas Python pasan localmente. `AuditReliabilityTests` incorpora catorce
 casos nuevos en XCTest, además de los tests existentes. La compilación y la suite de iOS se
 validan en GitHub Actions; registrar su revisión y resultado antes de considerar la entrega final.
 Linux no compila SwiftUI ni sustituye un iPhone con el perfil de firma real.

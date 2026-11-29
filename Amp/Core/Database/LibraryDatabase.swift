@@ -141,9 +141,11 @@ final class LibraryDatabase: @unchecked Sendable {
     func deleteSong(_ song: Song) throws {
         try db.transaction {
             for table in ["playlist_song_cross_ref", "song_artist_cross_ref", "unverified_credit_segment",
-                          "listening_stats", "track_bookmarks", "waveform_cache", "library_imports", "song_file_identity"] {
+                          "listening_stats", "track_bookmarks", "waveform_cache", "library_imports"] {
                 try db.execute("DELETE FROM \(table) WHERE song_id = ?", [song.id])
             }
+            // Keep the issued ID reserved, but discard its content digest on explicit deletion.
+            try db.execute("UPDATE song_file_identity SET fingerprint = '' WHERE song_id = ?", [song.id])
             try db.execute("DELETE FROM recently_played WHERE kind = 'SONG' AND item_id = ?", [song.id])
             try db.execute("DELETE FROM metadata_processing WHERE file_path = ?", [song.path])
             try db.execute("DELETE FROM songs WHERE id = ?", [song.id])

@@ -226,4 +226,34 @@ final class AuditReliabilityTests: XCTestCase {
         await fulfillment(of: [event], timeout: 3)
     }
 
+    func testDifferentFileAtADeletedPathNeverInheritsOrphanedPlaylistOrBookmarks() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let url = dir.appendingPathComponent("one.mp3")
+        try TagFixtures.mp3(v4: true).write(to: url)
+        let scanner = LibraryScanner(database: database, folder: dir)
+        _ = try scanner.scan()
+        let old = try XCTUnwrap(database.allSongs().first)
+        let playlist = try database.createPlaylist(name: "Keep original", songIds: [old.id])
+        _ = try database.addBookmark(songId: old.id, positionMs: 100)
+        try FileManager.default.removeItem(at: url)
+        _ = try scanner.scan()
+        try TagFixtures.flac().write(to: url)
+        _ = try scanner.scan()
+        let replacement = try XCTUnwrap(database.allSongs().first)
+        XCTAssertNotEqual(replacement.id, old.id)
+        XCTAssertTrue(try database.playlistEntries(playlist).isEmpty)
+        XCTAssertTrue(try database.bookmarks(songId: replacement.id).isEmpty)
+        XCTAssertEqual(try database.bookmarks(songId: old.id).count, 1)
+    }
+
+    func testLegacyOrphanReferenceCannotAttachToANewFileBeforeFingerprintBaseline() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let oldID = LibraryScanner.songId(forPath: "future.mp3")
+        let playlist = try database.createPlaylist(name: "Legacy reference", songIds: [oldID])
+        try TagFixtures.mp3(v4: true).write(to: dir.appendingPathComponent("future.mp3"))
+        _ = try LibraryScanner(database: database, folder: dir).scan()
+        XCTAssertNotEqual(try database.allSongs().first?.id, oldID)
+        XCTAssertTrue(try database.playlistEntries(playlist).isEmpty)
+    }
+
 }
