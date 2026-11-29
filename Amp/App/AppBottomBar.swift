@@ -49,7 +49,7 @@ struct AppBottomBar: View {
                     }
                 }
                 .frame(height: AppNavigationMetrics.stripHeight)
-                .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: MiniPlayerMetrics.cornerRadius))
+                .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: MiniPlayerMetrics.cornerRadius, isContainer: true))
                 if !keyboardVisible {
                     let drop = safeAreaBottom - AppNavigationMetrics.effectiveBottomInset(safeAreaBottom)
                     let rowHeight = showsButtons ? AppNavigationMetrics.buttonsHeight : max(AppNavigationMetrics.buttonsHeight - drop, 0)

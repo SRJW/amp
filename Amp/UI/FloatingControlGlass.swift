@@ -8,15 +8,19 @@ struct FloatingControlGlass: ViewModifier {
     var active = true
     var verticalOutset: CGFloat = 0
     var surfaceOpacity: Double = 1
+    /// Compound controls keep their individual hit/accessibility regions. Native
+    /// interactive glass on their common ancestor can promote one child button
+    /// to the entire surface when that ancestor reappears.
+    var isContainer = false
 
     @ViewBuilder func body(content: Content) -> some View {
-        if active && surfaceOpacity >= 1 {
+        if active && surfaceOpacity >= 1 && !isContainer {
             surface(content.padding(.vertical, verticalOutset), interactive: true)
                 .padding(.vertical, -verticalOutset)
                 .transition(.identity)
         } else if active && surfaceOpacity > 0 {
-            // During the existing player dissolve, fade only the material. The
-            // single icon row keeps its interpolated colours and fixed coordinates.
+            // A compound surface is decorative; its child controls own input.
+            // During the player dissolve, fade only this same material.
             content.padding(.vertical, verticalOutset)
                 .background {
                     surface(Color.clear, interactive: false)

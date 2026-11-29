@@ -573,6 +573,8 @@ final class LibraryInteractionTests: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80)))
             guard waitUntilHittable(mini) else { return }
             XCTAssertFalse(title.exists)
+            XCTAssertLessThanOrEqual(mini.frame.maxX, app.buttons["miniPlayerPlayPause"].frame.minX + 0.5,
+                                     "Play/Pause must not expand across the mini-player's title after dismissal")
         }
         mini.tap()
         waitUntilHittable(title)
