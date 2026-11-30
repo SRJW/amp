@@ -16,6 +16,7 @@ final class LibraryInteractionTests: XCTestCase {
         let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [collapsed], timeout: 5), .completed)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Back to Library"].exists, "Search must retire the navigation bar, not leave an empty back-button row")
         let active = XCTAttachment(screenshot: app.screenshot())
         active.name = "Search replaces the category header"; active.lifetime = .keepAlways; add(active)
         app.buttons["searchCloseButton"].tap()

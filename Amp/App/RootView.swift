@@ -233,7 +233,7 @@ struct RootView: View {
         .foregroundStyle(palette.onSurface)
         .background(palette.background.ignoresSafeArea())
         .modifier(AdaptiveNavigationBarGlass())
-        .toolbar(.visible, for: .navigationBar)
+        .modifier(DestinationNavigationVisibility(route: route))
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: router.presentedTool == nil ? chromeHeight : 0) }
     }
 
@@ -270,6 +270,21 @@ struct RootView: View {
         }
     }
 
+}
+
+/// Category lists animate their own search bar visibility. Other destinations must
+/// restore navigation chrome when they are pushed from the global Search screen.
+private struct DestinationNavigationVisibility: ViewModifier {
+    let route: Route
+
+    @ViewBuilder func body(content: Content) -> some View {
+        switch route {
+        case .allSongs, .category, .songFolder:
+            content
+        default:
+            content.toolbar(.visible, for: .navigationBar)
+        }
+    }
 }
 
 /// Only this small overlay observes the animated chrome height, not the library screen tree.

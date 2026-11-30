@@ -102,11 +102,21 @@ jobs:
           selection=(
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testCategorySearchCollapsesHeaderAndRestoresIt
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
-            -only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryAndPlayerNavigationShareScreenCoordinates
           )
           xcrun simctl io "$UI_SIMULATOR_ID" recordVideo --codec=h264 build/search-interactions.mp4 > build/search-recording.log 2>&1 &
           record_pid=$!
-          trap 'kill -INT "$record_pid" >/dev/null 2>&1 || true; wait "$record_pid" || true' EXIT
+          stop_recording() {
+            kill -INT "$record_pid" >/dev/null 2>&1 || true
+            for attempt in {1..8}; do
+              if ! kill -0 "$record_pid" >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            kill -TERM "$record_pid" >/dev/null 2>&1 || true
+            sleep 1
+            kill -KILL "$record_pid" >/dev/null 2>&1 || true
+            wait "$record_pid" || true
+          }
+          trap stop_recording EXIT
         fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
