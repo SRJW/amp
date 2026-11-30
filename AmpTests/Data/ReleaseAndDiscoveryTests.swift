@@ -179,7 +179,7 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         XCTAssertEqual(checker.prompt, update, "Detection must queue the prompt independently of which screen started the request")
     }
 
-    @MainActor func testCachedPendingReleaseIsOfferedBeforeNetworkAndNotConsumedUntilPresented() async throws {
+    @MainActor func testCachedReleaseIsRevalidatedBeforeLibraryOfferAndNotConsumedUntilPresented() async throws {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -190,7 +190,7 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults, animated: false)
         let request = Task { await checker.checkOnOpen() }
         await client.waitForRequest()
-        XCTAssertEqual(checker.prompt, update, "Library should not wait for the network to show a previously verified update")
+        XCTAssertNil(checker.prompt, "Revalidate the cache before offering an update that may have been withdrawn")
         await client.respond(payload)
         await request.value
         XCTAssertEqual(checker.prompt, update, "A pending sheet must survive until Library can present it")

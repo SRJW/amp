@@ -102,6 +102,7 @@ final class ReleaseChecker {
     private let clock: () -> Date
     private let automaticChecksEnabled: Bool
     private var offeredThisSession: Set<String> = []
+    private var hasValidatedResponse = false
     private(set) var prompt: AppRelease?
 
     /// Refresh on activation; Library owns when the queued prompt can actually appear.
@@ -126,7 +127,7 @@ final class ReleaseChecker {
     }
 
     private func offerUpdateIfNeeded() {
-        guard case .available(let release) = state,
+        guard hasValidatedResponse, case .available(let release) = state,
               !offeredThisSession.contains(release.tag_name),
               !(defaults.stringArray(forKey: Self.prefix + "ignored") ?? []).contains(release.tag_name) else { return }
         if let pending = prompt {
@@ -219,6 +220,8 @@ final class ReleaseChecker {
                 defaults.set(response.value(forHTTPHeaderField: "ETag"), forKey: Self.prefix + "etag")
             }
             state = Self.result(releases, installed: installed, animated: animated)
+            hasValidatedResponse = true
+            if state == .current { prompt = nil }
             offerUpdateIfNeeded()
             if case .failed = state { return }
             checkedAt = now
