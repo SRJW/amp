@@ -41,15 +41,17 @@ struct RootView: View {
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            await releases.checkOnOpen()
+            // A short release request may finish across transient inactive states;
+            // cancelling the polling timer must not cancel discovery or lose its prompt.
+            Task { await releases.checkOnOpen() }
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(ReleaseChecker.foregroundInterval)) }
                 catch { return }
-                await releases.checkInForeground()
+                Task { await releases.checkInForeground() }
             }
         }
         .task(id: canPresentUpdate) {
-            if canPresentUpdate { await releases.checkInForeground() }
+            if canPresentUpdate { Task { await releases.checkInForeground() } }
         }
         .onChange(of: scenePhase) { oldPhase, phase in
             if phase == .active, oldPhase == .background {
