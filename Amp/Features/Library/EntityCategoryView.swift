@@ -3,6 +3,7 @@ import SwiftUI
 /// Existing album/artist/playlist cards live inside one category scaffold.
 struct EntityCategoryView: View {
     let category: LibraryCategory
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LibraryStore.self) private var library
     @Environment(LibraryActions.self) private var actions
     @Environment(AppRouter.self) private var router
