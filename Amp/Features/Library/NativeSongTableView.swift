@@ -86,7 +86,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
 @MainActor
 final class NativeSongTableController<Header: View>: UITableViewController, UITableViewDataSourcePrefetching {
     private static var cellID: String { "NativeSongCell" }
-    private let headerHost: UIHostingController<AnyView>
+    private let headerHost: UIHostingController<NativeHostedHeader<Header>>
     private let emptyContainer = UIView()
     private let emptyIconView = UIImageView()
     private let emptyLabel = UILabel()
@@ -112,7 +112,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private var lastHeaderHeight: CGFloat = 0
 
     init(header: Header, accessibilityIdentifier: String) {
-        self.headerHost = UIHostingController(rootView: AnyView(header))
+        self.headerHost = UIHostingController(rootView: NativeHostedHeader(content: header))
         self.tableAccessibilityID = accessibilityIdentifier
         super.init(style: .plain)
     }
@@ -248,13 +248,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             tableView.rowHeight = targetRowHeight
         }
 
-        headerHost.rootView = AnyView(header
-            .environment(\.palette, palette)
-            .environment(\.locale, typography.locale)
-            .environment(\.sizeCategory, typography.sizeCategory)
-            .fontDesign(typography.typeface.design)
-            .fontWeight(typography.bold ? .bold : nil)
-            .environment(\.legibilityWeight, typography.bold ? .bold : nil))
+        headerHost.rootView = NativeHostedHeader(content: header, palette: palette, typography: typography)
         emptyLabel.font = typography.font(15, style: .subheadline)
         layoutHeaderIfNeeded(force: false)
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)

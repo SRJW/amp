@@ -40,9 +40,13 @@ struct EntityCategoryView: View {
     }
 
     private var loadKey: LoadKey {
-        LoadKey(
+        let needsStats = category == .mostPlayed || category == .recentlyPlayed
+            || sort == LibrarySort.recentlyAdded.rawValue
+            || sort == LibrarySort.recentlyPlayed.rawValue
+            || sort == LibrarySort.mostPlayed.rawValue
+        return LoadKey(
             contentRevision: library.contentRevision,
-            statsRevision: library.statsRevision,
+            statsRevision: needsStats ? library.statsRevision : 0,
             category: category,
             sort: sort,
             query: query,
@@ -177,6 +181,17 @@ struct EntityCategoryView: View {
     }
 
     private func computeEntities() async {
+        if let cached = cachedGrid {
+            resolvedGridItems = cached.items
+            resolvedGridAnchors = cached.anchors
+            resolvedSongs = cached.songs
+            loaded = true
+            let initialURLs = cached.items.prefix(16).compactMap(\.audioArtworkURL)
+            if !initialURLs.isEmpty { ArtworkLoader.shared.prefetch(urls: initialURLs, maxPixels: 320) }
+            let initialPaths = cached.items.prefix(16).compactMap(\.fileArtworkPath)
+            if !initialPaths.isEmpty { ArtworkLoader.shared.prefetchFiles(paths: initialPaths, maxPixels: 320) }
+            return
+        }
         let category = self.category
         let sortRaw = self.sort
         let query = self.query

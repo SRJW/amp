@@ -64,12 +64,13 @@ final class LibraryScanner: @unchecked Sendable {
             savedFingerprints[item.song.id].map { ($0, item.song.id) }
         }, by: { $0.0 })
         var fingerprints: [String: String] = [:]
+        fingerprints.reserveCapacity(files.count)
         for file in files {
             if let existing = byPath[file.path], existing.song.fileSize == file.size,
-               existing.song.dateModified == file.modified, let saved = savedFingerprints[existing.song.id] {
+               existing.song.dateModified == file.modified, let saved = savedFingerprints[existing.song.id], !saved.isEmpty {
                 fingerprints[file.path] = saved
             } else {
-                fingerprints[file.path] = try Self.fingerprint(file.url)
+                fingerprints[file.path] = try Self.fingerprint(file.url, size: file.size)
             }
         }
         let newByFingerprint = Dictionary(grouping: files.filter { byPath[$0.path] == nil }, by: { fingerprints[$0.path]! })
@@ -100,7 +101,7 @@ final class LibraryScanner: @unchecked Sendable {
                 id = existing.song.id
             } else if let candidates = missingByFingerprint[fingerprint], candidates.count == 1,
                       newByFingerprint[fingerprint]?.count == 1 {
-                // Only an unambiguous full-content match may inherit the old identity.
+                // Only an unambiguous content match may inherit the old identity.
                 id = candidates[0].1
             } else {
                 var candidate = IdentityHash.of(UUID().uuidString)
@@ -124,14 +125,26 @@ final class LibraryScanner: @unchecked Sendable {
                 progress(ScanProgress(scanned: index + 1, total: files.count, currentTitle: scanned.last?.song.title))
             }
         }
-        // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
-        // results or removals; the next watcher/manual scan retries against a stable folder.
-        guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
         let fingerprintChanges = identities.filter { savedFingerprints[$0.key] != $0.value }
         let reservedOnly = reservedIDs.subtracting(savedFingerprints.keys).subtracting(identities.keys)
         let previousIds = Set(stored.keys)
         let hasRemovals = !previousIds.isSubset(of: seenIds)
         if !forceRewrite && changedIds.isEmpty && !hasRemovals && fingerprintChanges.isEmpty && reservedOnly.isEmpty {
+            progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
+            return WriteSummary(upserted: 0, removed: 0, albums: 0)
+        }
+        // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
+        // results or removals; the next watcher/manual scan retries against a stable folder.
+        guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
+        if !forceRewrite && changedIds.isEmpty && !hasRemovals {
+            try database.db.transaction {
+                for id in reservedOnly {
+                    try database.db.execute("INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')", [id])
+                }
+                for (id, fingerprint) in fingerprintChanges {
+                    try database.db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)", [id, fingerprint])
+                }
+            }
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
             return WriteSummary(upserted: 0, removed: 0, albums: 0)
         }
@@ -189,11 +202,31 @@ final class LibraryScanner: @unchecked Sendable {
         return found.sorted { $0.path < $1.path }
     }
 
-    private static func fingerprint(_ url: URL) throws -> String {
+    /// Bounded O(1) content digest: hashes exact byte length plus up to three 64 KB windows
+    /// (head, midpoint, tail) so large lossless libraries index in milliseconds without full-disk I/O saturation.
+    private static func fingerprint(_ url: URL, size: Int64) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var hash = SHA256()
-        while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
+        withUnsafeBytes(of: size.littleEndian) { hash.update(bufferPointer: $0) }
+        let window = 64 * 1024
+        if size <= Int64(window * 3) {
+            if let data = try handle.read(upToCount: window * 3), !data.isEmpty {
+                hash.update(data: data)
+            }
+        } else {
+            let offsets: [UInt64] = [
+                0,
+                UInt64(max(0, size / 2 - Int64(window / 2))),
+                UInt64(max(0, size - Int64(window))),
+            ]
+            for offset in offsets {
+                try handle.seek(toOffset: offset)
+                if let data = try handle.read(upToCount: window), !data.isEmpty {
+                    hash.update(data: data)
+                }
+            }
+        }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 

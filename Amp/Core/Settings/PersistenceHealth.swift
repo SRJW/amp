@@ -16,6 +16,9 @@ final class PersistenceHealth {
         retries[key] = retry
         NSLog("amp persistence: %@", message)
     }
-    func resolved(_ key: String) { problems[key] = nil; retries[key] = nil }
+    func resolved(_ key: String) {
+        if problems[key] != nil { problems.removeValue(forKey: key) }
+        if retries[key] != nil { retries.removeValue(forKey: key) }
+    }
     func retryWrites() { for retry in Array(retries.values) { retry() } }
 }

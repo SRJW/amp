@@ -80,7 +80,6 @@ struct AppFixedNavigation: View {
                 GeometryReader { geometry in
                     AppNavigationButtons(
                         width: max(geometry.size.width - 2 * AppNavigationMetrics.horizontalInset, 0),
-                        nativeCanvasSize: geometry.size,
                         inPlayer: router.showsNowPlaying && router.presentedTool == nil,
                         playerProgress: playerProgress
                     )
@@ -109,7 +108,6 @@ struct AppFixedNavigation: View {
 /// Inside the full player only these four controls appear, at its existing positions.
 struct AppNavigationButtons: View {
     let width: CGFloat
-    var nativeCanvasSize: CGSize? = nil
     var inPlayer = false
     var playerProgress: CGFloat? = nil
     @Environment(\.playerForegroundInk) private var playerInk
@@ -120,11 +118,6 @@ struct AppNavigationButtons: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    private var usesNativeNavigationGlass: Bool {
-        if #available(iOS 26.0, *) { return settings.glassEnabled && !reduceTransparency }
-        return false
-    }
     @State private var contact: NavigationGlassContact?
     @State private var artworkDominant: UInt32 = LyricsPalette.fallback.artworkDominant
     @State private var artworkRevision = 0
@@ -186,7 +179,6 @@ struct AppNavigationButtons: View {
         }
         AppNavigationBarContent(
             width: width,
-            nativeCanvasSize: nativeCanvasSize,
             playerProgress: resolvedProgress,
             selectedIndex: selectedIndex,
             activeSectionIndex: activeSectionIndex,
@@ -217,7 +209,7 @@ struct AppNavigationButtons: View {
             artworkDominant = sampled.artworkDominant
         }
         .background {
-            NavigationGlassTouchObserver(enabled: interactiveBarEnabled && !usesNativeNavigationGlass, changed: { sample in
+            NavigationGlassTouchObserver(enabled: interactiveBarEnabled, changed: { sample in
                 guard abs(sample.width - width) < 0.5 else { return }
                 let height = AppNavigationMetrics.buttonsHeight
                 guard sample.point.y >= -height / 2, sample.point.y <= height * 1.5 else {
@@ -243,7 +235,6 @@ struct AppNavigationButtons: View {
         .onChange(of: interactiveBarEnabled) { _, enabled in if !enabled { contact = nil } }
         .onChange(of: width) { _, _ in contact = nil }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in contact = nil }
-
     }
 }
 
@@ -251,7 +242,6 @@ struct AppNavigationButtons: View {
 /// in lockstep with Now Playing's presentation progress during both drags and animations.
 private struct AppNavigationBarContent: View, Animatable {
     let width: CGFloat
-    let nativeCanvasSize: CGSize?
     var playerProgress: CGFloat
     let selectedIndex: Int
     let activeSectionIndex: Int
@@ -278,53 +268,48 @@ private struct AppNavigationBarContent: View, Animatable {
         let blend = PlayerCoverGeometry.chromeOpacity(playerProgress)
         let barOpacity = showsPlayerCapsule ? 1.0 : (1 - blend)
         let lensX = contact?.lensX ?? width * PlayerLayoutMetrics.navigationCentresW[selectedIndex]
+        let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
 
         ZStack {
-            if #available(iOS 26.0, *), usesNativeGlass {
-                NativeNavigationGlass(
-                    selectedIndex: selectedIndex,
-                    canvasSize: nativeCanvasSize ?? UIScreen.main.bounds.size,
-                    selectedTint: uiColor(blendedColor(from: librarySelectedColor, to: playerSelectedColor, amount: blend)),
-                    idleTint: uiColor(blendedColor(from: libraryIdleColor, to: playerIdleColor, amount: blend)),
-                    opacity: 1 - blend, interactive: playerProgress < 0.5,
-                    dark: environment.colorScheme == .dark,
-                    onSelect: { index in onSelectSection([.library, .equalizer, .search][index]) })
-                .frame(width: width, height: AppNavigationMetrics.capsuleHeight)
-                .padding(.vertical, -(AppNavigationMetrics.capsuleHeight - AppNavigationMetrics.buttonsHeight) / 2)
-                .accessibilityHidden(true)
-            } else {
-                // Existing fallback for older systems and reduced transparency.
-                ZStack {
-                    Color.clear
-                        .frame(width: width, height: AppNavigationMetrics.buttonsHeight)
-                        .modifier(FloatingControlGlass(enabled: glassEnabled,
-                                                       verticalOutset: (AppNavigationMetrics.capsuleHeight - AppNavigationMetrics.buttonsHeight) / 2,
-                                                       surfaceOpacity: barOpacity))
-                    if showsPlayerCapsule && blend > 0.001 {
-                        let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
-                        Capsule().fill(playerCapsuleFill.opacity(tintOpacity))
-                            .frame(width: width, height: AppNavigationMetrics.capsuleHeight)
-                            .opacity(blend)
-                    }
-                    if !usesNativeGlass {
-                        Capsule().fill(selectionFallbackFill)
-                            .frame(width: lensWidth, height: lensHeight)
-                            .position(x: lensX, y: 24)
-                            .opacity(barOpacity)
-                    }
+            // Layer 1 (Back): Outer 60 pt Liquid Glass capsule track.
+            ZStack {
+                Color.clear
+                    .frame(width: width, height: AppNavigationMetrics.buttonsHeight)
+                    .modifier(FloatingControlGlass(enabled: glassEnabled,
+                                                   verticalOutset: (AppNavigationMetrics.capsuleHeight - AppNavigationMetrics.buttonsHeight) / 2,
+                                                   surfaceOpacity: barOpacity,
+                                                   isContainer: true))
+                if showsPlayerCapsule && blend > 0.001 {
+                    let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
+                    Capsule().fill(playerCapsuleFill.opacity(tintOpacity))
+                        .frame(width: width, height: AppNavigationMetrics.capsuleHeight)
+                        .opacity(blend)
                 }
+                if !usesFloatingLens {
+                    Capsule().fill(selectionFallbackFill)
+                        .frame(width: lensWidth, height: lensHeight)
+                        .position(x: lensX, y: 24)
+                        .opacity(barOpacity)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+
+            // Layer 2 (Middle): Always-live iOS 26/27 Liquid Glass thumb pill.
+            raisedLens
+                .frame(width: lensWidth * lensScaleX, height: lensHeight * lensScaleY)
+                .animation(environment.accessibilityReduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 0.86), value: contact?.speed)
+                .position(x: lensX, y: 24)
+                .opacity(barOpacity)
+                .animation(liftAnimation, value: contact != nil)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
 
-
-            }
-
-            // The same four fixed targets remain the accessibility/action row.
-            // UIKit draws the corresponding glyphs only while native glass is visible.
+            // Layer 3 (Front): Interactive buttons and glyphs stay 100% crisp above the lens.
             ZStack {
-                button(L("Library"), section: .library, index: 0, blend: blend) { PlayerLibraryGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale).opacity(usesNativeGlass ? blend : 1) }
-                button(L("Equalizer"), section: .equalizer, index: 1, blend: blend) { PlayerEqualizerGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale).opacity(usesNativeGlass ? blend : 1) }
-                button(L("Search"), section: .search, index: 2, blend: blend) { PlayerSearchGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale).opacity(usesNativeGlass ? blend : 1) }
+                button(L("Library"), section: .library, index: 0, blend: blend) { PlayerLibraryGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale) }
+                button(L("Equalizer"), section: .equalizer, index: 1, blend: blend) { PlayerEqualizerGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale) }
+                button(L("Search"), section: .search, index: 2, blend: blend) { PlayerSearchGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale) }
                 Menu {
                     Section(L(AppNavigationMetrics.menuLabel)) {
                         ForEach(Tool.available) { tool in
@@ -335,7 +320,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         }
                     }
                 } label: {
-                    navigationLabel(L("Menu")) { PlayerQueueGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale).opacity(usesNativeGlass ? blend : 1) }
+                    navigationLabel(L("Menu")) { PlayerQueueGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale) }
                         .foregroundStyle(blendedColor(
                             from: libraryColor(at: 3),
                             to: playerColor(at: 3),
@@ -356,6 +341,14 @@ private struct AppNavigationBarContent: View, Animatable {
 
     private var lensWidth: CGFloat { width * AppNavigationMetrics.selectionWidthFraction - AppNavigationMetrics.selectionInset * 2 }
     private var lensHeight: CGFloat { AppNavigationMetrics.capsuleHeight - AppNavigationMetrics.selectionInset * 2 }
+    private var lensScaleX: CGFloat {
+        guard let contact, !environment.accessibilityReduceMotion else { return 1 }
+        return 1.24 + contact.speed * 0.08
+    }
+    private var lensScaleY: CGFloat {
+        guard let contact, !environment.accessibilityReduceMotion else { return 1 }
+        return 1.15 - contact.speed * 0.04
+    }
     private func libraryColor(at index: Int) -> Color {
         let focus = contact?.focus(at: index) ?? (selectedIndex == index ? 1 : 0)
         return blendedColor(from: libraryIdleColor, to: librarySelectedColor, amount: focus)
@@ -364,10 +357,24 @@ private struct AppNavigationBarContent: View, Animatable {
         let focus = contact?.focus(at: index) ?? (!hasPresentedTool && activeSectionIndex == index ? 1 : 0)
         return blendedColor(from: playerIdleColor, to: playerSelectedColor, amount: focus)
     }
-    private var usesNativeGlass: Bool {
+    private var usesFloatingLens: Bool {
         if #available(iOS 26.0, *) { return glassEnabled && !environment.accessibilityReduceTransparency }
         return false
     }
+    @ViewBuilder private var raisedLens: some View {
+        if #available(iOS 26.0, *), usesFloatingLens {
+            let isDragging = contact != nil
+            Capsule()
+                .fill(Color.white.opacity(environment.colorScheme == .dark ? (isDragging ? 0.05 : 0.11) : (isDragging ? 0.22 : 0.62)))
+                .glassEffect(isDragging ? .clear : .regular, in: .capsule)
+                .shadow(
+                    color: Color.black.opacity(environment.colorScheme == .dark ? (isDragging ? 0.30 : 0.22) : (isDragging ? 0.12 : 0.08)),
+                    radius: isDragging ? 10 : 6,
+                    y: 2
+                )
+        } else { Color.clear }
+    }
+
     private func navigationLabel<Icon: View>(_ title: String, @ViewBuilder icon: () -> Icon) -> some View {
         ZStack {
             icon().position(x: 24, y: 24)
@@ -387,13 +394,7 @@ private struct AppNavigationBarContent: View, Animatable {
             .accessibilityLabel(title)
             .accessibilityIdentifier("appSection.\(section.rawValue)")
             .accessibilityAddTraits(isPlayerSelected ? .isSelected : [])
-            .allowsHitTesting(!usesNativeGlass || playerProgress >= 0.5)
             .position(x: width * PlayerLayoutMetrics.navigationCentresW[index], y: 24)
-    }
-
-    private func uiColor(_ color: Color) -> UIColor {
-        let value = color.resolve(in: environment)
-        return UIColor(red: CGFloat(value.red), green: CGFloat(value.green), blue: CGFloat(value.blue), alpha: CGFloat(value.opacity))
     }
 
     private func blendedColor(from a: Color, to b: Color, amount: Double) -> Color {

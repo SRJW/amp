@@ -404,11 +404,12 @@ enum SmartBlendAutoMix {
             periodMs = hintPeriod ?? detectedPeriodMs
         }
 
-        // Fold onset flux modulo bestLag to find the dominant beat phase relative to slice.startMs
-        var phaseBins = [Double](repeating: 0, count: bestLag)
+        // Fold onset flux modulo the effective period lag so phaseMs and periodMs share the same grid
+        let phaseLag = max(2, min(windowCount, Int((periodMs / binMs).rounded())))
+        var phaseBins = [Double](repeating: 0, count: phaseLag)
         for i in 0..<windowCount {
             let absoluteBin = startBin + i
-            phaseBins[absoluteBin % bestLag] += flux[i]
+            phaseBins[absoluteBin % phaseLag] += flux[i]
         }
         var bestPhaseBin = 0
         var bestPhaseVal = -1.0
@@ -526,9 +527,11 @@ actor SmartBlendAutoMixStore {
         let incomingURL: URL
         let outgoingDurationMs: Int64
         let incomingDurationMs: Int64
-        let durationMs: Int
-        let outgoingCutMs: Int
-        let incomingStartMs: Int
+        let outgoingModified: Int64
+        let incomingModified: Int64
+        let outgoingBpm: Int?
+        let incomingBpm: Int?
+        let spec: TransitionSpec
     }
 
     private var cache: [CacheKey: SmartBlendAutoMix.AnalysisResult] = [:]
@@ -547,9 +550,11 @@ actor SmartBlendAutoMixStore {
             incomingURL: incoming.url,
             outgoingDurationMs: outgoing.durationMs,
             incomingDurationMs: incoming.durationMs,
-            durationMs: spec.durationMs,
-            outgoingCutMs: spec.outgoingCutMs,
-            incomingStartMs: spec.incomingStartMs
+            outgoingModified: outgoing.dateModified,
+            incomingModified: incoming.dateModified,
+            outgoingBpm: outgoing.bpm,
+            incomingBpm: incoming.bpm,
+            spec: spec
         )
         if let cached = cache[key] { return cached }
 

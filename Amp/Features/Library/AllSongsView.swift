@@ -265,7 +265,9 @@ struct AllSongsView: View {
                     + (reveal.dismissesPlayer ? PlayerMotionTiming.duration : 0)))
             } catch {}
         }
-        .onChange(of: library.songs) { _, songs in selected.formIntersection(Set(songs.map(\.id))) }
+        .onChange(of: library.songs) { _, songs in
+            if !selected.isEmpty { selected.formIntersection(Set(songs.map(\.id))) }
+        }
         .alert("Delete \(countLabel(pendingDeletion.count, "song")) from device?", isPresented: $confirmsDeletion) {
             Button(L("Delete from device"), role: .destructive) {
                 let deleted = actions.deleteFromDevice(pendingDeletion)

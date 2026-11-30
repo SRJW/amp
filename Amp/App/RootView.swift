@@ -28,8 +28,8 @@ struct RootView: View {
             library.scan()
             Task { await releases.checkOnOpen() }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
+        .onChange(of: scenePhase) { oldPhase, phase in
+            if phase == .active, oldPhase == .background {
                 library.startWatchingMusicFolder()
                 library.scan()
                 Task { await releases.checkOnOpen() }
@@ -175,7 +175,7 @@ struct RootView: View {
         }
         .onChange(of: library.importSummary) { _, summary in if let summary { actions.show(summary) } }
         .onChange(of: library.contentRevision) { _, _ in player.refreshLibrarySongs(library.songs) }
-        .onChange(of: player.playbackError) { _, message in if let message { library.report(message) } }
+        .onChange(of: player.playbackError) { _, message in if let message { actions.show(message) } }
         .sheet(item: Binding(get: {
             settings.introductionCompleted && !router.showsNowPlaying && !router.showsSearch ? releases.prompt : nil
         }, set: { if $0 == nil { releases.dismissPrompt() } })) { release in

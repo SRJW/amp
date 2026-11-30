@@ -37,10 +37,31 @@ final class JSONStore<Value: Codable & Equatable> {
     func save(_ value: Value) {
         latest = value
         pending?.cancel()
+        let url = self.url
         pending = Task { [weak self, debounce] in
             do { try await Task.sleep(for: debounce) } catch { return }
             guard let self, !Task.isCancelled else { return }
-            self.writeLatest()
+            if self.needsRecoveryCopy {
+                self.writeLatest()
+                return
+            }
+            guard let snapshot = self.latest else { return }
+            let errorMessage: String? = await Task.detached(priority: .utility) {
+                do {
+                    let data = try JSONEncoder().encode(snapshot)
+                    try data.write(to: url, options: .atomic)
+                    return nil
+                } catch {
+                    return error.localizedDescription
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            if errorMessage == nil {
+                PersistenceHealth.shared.resolved(url.path)
+            } else {
+                PersistenceHealth.shared.report(url.path, L("Couldn't save %@. Some changes are not yet saved.", url.lastPathComponent),
+                    retry: { [weak self] in _ = self?.writeLatest() })
+            }
         }
     }
 

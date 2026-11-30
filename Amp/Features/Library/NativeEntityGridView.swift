@@ -60,7 +60,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     private static var cellID: String { "NativeEntityTileCell" }
     private static var headerID: String { "NativeEntityGridHeader" }
 
-    private let headerHost: UIHostingController<AnyView>
+    private let headerHost: UIHostingController<NativeHostedHeader<Header>>
     private let emptyContainer = UIView()
     private let emptyIconView = UIImageView()
     private let emptyLabel = UILabel()
@@ -77,7 +77,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     private var lastLayoutWidth: CGFloat = 0
 
     init(header: Header) {
-        self.headerHost = UIHostingController(rootView: AnyView(header))
+        self.headerHost = UIHostingController(rootView: NativeHostedHeader(content: header))
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .vertical
         layout.minimumInteritemSpacing = Spacing.lg
@@ -185,13 +185,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
             self.collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .top, animated: animated)
         }
 
-        headerHost.rootView = AnyView(header
-            .environment(\.palette, palette)
-            .environment(\.locale, typography.locale)
-            .environment(\.sizeCategory, typography.sizeCategory)
-            .fontDesign(typography.typeface.design)
-            .fontWeight(typography.bold ? .bold : nil)
-            .environment(\.legibilityWeight, typography.bold ? .bold : nil))
+        headerHost.rootView = NativeHostedHeader(content: header, palette: palette, typography: typography)
         emptyLabel.font = typography.font(15, style: .subheadline)
         let width = collectionView.bounds.width
         let previousHeight = cachedHeaderHeight

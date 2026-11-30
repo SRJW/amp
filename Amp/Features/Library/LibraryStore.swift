@@ -404,6 +404,10 @@ final class LibraryStore {
                 if summary.upserted > 0 || summary.removed > 0 {
                     didChange = true
                 }
+            } catch LibraryScanner.ScanError.folderChanged {
+                await MainActor.run {
+                    store.rescanRequested = true
+                }
             } catch {
                 await MainActor.run {
                     let detail = (error as? LibraryScanner.ScanError)?.localizedMessage ?? error.localizedDescription

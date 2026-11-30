@@ -234,7 +234,7 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
         }
         .padding(.horizontal, 4)
         .frame(height: 40)
-        .glassCapsule(enabled: settings.glassEnabled, interactive: true)
+        .glassCapsule(enabled: settings.glassEnabled, interactive: false)
         .buttonStyle(FloatingControlPressStyle())
     }
 }

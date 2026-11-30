@@ -291,12 +291,13 @@ final class ArtworkFetcherStore {
     }
 
     /// Stores image bytes as [artist]'s photo (relative path, JPEG, scaled like embedded artwork).
-    func storePhoto(_ image: Data, for artist: Artist, source: String, deezerId: Int64? = nil) throws {
+    func storePhoto(_ image: Data, for artist: Artist, source: String, deezerId: Int64? = nil, imagePrepared: Bool = false) throws {
         let oldPath = try library.database.artistArtworkRow(key: artist.artistKey)?.path ?? artist.artworkPath
         let name = "artist-art/\(UUID().uuidString).jpg"
         let url = LibraryPaths.supportFolder.appendingPathComponent(name)
         _ = Self.artistArtFolder
-        try ArtworkEncoder.prepare(image).write(to: url, options: .atomic)
+        let bytes = imagePrepared ? image : ArtworkEncoder.prepare(image)
+        try bytes.write(to: url, options: .atomic)
         try library.database.setArtistArtwork(key: artist.artistKey, path: name, source: source, providerArtistId: deezerId)
         if let old = oldPath, !old.hasPrefix("/") { try? FileManager.default.removeItem(atPath: LibraryPaths.resolveImage(old)) }
         if let index = artists.firstIndex(where: { $0.id == artist.id }), let updated = try library.database.artist(id: artist.id) {
@@ -346,6 +347,8 @@ final class ArtworkFetcherStore {
             case .selected(let id, let picture):
                 let image = try await service.downloadArtwork(picture)
                 try Task.checkCancellation()
+                let prepared = await Task.detached(priority: .utility) { ArtworkEncoder.prepare(image) }.value
+                try Task.checkCancellation()
                 // An image picked by hand while the request was running always wins.
                 guard let current = try library.database.artist(id: artist.id),
                       current.artistKey == artist.artistKey else {
@@ -357,7 +360,7 @@ final class ArtworkFetcherStore {
                     finishArtistCheck(artist)
                     return false
                 }
-                try storePhoto(image, for: current, source: "DEEZER", deezerId: id)
+                try storePhoto(prepared, for: current, source: "DEEZER", deezerId: id, imagePrepared: true)
                 artistStatus[artist.id] = .done
                 finishArtistCheck(artist)
                 return true
