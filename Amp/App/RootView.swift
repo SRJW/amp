@@ -409,49 +409,79 @@ private struct NewPlaylistAlert: View {
     }
 }
 
-/// What the library knows about a song: its tags and its file.
+/// What the library knows about a song: its tags, its file, and its Spek audio analysis.
 struct SongDetailsSheet: View {
     let song: Song
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedTab = 0
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: Spacing.md) {
-                        SongArtworkView(song: song, maxPixels: 300)
-                            .frame(width: 80, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(song.title).font(.headline).foregroundStyle(palette.onSurface)
-                            Text(song.artist).foregroundStyle(palette.onSurfaceVariant)
+            Group {
+                if selectedTab == 0 {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            Picker(L("View"), selection: $selectedTab) {
+                                Text(L("Audio Analysis")).tag(0)
+                                Text(L("Tags")).tag(1)
+                            }
+                            .pickerStyle(.segmented)
+
+                            AudioAnalysisContentView(song: song)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
-                }.toolSectionAppearance()
-                Section(L("Tags")) {
-                    row(L("Title"), song.title)
-                    row(L("Artist"), song.artist)
-                    row(L("Album"), song.album)
-                    row(L("Track"), song.trackNumber > 0 ? "\(song.trackNumber)" : nil)
-                    row(L("Disc"), song.discNumber > 0 ? "\(song.discNumber)" : nil)
-                    row(L("Year"), song.year > 0 ? "\(song.year)" : nil)
-                    row(L("Genre"), song.genre)
-                    row("BPM", song.bpm.map(String.init))
-                    row(L("Composer"), song.composer)
-                }.toolSectionAppearance()
-                Section(L("File")) {
-                    row(L("Duration"), formatDuration(song.durationMs))
-                    row(L("Format"), song.codec)
-                    row(L("Sample rate"), song.sampleRate > 0 ? String(format: "%.1f kHz", Double(song.sampleRate) / 1000) : nil)
-                    row(L("Bit rate"), song.bitrate > 0 ? "\(song.bitrate / 1000) kbps" : nil)
-                    row(L("Channels"), song.channels > 0 ? "\(song.channels)" : nil)
-                    row(L("Size"), song.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: song.fileSize, countStyle: .file) : nil)
-                    row(L("Path"), song.path)
-                }.toolSectionAppearance()
+                    .background(Color(red: 0.045, green: 0.06, blue: 0.085).ignoresSafeArea())
+                } else {
+                    List {
+                        Section {
+                            Picker(L("View"), selection: $selectedTab) {
+                                Text(L("Audio Analysis")).tag(0)
+                                Text(L("Tags")).tag(1)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+                        Section {
+                            HStack(spacing: Spacing.md) {
+                                SongArtworkView(song: song, maxPixels: 300)
+                                    .frame(width: 80, height: 80)
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(song.title).font(.headline).foregroundStyle(palette.onSurface)
+                                    Text(song.artist).foregroundStyle(palette.onSurfaceVariant)
+                                }
+                            }
+                        }.toolSectionAppearance()
+                        Section(L("Tags")) {
+                            row(L("Title"), song.title)
+                            row(L("Artist"), song.artist)
+                            row(L("Album"), song.album)
+                            row(L("Track"), song.trackNumber > 0 ? "\(song.trackNumber)" : nil)
+                            row(L("Disc"), song.discNumber > 0 ? "\(song.discNumber)" : nil)
+                            row(L("Year"), song.year > 0 ? "\(song.year)" : nil)
+                            row(L("Genre"), song.genre)
+                            row("BPM", song.bpm.map(String.init))
+                            row(L("Composer"), song.composer)
+                        }.toolSectionAppearance()
+                        Section(L("File")) {
+                            row(L("Duration"), formatDuration(song.durationMs))
+                            row(L("Format"), song.codec)
+                            row(L("Sample rate"), song.sampleRate > 0 ? String(format: "%.1f kHz", Double(song.sampleRate) / 1000) : nil)
+                            row(L("Bit rate"), song.bitrate > 0 ? "\(song.bitrate / 1000) kbps" : nil)
+                            row(L("Channels"), song.channels > 0 ? "\(song.channels)" : nil)
+                            row(L("Size"), song.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: song.fileSize, countStyle: .file) : nil)
+                            row(L("Path"), song.path)
+                        }.toolSectionAppearance()
+                    }
+                    .modifier(ToolPageAppearance())
+                }
             }
-            .modifier(ToolPageAppearance())
-            .navigationTitle(L("Music information"))
+            .navigationTitle(selectedTab == 0 ? L("Audio Analysis") : L("Music information"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(L("Done")) { dismiss() } }
         }

@@ -18,6 +18,8 @@ struct AudioDetailsView: View {
         player.state.currentSong.map { DecodedAudioSource.requiresDecoder($0.url) } == true ? "Xiph Ogg decoder → PCM cache → Core Audio" : "Core Audio file reader"
     }
 
+    @State private var selectedTab = 0
+
     enum SourceState: Equatable {
         case loading
         case nothingPlaying
@@ -29,15 +31,57 @@ struct AudioDetailsView: View {
         let eq = DspDiagnostics.eqStage(runtime, settings: sound.settings)
         let headroom = DspDiagnostics.headroom(eq, sampleRateHz: runtime.sampleRateHz)
         NavigationStack {
-            List {
-                sourceSection.toolSectionAppearance()
-                playbackSection.toolSectionAppearance()
-                chainSection(eq).toolSectionAppearance()
-                outputSection.toolSectionAppearance()
-                analysisSection(eq, headroom).toolSectionAppearance()
+            Group {
+                if selectedTab == 0, let song = player.state.currentSong {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            Picker(L("View"), selection: $selectedTab) {
+                                Text(L("Audio Analysis")).tag(0)
+                                Text(L("Signal Path")).tag(1)
+                            }
+                            .pickerStyle(.segmented)
+
+                            AudioAnalysisContentView(song: song)
+
+                            HStack {
+                                Spacer()
+                                Button {
+                                    dismiss()
+                                } label: {
+                                    Text(L("Close"))
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 8)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    }
+                    .background(Color(red: 0.045, green: 0.06, blue: 0.085).ignoresSafeArea())
+                } else {
+                    List {
+                        Section {
+                            Picker(L("View"), selection: $selectedTab) {
+                                Text(L("Audio Analysis")).tag(0)
+                                Text(L("Signal Path")).tag(1)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+                        sourceSection.toolSectionAppearance()
+                        playbackSection.toolSectionAppearance()
+                        chainSection(eq).toolSectionAppearance()
+                        outputSection.toolSectionAppearance()
+                        analysisSection(eq, headroom).toolSectionAppearance()
+                    }
+                    .modifier(ToolPageAppearance())
+                }
             }
-            .modifier(ToolPageAppearance())
-            .navigationTitle(L("Audio details"))
+            .navigationTitle(selectedTab == 0 ? L("Audio Analysis") : L("Audio details"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Done")) { dismiss() } }
