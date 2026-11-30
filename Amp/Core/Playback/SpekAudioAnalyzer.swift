@@ -1067,8 +1067,8 @@ private struct KWeightFilter {
     }
 }
 
-/// Asynchronous cache for Spek audio analysis so reopening the sheet for the current song is instant.
-actor SpekAudioAnalysisStore {
+/// Thread-safe cache for Spek audio analysis so scrolling or reopening the sheet for a song is instant and never flashes.
+final class SpekAudioAnalysisStore: @unchecked Sendable {
     static let shared = SpekAudioAnalysisStore()
 
     private struct CacheKey: Hashable {
@@ -1077,15 +1077,68 @@ actor SpekAudioAnalysisStore {
         let dateModified: Int64
     }
 
-    private var cache: [CacheKey: AudioAnalysisResult] = [:]
+    private struct ImageCacheKey: Hashable {
+        let songID: Int64
+        let totalSamples: Int64
+        let channel: SpectrogramChannelMode
+        let scale: SpectrogramFrequencyScale
+    }
 
-    func analyze(song: Song, progress: (@Sendable (Double) -> Void)? = nil) async -> AudioAnalysisResult? {
+    private let lock = NSLock()
+    private var cache: [CacheKey: AudioAnalysisResult] = [:]
+    private var imageCache: [ImageCacheKey: UIImage] = [:]
+
+    private func makeKey(for song: Song) -> CacheKey {
         let attrs = try? FileManager.default.attributesOfItem(atPath: song.url.path)
         let size = (attrs?[.size] as? NSNumber)?.int64Value ?? song.fileSize
         let modified = (attrs?[.modificationDate] as? Date).map { Int64($0.timeIntervalSince1970 * 1000) } ?? song.dateModified
-        let key = CacheKey(url: song.url, fileSize: size, dateModified: modified)
+        return CacheKey(url: song.url, fileSize: size, dateModified: modified)
+    }
 
-        if let cached = cache[key] {
+    func cachedResult(for song: Song) -> AudioAnalysisResult? {
+        let key = makeKey(for: song)
+        lock.lock()
+        defer { lock.unlock() }
+        return cache[key]
+    }
+
+    func cachedImage(
+        for result: AudioAnalysisResult,
+        channel: SpectrogramChannelMode,
+        scale: SpectrogramFrequencyScale
+    ) -> UIImage? {
+        let imgKey = ImageCacheKey(
+            songID: result.songID,
+            totalSamples: result.totalSamples,
+            channel: channel,
+            scale: scale
+        )
+        lock.lock()
+        if let existing = imageCache[imgKey] {
+            lock.unlock()
+            return existing
+        }
+        lock.unlock()
+
+        guard let rendered = SpekAudioAnalyzer.renderSpectrogramImage(
+            result: result,
+            channel: channel,
+            scale: scale,
+            imageHeight: 256
+        ) else {
+            return nil
+        }
+
+        lock.lock()
+        if imageCache.count >= 24 { imageCache.removeAll(keepingCapacity: true) }
+        imageCache[imgKey] = rendered
+        lock.unlock()
+        return rendered
+    }
+
+    func analyze(song: Song, progress: (@Sendable (Double) -> Void)? = nil) async -> AudioAnalysisResult? {
+        let key = makeKey(for: song)
+        if let cached = cachedResult(for: song) {
             progress?(1.0)
             return cached
         }
@@ -1098,8 +1151,10 @@ actor SpekAudioAnalysisStore {
             onCancel: { worker.cancel() }
         )
         if !Task.isCancelled, let result {
-            if cache.count >= 6 { cache.removeAll(keepingCapacity: true) }
+            lock.lock()
+            if cache.count >= 8 { cache.removeAll(keepingCapacity: true) }
             cache[key] = result
+            lock.unlock()
         }
         return result
     }

@@ -414,6 +414,16 @@ struct SongDetailsSheet: View {
     let song: Song
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @State private var analysisResult: AudioAnalysisResult?
+    @State private var analysisProgress: Double = 0
+    @State private var analysisFailed = false
+
+    init(song: Song) {
+        self.song = song
+        let cached = SpekAudioAnalysisStore.shared.cachedResult(for: song)
+        _analysisResult = State(initialValue: cached)
+        _analysisProgress = State(initialValue: cached != nil ? 1.0 : 0.0)
+    }
 
     var body: some View {
         NavigationStack {
@@ -430,7 +440,12 @@ struct SongDetailsSheet: View {
                     }
                 }.toolSectionAppearance()
 
-                AudioAnalysisSections(song: song)
+                AudioAnalysisSections(
+                    song: song,
+                    externalResult: analysisResult,
+                    externalProgress: analysisProgress,
+                    externalFailed: analysisFailed
+                )
 
                 Section(L("Tags")) {
                     row(L("Title"), song.title)
@@ -457,6 +472,29 @@ struct SongDetailsSheet: View {
             .navigationTitle(L("Music information"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(L("Done")) { dismiss() } }
+        }
+        .task(id: song.id) {
+            if let cached = SpekAudioAnalysisStore.shared.cachedResult(for: song) {
+                analysisResult = cached
+                analysisFailed = false
+                analysisProgress = 1.0
+                return
+            }
+            analysisResult = nil
+            analysisFailed = false
+            analysisProgress = 0.02
+            let computed = await SpekAudioAnalysisStore.shared.analyze(song: song) { p in
+                Task { @MainActor in
+                    self.analysisProgress = p
+                }
+            }
+            guard !Task.isCancelled else { return }
+            if let computed {
+                analysisResult = computed
+                analysisProgress = 1.0
+            } else {
+                analysisFailed = true
+            }
         }
     }
 

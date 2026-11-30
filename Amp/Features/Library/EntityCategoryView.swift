@@ -90,13 +90,6 @@ struct EntityCategoryView: View {
                     ) {
                         VStack(alignment: .leading, spacing: Spacing.md) {
                             headerSection(tracks: tracks)
-                            if category == .albums, query.trimmed.isEmpty, !library.featuredAlbums.isEmpty {
-                                Shelf(title: "Featured Albums") {
-                                    ForEach(library.featuredAlbums) { album in
-                                        AlbumTile(album: album) { router.open(.album(album.id)) }.frame(width: ArtworkSize.shelf)
-                                    }
-                                }
-                            }
                         }
                         .padding(.top, Spacing.sm)
                     }

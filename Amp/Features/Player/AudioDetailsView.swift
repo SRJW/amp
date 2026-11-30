@@ -14,6 +14,9 @@ struct AudioDetailsView: View {
     @State private var output: OutputDiagnostics?
     @State private var peak: PeakReading?
     @State private var copied = false
+    @State private var analysisResult: AudioAnalysisResult?
+    @State private var analysisProgress: Double = 0
+    @State private var analysisFailed = false
     private var decoderName: String {
         player.state.currentSong.map { DecodedAudioSource.requiresDecoder($0.url) } == true ? "Xiph Ogg decoder → PCM cache → Core Audio" : "Core Audio file reader"
     }
@@ -32,7 +35,12 @@ struct AudioDetailsView: View {
             List {
                 sourceSection.toolSectionAppearance()
                 if let song = player.state.currentSong {
-                    AudioAnalysisSections(song: song)
+                    AudioAnalysisSections(
+                        song: song,
+                        externalResult: analysisResult,
+                        externalProgress: analysisProgress,
+                        externalFailed: analysisFailed
+                    )
                 }
                 playbackSection.toolSectionAppearance()
                 chainSection(eq).toolSectionAppearance()
@@ -55,7 +63,8 @@ struct AudioDetailsView: View {
                 }
             }
         }
-        .task(id: player.state.currentSong?.id) { await inspect() }
+        .task(id: player.currentSongID) { await inspect() }
+        .task(id: player.currentSongID) { await analyzeAudio() }
         .task { await meter() }
     }
 
@@ -64,10 +73,44 @@ struct AudioDetailsView: View {
             source = .nothingPlaying
             return
         }
-        source = .loading
+        if case .ready(let existing) = source, existing.title == song.title, existing.artist == song.artist {
+            // Keep existing while refreshing
+        } else {
+            source = .loading
+        }
         let diagnostics = await Task.detached(priority: .utility) { SourceInspector.inspect(song) }.value
         guard !Task.isCancelled else { return }
         source = .ready(diagnostics)
+    }
+
+    private func analyzeAudio() async {
+        guard let song = player.state.currentSong else {
+            analysisResult = nil
+            analysisFailed = false
+            analysisProgress = 0
+            return
+        }
+        if let cached = SpekAudioAnalysisStore.shared.cachedResult(for: song) {
+            analysisResult = cached
+            analysisFailed = false
+            analysisProgress = 1.0
+            return
+        }
+        analysisResult = nil
+        analysisFailed = false
+        analysisProgress = 0.02
+        let computed = await SpekAudioAnalysisStore.shared.analyze(song: song) { p in
+            Task { @MainActor in
+                self.analysisProgress = p
+            }
+        }
+        guard !Task.isCancelled else { return }
+        if let computed {
+            analysisResult = computed
+            analysisProgress = 1.0
+        } else {
+            analysisFailed = true
+        }
     }
 
     /// Holds the tap (so the meter measures) while the screen is open, refreshing once a second.
@@ -76,8 +119,10 @@ struct AudioDetailsView: View {
         tap.acquire()
         defer { tap.release() }
         while !Task.isCancelled {
-            peak = tap.meterReading()
-            output = OutputDiagnostics.current()
+            let nextPeak = tap.meterReading()
+            if peak != nextPeak { peak = nextPeak }
+            let nextOutput = OutputDiagnostics.current()
+            if output != nextOutput { output = nextOutput }
             try? await Task.sleep(for: .seconds(1))
         }
     }

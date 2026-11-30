@@ -63,13 +63,7 @@ struct NowPlayingView: View {
                     }
                         .accessibilityIdentifier("nowPlayingTitle")
                         .frame(width: width - 32).position(x: width / 2, y: height * PlayerArtworkComposition.titleCentreH)
-                    Button { reveal(song, album: true) } label: {
-                        Text(song.artist + PlayerButtonConstants.metadataSeparator + song.album)
-                        .font(.system(size: PlayerButtonConstants.subtitleSize * PlayerLayoutMetrics.subtitleScale, weight: PlayerButtonConstants.subtitleWeight))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .multilineTextAlignment(.center)
-                    }
+                    artistAlbumMenu(song)
                         .accessibilityIdentifier("nowPlayingAlbum")
                         .frame(width: width - 32).position(x: width / 2, y: height * 0.633)
                     referenceOptions(song, state: state, width: width)
@@ -294,6 +288,56 @@ struct NowPlayingView: View {
         }
     }
 
+    @ViewBuilder
+    private func artistAlbumMenu(_ song: Song) -> some View {
+        let canOpenAlbum = song.albumId != 0 && library.album(song.albumId) != nil
+        let canOpenArtist = song.artistId != 0 && library.artist(song.artistId) != nil
+        Menu {
+            Button {
+                if canOpenAlbum {
+                    close()
+                    router.select(.library)
+                    router.open(.album(song.albumId))
+                } else {
+                    reveal(song, album: true)
+                }
+            } label: {
+                Text(L("Go to Album"))
+                if !song.album.isBlank {
+                    Text(song.album)
+                }
+                Image(systemName: "square.stack")
+            }
+
+            if canOpenArtist || !song.artist.isBlank {
+                Button {
+                    if canOpenArtist {
+                        close()
+                        router.select(.library)
+                        router.open(.artist(song.artistId))
+                    } else {
+                        reveal(song, album: false)
+                    }
+                } label: {
+                    Text(L("Go to Artist"))
+                    if !song.artist.isBlank {
+                        Text(song.artist)
+                    }
+                    Image(systemName: "music.mic")
+                }
+            }
+        } label: {
+            Text(song.artist + PlayerButtonConstants.metadataSeparator + song.album)
+                .font(.system(size: PlayerButtonConstants.subtitleSize * PlayerLayoutMetrics.subtitleScale, weight: PlayerButtonConstants.subtitleWeight))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.center)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuOrder(.fixed)
+    }
+
     private func menu(width: CGFloat) -> some View {
         let current = player.state.currentSong
         let song = current.flatMap { c in library.songs.first(where: { $0.id == c.id }) ?? c }
@@ -325,26 +369,26 @@ struct NowPlayingView: View {
                     if showAddToPlaylist {
                         Button { if let song { router.songsForPlaylist = [song] } } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
                     }
-                    if showGoToArtist, let song {
-                        Button {
-                            close()
-                            router.select(.library)
-                            router.open(.artist(song.artistId))
-                        } label: {
-                            Text(L("Go to artist"))
-                            if !song.artist.isBlank { Text(song.artist) }
-                            Image(systemName: "person")
-                        }
-                    }
                     if showGoToAlbum, let song {
                         Button {
                             close()
                             router.select(.library)
                             router.open(.album(song.albumId))
                         } label: {
-                            Text(L("Go to album"))
+                            Text(L("Go to Album"))
                             if !song.album.isBlank { Text(song.album) }
                             Image(systemName: "square.stack")
+                        }
+                    }
+                    if showGoToArtist, let song {
+                        Button {
+                            close()
+                            router.select(.library)
+                            router.open(.artist(song.artistId))
+                        } label: {
+                            Text(L("Go to Artist"))
+                            if !song.artist.isBlank { Text(song.artist) }
+                            Image(systemName: "music.mic")
                         }
                     }
                 }

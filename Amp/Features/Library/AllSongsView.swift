@@ -122,7 +122,9 @@ struct AllSongsView: View {
         let effectiveSongs = results ?? precomputed?.songs
         let effectiveRows = !rows.isEmpty ? rows : (precomputed?.rows ?? [])
         let effectiveAnchors = !indexAnchors.isEmpty ? indexAnchors : (precomputed?.anchors ?? [:])
-        let showsAlphabet = (LibrarySort(rawValue: sort) ?? .title).supportsAlphabetIndex && effectiveRows.count >= 8 && effectiveAnchors.count > 1
+        let sortMode = LibrarySort(rawValue: sort) ?? .title
+        let showsAlphabet = sortMode.supportsAlphabetIndex && effectiveRows.count >= 8 && effectiveAnchors.count > 1
+        let showsSectionHeaders = sortMode.supportsAlphabetIndex && query.trimmed.isEmpty && !effectiveRows.isEmpty
         let songActions = router.songActions(actions, source: playbackSource)
         let artworkVersion = ArtworkChangeBroker.shared.version
 
@@ -135,6 +137,7 @@ struct AllSongsView: View {
                 selectedIDs: selected,
                 showsFileDetails: true,
                 showsAlphabetPadding: showsAlphabet,
+                showsSectionHeaders: showsSectionHeaders,
                 emptyMessage: scopedSongs.isEmpty ? L("No songs found.") : L("No songs match these filters."),
                 emptyIcon: "music.note",
                 isLoading: effectiveSongs == nil,
@@ -212,7 +215,13 @@ struct AllSongsView: View {
                 let sorted = snapshot.results()
                 let builtRows = sorted.map { song in
                     let thumb = LibraryStore.thumbnailURL(for: song, albumsById: albumsMap, albumCoverSong: albumCovers)
-                    return NativeSongRow.build(song: song, thumbnailURL: thumb)
+                    let letter: String
+                    switch sortMode {
+                    case .artist: letter = SongAlphabet.key(song.artist)
+                    case .album: letter = SongAlphabet.key(song.album)
+                    default: letter = SongAlphabet.key(song.title)
+                    }
+                    return NativeSongRow.build(song: song, thumbnailURL: thumb, sectionLetter: letter)
                 }
                 let anchors: [String: Int]
                 if !snapshot.query.trimmed.isEmpty || !sortMode.supportsAlphabetIndex {

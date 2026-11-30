@@ -6,8 +6,9 @@ struct NativeSongRow: Equatable, Sendable {
     let song: Song
     let thumbnailURL: URL
     let subtitle: String
+    let sectionLetter: String
 
-    nonisolated static func build(song: Song, thumbnailURL: URL) -> NativeSongRow {
+    nonisolated static func build(song: Song, thumbnailURL: URL, sectionLetter: String = "") -> NativeSongRow {
         let subtitle: String
         let artistBlank = song.artist.isBlank
         let albumBlank = song.album.isBlank
@@ -20,7 +21,8 @@ struct NativeSongRow: Equatable, Sendable {
         } else {
             subtitle = ""
         }
-        return NativeSongRow(song: song, thumbnailURL: thumbnailURL, subtitle: subtitle)
+        let resolvedLetter = sectionLetter.isEmpty ? SongAlphabet.key(song.title) : sectionLetter
+        return NativeSongRow(song: song, thumbnailURL: thumbnailURL, subtitle: subtitle, sectionLetter: resolvedLetter)
     }
 }
 
@@ -39,6 +41,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
     let selectedIDs: Set<Int64>
     let showsFileDetails: Bool
     let showsAlphabetPadding: Bool
+    var showsSectionHeaders: Bool = false
     let emptyMessage: String
     let emptyIcon: String
     let isLoading: Bool
@@ -66,6 +69,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
             selectedIDs: selectedIDs,
             showsFileDetails: showsFileDetails,
             showsAlphabetPadding: showsAlphabetPadding,
+            showsSectionHeaders: showsSectionHeaders,
             emptyMessage: emptyMessage,
             emptyIcon: emptyIcon,
             isLoading: isLoading,
@@ -83,9 +87,16 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
     }
 }
 
+private struct NativeSongSection: Equatable {
+    let letter: String
+    let startIndex: Int
+    let count: Int
+}
+
 @MainActor
 final class NativeSongTableController<Header: View>: UITableViewController, UITableViewDataSourcePrefetching {
     private static var cellID: String { "NativeSongCell" }
+    private static var sectionHeaderID: String { "NativeAlphabetHeaderView" }
     private let headerHost: UIHostingController<NativeHostedHeader<Header>>
     private let emptyContainer = UIView()
     private let emptyIconView = UIImageView()
@@ -94,12 +105,15 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private let tableAccessibilityID: String
 
     private var rows: [NativeSongRow] = []
+    private var sections: [NativeSongSection] = []
+    private var rowIndexPaths: [IndexPath] = []
     private var currentSongID: Int64?
     private var highlightedSongID: Int64?
     private var selecting = false
     private var selectedIDs: Set<Int64> = []
     private var showsFileDetails = true
     private var showsAlphabetPadding = false
+    private var showsSectionHeaders = false
     private var typography = NativeTypography()
     private var palette = AppPalette.light
     private var colorScheme: ColorScheme = .light
@@ -132,12 +146,14 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         tableView.estimatedRowHeight = 0
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
+        tableView.sectionHeaderTopPadding = 0
         tableView.contentInsetAdjustmentBehavior = .automatic
         let bottomClearance = AppNavigationMetrics.reservedHeight + 16
         tableView.contentInset.bottom = bottomClearance
         tableView.verticalScrollIndicatorInsets.bottom = bottomClearance
         tableView.accessibilityIdentifier = tableAccessibilityID
         tableView.register(NativeSongCell.self, forCellReuseIdentifier: Self.cellID)
+        tableView.register(NativeAlphabetHeaderView.self, forHeaderFooterViewReuseIdentifier: Self.sectionHeaderID)
         tableView.prefetchDataSource = self
 
         let refresher = UIRefreshControl()
@@ -195,6 +211,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         selectedIDs: Set<Int64>,
         showsFileDetails: Bool,
         showsAlphabetPadding: Bool,
+        showsSectionHeaders: Bool = false,
         emptyMessage: String,
         emptyIcon: String,
         isLoading: Bool,
@@ -210,7 +227,9 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         onRefresh: @escaping () -> Void
     ) {
         let rowsChanged = self.rows != rows
+        let headersChanged = self.showsSectionHeaders != showsSectionHeaders
         let structureChanged = rowsChanged
+            || headersChanged
             || self.selecting != selecting
             || self.showsFileDetails != showsFileDetails
             || self.showsAlphabetPadding != showsAlphabetPadding
@@ -229,6 +248,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         self.selectedIDs = selectedIDs
         self.showsFileDetails = showsFileDetails
         self.showsAlphabetPadding = showsAlphabetPadding
+        self.showsSectionHeaders = showsSectionHeaders
         self.typography = typography
         self.palette = palette
         self.colorScheme = colorScheme
@@ -238,9 +258,16 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         self.onToggleSelect = onToggleSelect
         self.onRefresh = onRefresh
 
+        if rowsChanged || headersChanged {
+            rebuildSections()
+        }
+
         scrollHandle.scrollToRow = { [weak self] index, position, animated in
-            guard let self, index >= 0, index < self.tableView.numberOfRows(inSection: 0) else { return }
-            self.tableView.scrollToRow(at: IndexPath(row: index, section: 0), at: position, animated: animated)
+            guard let self, index >= 0, index < self.rowIndexPaths.count else { return }
+            let ip = self.rowIndexPaths[index]
+            guard ip.section < self.tableView.numberOfSections,
+                  ip.row < self.tableView.numberOfRows(inSection: ip.section) else { return }
+            self.tableView.scrollToRow(at: ip, at: position, animated: animated)
         }
 
         let targetRowHeight = typography.songHeight(details: showsFileDetails)
@@ -258,6 +285,52 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         } else if visibleStateChanged {
             reconfigureVisibleCells()
         }
+    }
+
+    private func rebuildSections() {
+        guard !rows.isEmpty else {
+            sections = []
+            rowIndexPaths = []
+            return
+        }
+        if !showsSectionHeaders {
+            sections = [NativeSongSection(letter: "", startIndex: 0, count: rows.count)]
+            rowIndexPaths = (0..<rows.count).map { IndexPath(row: $0, section: 0) }
+            return
+        }
+        var builtSections: [NativeSongSection] = []
+        builtSections.reserveCapacity(27)
+        var builtIndexPaths: [IndexPath] = []
+        builtIndexPaths.reserveCapacity(rows.count)
+
+        var currentLetter = rows[0].sectionLetter
+        var currentStart = 0
+        var currentCount = 0
+
+        for (idx, row) in rows.enumerated() {
+            if row.sectionLetter != currentLetter {
+                builtSections.append(NativeSongSection(letter: currentLetter, startIndex: currentStart, count: currentCount))
+                currentLetter = row.sectionLetter
+                currentStart = idx
+                currentCount = 0
+            }
+            let sectionIdx = builtSections.count
+            builtIndexPaths.append(IndexPath(row: currentCount, section: sectionIdx))
+            currentCount += 1
+        }
+        if currentCount > 0 {
+            builtSections.append(NativeSongSection(letter: currentLetter, startIndex: currentStart, count: currentCount))
+        }
+        sections = builtSections
+        rowIndexPaths = builtIndexPaths
+    }
+
+    private func flatIndex(for indexPath: IndexPath) -> Int? {
+        guard indexPath.section >= 0, indexPath.section < sections.count else { return nil }
+        let sec = sections[indexPath.section]
+        guard indexPath.row >= 0, indexPath.row < sec.count else { return nil }
+        let idx = sec.startIndex + indexPath.row
+        return idx < rows.count ? idx : nil
     }
 
     private func layoutHeaderIfNeeded(force: Bool) {
@@ -302,9 +375,9 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
 
     private func reconfigureVisibleCells() {
         guard let visible = tableView.indexPathsForVisibleRows else { return }
-        for indexPath in visible where indexPath.row < rows.count {
-            if let cell = tableView.cellForRow(at: indexPath) as? NativeSongCell {
-                configure(cell, at: indexPath.row)
+        for indexPath in visible {
+            if let flat = flatIndex(for: indexPath), let cell = tableView.cellForRow(at: indexPath) as? NativeSongCell {
+                configure(cell, at: flat)
             }
         }
     }
@@ -336,26 +409,51 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
 
     // MARK: - UITableViewDataSource & Delegate
 
+    override func numberOfSections(in tableView: UITableView) -> Int {
+        sections.count
+    }
+
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        rows.count
+        guard section >= 0, section < sections.count else { return 0 }
+        return sections[section].count
+    }
+
+    override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        guard showsSectionHeaders, section >= 0, section < sections.count, !sections[section].letter.isEmpty else {
+            return 0
+        }
+        return 36
+    }
+
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard showsSectionHeaders, section >= 0, section < sections.count else { return nil }
+        let letter = sections[section].letter
+        guard !letter.isEmpty else { return nil }
+        guard let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: Self.sectionHeaderID) as? NativeAlphabetHeaderView else {
+            return nil
+        }
+        headerView.configure(letter: letter, palette: palette, typography: typography)
+        return headerView
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         guard let cell = tableView.dequeueReusableCell(withIdentifier: Self.cellID, for: indexPath) as? NativeSongCell else {
             return UITableViewCell()
         }
-        configure(cell, at: indexPath.row)
+        if let flat = flatIndex(for: indexPath) {
+            configure(cell, at: flat)
+        }
         return cell
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard indexPath.row < rows.count else { return }
-        let song = rows[indexPath.row].song
+        guard let flat = flatIndex(for: indexPath) else { return }
+        let song = rows[flat].song
         if selecting {
             onToggleSelect?(song)
         } else {
-            onTapSong?(indexPath.row, song)
+            onTapSong?(flat, song)
         }
     }
 
@@ -364,8 +462,10 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     func tableView(_ tableView: UITableView, prefetchRowsAt indexPaths: [IndexPath]) {
         var urls: [URL] = []
         urls.reserveCapacity(indexPaths.count)
-        for indexPath in indexPaths where indexPath.row < rows.count {
-            urls.append(rows[indexPath.row].thumbnailURL)
+        for indexPath in indexPaths {
+            if let flat = flatIndex(for: indexPath) {
+                urls.append(rows[flat].thumbnailURL)
+            }
         }
         ArtworkLoader.shared.prefetch(urls: urls, maxPixels: 144)
     }
@@ -373,8 +473,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     // MARK: - Swipe actions (native UIKit, zero per-row gesture UIViewRepresentables)
 
     override func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard !selecting, indexPath.row < rows.count, let actions else { return nil }
-        let song = rows[indexPath.row].song
+        guard !selecting, let flat = flatIndex(for: indexPath), let actions else { return nil }
+        let song = rows[flat].song
         let queue = UIContextualAction(style: .normal, title: L("Add to queue")) { _, _, done in
             actions.addToQueue(song)
             done(true)
@@ -387,8 +487,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     }
 
     override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard !selecting, indexPath.row < rows.count, let actions else { return nil }
-        let song = rows[indexPath.row].song
+        guard !selecting, let flat = flatIndex(for: indexPath), let actions else { return nil }
+        let song = rows[flat].song
         let title = song.isFavorite ? L("Remove from favorites") : L("Add to favorites")
         let fav = UIContextualAction(style: .normal, title: title) { _, _, done in
             actions.toggleFavorite(song)
@@ -404,14 +504,45 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     // MARK: - Apple Music Context Menu (Image 2 reference)
 
     override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        guard !selecting, indexPath.row < rows.count, let actions else { return nil }
-        let row = rows[indexPath.row]
+        guard !selecting, let flat = flatIndex(for: indexPath), let actions else { return nil }
+        let row = rows[flat]
         let currentPalette = palette
         return UIContextMenuConfiguration(
             identifier: nil,
             previewProvider: { NativeSongPreviewController(row: row, palette: currentPalette) },
             actionProvider: { _ in makeAppleMusicSongMenu(song: row.song, actions: actions) }
         )
+    }
+}
+
+/// Apple Music-style alphabet section header ("A", "B", "C"...) aligned with the 50pt artwork leading edge.
+private final class NativeAlphabetHeaderView: UITableViewHeaderFooterView {
+    private let letterLabel = UILabel()
+
+    override init(reuseIdentifier: String?) {
+        super.init(reuseIdentifier: reuseIdentifier)
+        var bg = UIBackgroundConfiguration.clear()
+        bg.backgroundColor = .clear
+        backgroundConfiguration = bg
+        contentView.backgroundColor = .clear
+
+        letterLabel.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(letterLabel)
+
+        NSLayoutConstraint.activate([
+            letterLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.md),
+            letterLabel.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor, constant: -Spacing.md),
+            letterLabel.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(letter: String, palette: AppPalette, typography: NativeTypography) {
+        letterLabel.text = letter
+        letterLabel.font = typography.font(17, weight: .bold, style: .headline)
+        letterLabel.textColor = UIColor(palette.onSurface)
     }
 }
 

@@ -166,7 +166,13 @@ final class LibraryStore {
         let sorted = SongBrowseRequest(songs: songs, facts: facts, query: "", sort: sort).results()
         let rows = sorted.map { song in
             let thumb = thumbnailURL(for: song, albumsById: albumsById, albumCoverSong: albumCoverSong)
-            return NativeSongRow.build(song: song, thumbnailURL: thumb)
+            let letter: String
+            switch sort {
+            case .artist: letter = SongAlphabet.key(song.artist)
+            case .album: letter = SongAlphabet.key(song.album)
+            default: letter = SongAlphabet.key(song.title)
+            }
+            return NativeSongRow.build(song: song, thumbnailURL: thumb, sectionLetter: letter)
         }
         let anchors: [String: Int]
         switch sort {

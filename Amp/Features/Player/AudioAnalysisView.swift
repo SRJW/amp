@@ -6,14 +6,13 @@ import UIKit
 /// Matches the exact visual style of AudioDetailsView ("Audio details") and SongDetailsSheet ("Music information").
 struct AudioAnalysisSections: View {
     let song: Song
+    let externalResult: AudioAnalysisResult?
+    let externalProgress: Double
+    let externalFailed: Bool
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.palette) private var palette
-    @State private var result: AudioAnalysisResult?
-    @State private var progress: Double = 0
-    @State private var isFailed = false
     @State private var channelMode: SpectrogramChannelMode = .all
     @State private var scaleMode: SpectrogramFrequencyScale = .logarithmic
-    @State private var spectrogramImage: UIImage?
     @State private var activeTooltip: MetricTooltip?
 
     private struct MetricTooltip: Identifiable {
@@ -28,11 +27,28 @@ struct AudioAnalysisSections: View {
         return f
     }()
 
+    init(
+        song: Song,
+        externalResult: AudioAnalysisResult? = nil,
+        externalProgress: Double = 0,
+        externalFailed: Bool = false
+    ) {
+        self.song = song
+        self.externalResult = externalResult ?? SpekAudioAnalysisStore.shared.cachedResult(for: song)
+        self.externalProgress = externalProgress
+        self.externalFailed = externalFailed
+    }
+
+    private var effectiveResult: AudioAnalysisResult? {
+        externalResult ?? SpekAudioAnalysisStore.shared.cachedResult(for: song)
+    }
+
     var body: some View {
+        let r = effectiveResult
         Group {
             // Section 1: Spek Spectrogram + Band Energy
             Section {
-                if let r = result {
+                if let r {
                     VStack(alignment: .leading, spacing: 12) {
                         // Top Controls Row: All | L | R on left, Log | Linear (Spek) on right
                         HStack(spacing: 6) {
@@ -91,20 +107,20 @@ struct AudioAnalysisSections: View {
                         )
                     }
                     .padding(.vertical, 6)
-                } else if isFailed {
+                } else if externalFailed {
                     Text(L("Couldn't decode audio stream for spectral analysis."))
                         .font(.footnote)
                         .foregroundStyle(palette.onSurfaceVariant)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: max(0.05, progress), total: 1.0)
+                        ProgressView(value: max(0.05, externalProgress), total: 1.0)
                             .tint(palette.primary)
                         HStack {
                             Text(L("Analyzing spectrum & loudness (Spek)…"))
                                 .font(.caption)
                                 .foregroundStyle(palette.onSurfaceVariant)
                             Spacer()
-                            Text("\(Int((progress * 100).rounded()))%")
+                            Text("\(Int((externalProgress * 100).rounded()))%")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(palette.onSurfaceVariant)
                         }
@@ -117,7 +133,7 @@ struct AudioAnalysisSections: View {
             .toolSectionAppearance()
 
             // Section 2: Stereo, Silence & Signal Format Details
-            if let r = result {
+            if let r {
                 Section {
                     analysisRow(
                         L("Spectral Cutoff"),
@@ -286,15 +302,6 @@ struct AudioAnalysisSections: View {
                 .toolSectionAppearance()
             }
         }
-        .task(id: song.id) {
-            await runAnalysis()
-        }
-        .onChange(of: channelMode) { _, _ in
-            regenerateBitmap()
-        }
-        .onChange(of: scaleMode) { _, _ in
-            regenerateBitmap()
-        }
         .alert(item: $activeTooltip) { tip in
             Alert(
                 title: Text(tip.title),
@@ -417,12 +424,7 @@ struct AudioAnalysisSections: View {
         let plotHeight: CGFloat = 210
         let freqLabels: [(label: String, fractionFromTop: CGFloat)] = frequencyTicks(for: r, scale: scaleMode)
         let timeTicks: [(label: String, fraction: CGFloat)] = timeAxisTicks(duration: r.durationSeconds)
-        let isCurrentPlayingSong = player?.state.currentSong?.id == song.id
-        let playheadFraction: CGFloat? = {
-            guard isCurrentPlayingSong, let player, r.durationSeconds > 0 else { return nil }
-            let posSec = Double(player.displayPositionMs()) / 1000.0
-            return CGFloat((posSec / r.durationSeconds).clamped(0, 1))
-        }()
+        let isCurrentPlayingSong = player?.currentSongID == song.id
 
         HStack(alignment: .top, spacing: 6) {
             // Left Frequency Axis Labels
@@ -446,7 +448,7 @@ struct AudioAnalysisSections: View {
                 GeometryReader { geo in
                     ZStack {
                         Color.black
-                        if let image = spectrogramImage {
+                        if let image = SpekAudioAnalysisStore.shared.cachedImage(for: r, channel: channelMode, scale: scaleMode) {
                             Image(uiImage: image)
                                 .resizable()
                                 .interpolation(.medium)
@@ -473,14 +475,13 @@ struct AudioAnalysisSections: View {
                             .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
                         }
 
-                        // Live playhead cursor line if this track is loaded in PlayerController
-                        if let playheadFraction {
-                            let x = playheadFraction * geo.size.width
-                            Path { path in
-                                path.move(to: CGPoint(x: x, y: 0))
-                                path.addLine(to: CGPoint(x: x, y: geo.size.height))
-                            }
-                            .stroke(Color.white.opacity(0.9), lineWidth: 1.3)
+                        // Isolated live playhead cursor line so playback clock ticks never invalidate the List Sections
+                        if isCurrentPlayingSong, r.durationSeconds > 0 {
+                            LiveSpectrogramPlayheadLine(
+                                durationSeconds: r.durationSeconds,
+                                width: geo.size.width,
+                                height: geo.size.height
+                            )
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -504,11 +505,12 @@ struct AudioAnalysisSections: View {
                 // Time Axis + Playhead Triangle Marker
                 GeometryReader { geo in
                     ZStack(alignment: .topLeading) {
-                        if let playheadFraction {
-                            Image(systemName: "arrowtriangle.up.fill")
-                                .font(.system(size: 7, weight: .bold))
-                                .foregroundStyle(palette.onSurface)
-                                .position(x: playheadFraction * geo.size.width, y: 3)
+                        if isCurrentPlayingSong, r.durationSeconds > 0 {
+                            LiveSpectrogramPlayheadMarker(
+                                durationSeconds: r.durationSeconds,
+                                width: geo.size.width,
+                                color: palette.onSurface
+                            )
                         }
                         ForEach(Array(timeTicks.enumerated()), id: \.offset) { _, tick in
                             Text(tick.label)
@@ -639,37 +641,44 @@ struct AudioAnalysisSections: View {
         }
         return out
     }
+}
 
-    private func runAnalysis() async {
-        result = nil
-        spectrogramImage = nil
-        isFailed = false
-        progress = 0.02
+/// Isolated child view that observes `player.clock.positionMs` so playback progress ticks
+/// only redraw the 1.3pt playhead line instead of re-evaluating the entire `AudioAnalysisSections` List.
+private struct LiveSpectrogramPlayheadLine: View {
+    let durationSeconds: Double
+    let width: CGFloat
+    let height: CGFloat
+    @Environment(PlayerController.self) private var player: PlayerController?
 
-        let currentSong = song
-        let computed = await SpekAudioAnalysisStore.shared.analyze(song: currentSong) { p in
-            Task { @MainActor in
-                self.progress = p
-            }
+    var body: some View {
+        let posSec = Double(player?.clock.positionMs ?? 0) / 1000.0
+        let fraction = CGFloat((posSec / max(durationSeconds, 0.001)).clamped(0, 1))
+        let x = fraction * width
+        Path { path in
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: height))
         }
-        guard !Task.isCancelled else { return }
-        if let computed {
-            result = computed
-            regenerateBitmap()
-        } else {
-            isFailed = true
-        }
-    }
-
-    private func regenerateBitmap() {
-        guard let r = result else { return }
-        let ch = channelMode
-        let sc = scaleMode
-        spectrogramImage = SpekAudioAnalyzer.renderSpectrogramImage(
-            result: r,
-            channel: ch,
-            scale: sc,
-            imageHeight: 256
-        )
+        .stroke(Color.white.opacity(0.9), lineWidth: 1.3)
+        .allowsHitTesting(false)
     }
 }
+
+/// Isolated child view that observes `player.clock.positionMs` for the bottom time-axis triangle marker.
+private struct LiveSpectrogramPlayheadMarker: View {
+    let durationSeconds: Double
+    let width: CGFloat
+    let color: Color
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let posSec = Double(player?.clock.positionMs ?? 0) / 1000.0
+        let fraction = CGFloat((posSec / max(durationSeconds, 0.001)).clamped(0, 1))
+        Image(systemName: "arrowtriangle.up.fill")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(color)
+            .position(x: fraction * width, y: 3)
+            .allowsHitTesting(false)
+    }
+}
+
