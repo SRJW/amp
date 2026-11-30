@@ -88,6 +88,7 @@ enum ReleaseCheckState: Equatable {
 final class ReleaseChecker {
     static let shared = ReleaseChecker()
     static let interval: TimeInterval = 24 * 60 * 60
+    static let foregroundInterval: TimeInterval = 5 * 60
     private(set) var state: ReleaseCheckState = .idle
     private(set) var checkedAt: Date?
     private let client: any HTTPClient
@@ -97,32 +98,54 @@ final class ReleaseChecker {
     private var cooldown: Date?
     private var cooldownIsRateLimit = false
     private var openedAt: Date?
+    private var foregroundAttemptAt: Date?
+    private let clock: () -> Date
+    private let automaticChecksEnabled: Bool
     private var offeredThisSession: Set<String> = []
     private(set) var prompt: AppRelease?
 
-    /// Revalidate with ETag on each app opening, while coalescing launch/scene callbacks.
+    /// Refresh on activation; Library owns when the queued prompt can actually appear.
     func checkOnOpen() async {
-        #if DEBUG
-        // Production UI probes use local fixtures. A newly published release must
-        // not put a network-dependent modal above the gesture being measured.
-        if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--amp-interaction-probe=") }) {
-            state = .idle
-            prompt = nil
-            return
-        }
-        #endif
-        let now = Date()
+        guard automaticChecksEnabled else { return }
+        offerUpdateIfNeeded()
+        let now = clock()
         if let openedAt, now.timeIntervalSince(openedAt) < 10 { return }
         openedAt = now
-        await check(manual: true)
-        guard case .available(let release) = state,
+        foregroundAttemptAt = now
+        await check(revalidateCache: true)
+    }
+
+    /// A release published while amp stays open must not require a visit to Updates.
+    func checkInForeground() async {
+        guard automaticChecksEnabled else { return }
+        offerUpdateIfNeeded()
+        let now = clock()
+        if let foregroundAttemptAt, now.timeIntervalSince(foregroundAttemptAt) < Self.foregroundInterval { return }
+        foregroundAttemptAt = now
+        await check(revalidateCache: true)
+    }
+
+    private func offerUpdateIfNeeded() {
+        guard prompt == nil, case .available(let release) = state,
               !offeredThisSession.contains(release.tag_name),
               !(defaults.stringArray(forKey: Self.prefix + "ignored") ?? []).contains(release.tag_name) else { return }
-        offeredThisSession.insert(release.tag_name)
         prompt = release
     }
 
+    func promptDidAppear(_ release: AppRelease) {
+        offeredThisSession.insert(release.tag_name)
+    }
+
+    private static var defaultAutomaticChecksEnabled: Bool {
+        #if DEBUG
+        // Deterministic UI probes opt in only with an injected local release client.
+        if ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("--amp-interaction-probe=") }) { return false }
+        #endif
+        return true
+    }
+
     func dismissPrompt(ignore: Bool = false) {
+        if let prompt { offeredThisSession.insert(prompt.tag_name) }
         if ignore, let prompt {
             var ignored = Set(defaults.stringArray(forKey: Self.prefix + "ignored") ?? [])
             ignored.insert(prompt.tag_name)
@@ -134,8 +157,10 @@ final class ReleaseChecker {
 
     init(client: any HTTPClient = URLSessionHTTPClient(cachePolicy: .reloadIgnoringLocalCacheData),
          installed: String = AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:]) ?? "v1.0-beta",
-         defaults: UserDefaults = .standard, animated: Bool = BuildVariant.animated) {
+         defaults: UserDefaults = .standard, animated: Bool = BuildVariant.animated,
+         clock: @escaping () -> Date = Date.init, automaticChecksEnabled: Bool? = nil) {
         self.client = client; self.installed = installed; self.defaults = defaults; self.animated = animated
+        self.clock = clock; self.automaticChecksEnabled = automaticChecksEnabled ?? Self.defaultAutomaticChecksEnabled
         checkedAt = defaults.object(forKey: Self.prefix + "checkedAt") as? Date
         if let data = defaults.data(forKey: Self.prefix + "releases"), let releases = try? JSONDecoder().decode([AppRelease].self, from: data) {
             state = Self.result(releases, installed: installed, animated: animated)
@@ -151,9 +176,9 @@ final class ReleaseChecker {
         return .current
     }
 
-    func check(manual: Bool = false) async {
+    func check(manual: Bool = false, revalidateCache: Bool = false) async {
         guard state != .checking else { return }
-        let now = Date()
+        let now = clock()
         if let cooldown, cooldown > now {
             if cooldownIsRateLimit {
                 if manual { state = .failed("GitHub is rate-limiting requests. Try again after \(cooldown.formatted(date: .omitted, time: .shortened)).") }
@@ -162,7 +187,8 @@ final class ReleaseChecker {
                 return
             }
         }
-        if !manual, let checkedAt, now.timeIntervalSince(checkedAt) < Self.interval { return }
+        if !manual && !revalidateCache, let checkedAt, now.timeIntervalSince(checkedAt) < Self.interval { return }
+        let previousState = state
         state = .checking
         var headers = ["Accept": "application/vnd.github+json", "User-Agent": "amp-iOS", "X-GitHub-Api-Version": "2022-11-28"]
         if let etag = defaults.string(forKey: Self.prefix + "etag") { headers["If-None-Match"] = etag }
@@ -187,9 +213,16 @@ final class ReleaseChecker {
                 defaults.set(response.value(forHTTPHeaderField: "ETag"), forKey: Self.prefix + "etag")
             }
             state = Self.result(releases, installed: installed, animated: animated)
+            offerUpdateIfNeeded()
             if case .failed = state { return }
             checkedAt = now
             defaults.set(now, forKey: Self.prefix + "checkedAt")
+        } catch is CancellationError {
+            state = previousState
+            openedAt = nil; foregroundAttemptAt = nil
+        } catch let error as URLError where error.code == .cancelled {
+            state = previousState
+            openedAt = nil; foregroundAttemptAt = nil
         } catch {
             state = .failed("Couldn’t check GitHub Releases. Check your connection and try again.")
             cooldown = now.addingTimeInterval(60)

@@ -2,6 +2,20 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates() {
+        let app = launch("updates-library")
+        let notice = app.staticTexts["An update is available"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 30), "Library must offer a new release without navigating to Settings or Updates")
+        XCTAssertTrue(app.staticTexts["Library update fixture"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Automatic update notice from Library"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Skip for now"].tap()
+        XCTAssertTrue(app.staticTexts["Library"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.library"].tap()
+        XCTAssertFalse(notice.exists, "Dismissing the update must suppress further prompts in this session")
+    }
+
     @MainActor func testCategorySearchCollapsesHeaderAndRestoresIt() {
         let app = launch("songs")
         let title = app.staticTexts["sectionBrowseTitle"]

@@ -17,22 +17,44 @@ struct RootView: View {
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var themeScheme
     @Environment(\.playerReduceMotion) private var reduceMotion
-    @State private var releases = ReleaseChecker.shared
+    @State private var releases: ReleaseChecker
     @State private var chrome = LibraryChromeState()
     @State private var playerMotion = PlayerDragState()
     @State private var visualBudget = VisualWorkBudget.current
+    init(releases: ReleaseChecker = .shared) {
+        _releases = State(initialValue: releases)
+    }
+
+    private var canPresentUpdate: Bool {
+        scenePhase == .active && settings.introductionCompleted && router.section == .library
+            && !router.showsNowPlaying && !router.showsSearch && router.presentedTool == nil
+            && !router.showsImporter && !router.showsNewPlaylist && !library.isShowingError
+            && router.songsForPlaylist == nil && router.songForDetails == nil
+            && router.songForTagEdit == nil && router.songToShare == nil
+    }
+
     var body: some View {
         routedContent
         .onAppear {
             library.startWatchingMusicFolder()
             library.scan()
-            Task { await releases.checkOnOpen() }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await releases.checkOnOpen()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(ReleaseChecker.foregroundInterval)) }
+                catch { return }
+                await releases.checkInForeground()
+            }
+        }
+        .task(id: canPresentUpdate) {
+            if canPresentUpdate { await releases.checkInForeground() }
         }
         .onChange(of: scenePhase) { oldPhase, phase in
             if phase == .active, oldPhase == .background {
                 library.startWatchingMusicFolder()
                 library.scan()
-                Task { await releases.checkOnOpen() }
             }
             if phase == .background {
                 library.stopWatchingMusicFolder()
@@ -177,10 +199,11 @@ struct RootView: View {
         .onChange(of: library.contentRevision) { _, _ in player.refreshLibrarySongs(library.songs) }
         .onChange(of: player.playbackError) { _, message in if let message { actions.show(message) } }
         .sheet(item: Binding(get: {
-            settings.introductionCompleted && !router.showsNowPlaying && !router.showsSearch ? releases.prompt : nil
-        }, set: { if $0 == nil { releases.dismissPrompt() } })) { release in
+            canPresentUpdate ? releases.prompt : nil
+        }, set: { if $0 == nil && canPresentUpdate { releases.dismissPrompt() } })) { release in
             AppUpdatePrompt(release: release, checker: releases)
                 .preferredColorScheme(themeScheme)
+                .onAppear { releases.promptDidAppear(release) }
         }
 
     }
