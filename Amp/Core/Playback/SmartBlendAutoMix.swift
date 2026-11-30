@@ -531,7 +531,11 @@ actor SmartBlendAutoMixStore {
         let incomingModified: Int64
         let outgoingBpm: Int?
         let incomingBpm: Int?
-        let spec: TransitionSpec
+        let durationMs: Int
+        let outgoingCutMs: Int
+        let incomingStartMs: Int
+        let preset: String
+        let curve: String
     }
 
     private var cache: [CacheKey: SmartBlendAutoMix.AnalysisResult] = [:]
@@ -554,7 +558,11 @@ actor SmartBlendAutoMixStore {
             incomingModified: incoming.dateModified,
             outgoingBpm: outgoing.bpm,
             incomingBpm: incoming.bpm,
-            spec: spec
+            durationMs: spec.durationMs,
+            outgoingCutMs: spec.outgoingCutMs,
+            incomingStartMs: spec.incomingStartMs,
+            preset: spec.preset.rawValue,
+            curve: spec.curve.rawValue
         )
         if let cached = cache[key] { return cached }
 
