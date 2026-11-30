@@ -104,6 +104,9 @@ jobs:
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryAndPlayerNavigationShareScreenCoordinates
           )
+          xcrun simctl io "$UI_SIMULATOR_ID" recordVideo --codec=h264 build/search-interactions.mp4 > build/search-recording.log 2>&1 &
+          record_pid=$!
+          trap 'kill -INT "$record_pid" >/dev/null 2>&1 || true; wait "$record_pid" || true' EXIT
         fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
@@ -208,6 +211,8 @@ jobs:
           build/InteractionResults.xcresult
           build/TestResults.xcresult
           build/ui-tests.log
+          build/search-interactions.mp4
+          build/search-recording.log
           build/tests.log
           build/simulator-build.log
           build/ui-boot.log
