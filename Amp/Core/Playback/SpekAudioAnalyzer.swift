@@ -1078,8 +1078,9 @@ final class SpekAudioAnalysisStore: @unchecked Sendable {
     }
 
     private struct ImageCacheKey: Hashable {
-        let songID: Int64
+        let fileSizeBytes: Int64
         let totalSamples: Int64
+        let sampleRateHz: Int
         let channel: SpectrogramChannelMode
         let scale: SpectrogramFrequencyScale
     }
@@ -1108,8 +1109,9 @@ final class SpekAudioAnalysisStore: @unchecked Sendable {
         scale: SpectrogramFrequencyScale
     ) -> UIImage? {
         let imgKey = ImageCacheKey(
-            songID: result.songID,
+            fileSizeBytes: result.fileSizeBytes,
             totalSamples: result.totalSamples,
+            sampleRateHz: result.sampleRateHz,
             channel: channel,
             scale: scale
         )
