@@ -395,7 +395,7 @@ final class LibraryStore {
         scanProgress = ScanProgress()
         let scanner = LibraryScanner(database: database)
         let store = self
-        Task.detached(priority: .userInitiated) {
+        Task.detached(priority: force ? .userInitiated : .utility) {
             var didChange = force
             do {
                 let summary = try scanner.scan(forceRewrite: force) { progress in

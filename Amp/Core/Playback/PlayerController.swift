@@ -362,18 +362,33 @@ final class PlayerController {
         guard !state.queue.isEmpty else { return }
         let queued = Set(state.queue.map { $0.song.id })
         let available = Dictionary(songs.filter { queued.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let previousSong = state.currentSong
+        var refreshed = state
         var changed = false
-        for index in state.queue.indices {
-            let entry = state.queue[index]
+        var playbackInputsChanged = false
+        for index in refreshed.queue.indices {
+            let entry = refreshed.queue[index]
             guard let updated = available[entry.song.id], updated != entry.song else { continue }
-            state.queue[index] = QueueEntry(song: updated, origin: entry.origin, source: entry.source, id: entry.id)
+            playbackInputsChanged = playbackInputsChanged || updated.path != entry.song.path
+                || updated.durationMs != entry.song.durationMs || updated.dateModified != entry.song.dateModified
+                || updated.fileSize != entry.song.fileSize || updated.bpm != entry.song.bpm
+            refreshed.queue[index] = QueueEntry(song: updated, origin: entry.origin, source: entry.source, id: entry.id)
             changed = true
         }
         guard changed else { return }
-        state.durationMs = state.currentSong?.durationMs ?? 0
-        artworkSongId = nil
-        warmAdjacentFiles()
-        reevaluateTransition()
+        refreshed.durationMs = refreshed.currentSong?.durationMs ?? 0
+        // Commit once: publishing each changed element copies the observable queue
+        // repeatedly and exposes partially refreshed state to a large library's UI.
+        state = refreshed
+        if previousSong?.path != state.currentSong?.path
+            || previousSong?.dateModified != state.currentSong?.dateModified
+            || previousSong?.fileSize != state.currentSong?.fileSize {
+            artworkSongId = nil
+        }
+        if playbackInputsChanged {
+            warmAdjacentFiles()
+            reevaluateTransition()
+        }
         updateNowPlaying()
     }
 

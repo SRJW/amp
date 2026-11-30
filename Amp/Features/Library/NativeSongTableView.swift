@@ -42,6 +42,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
     let emptyMessage: String
     let emptyIcon: String
     let isLoading: Bool
+    var searchPresented = false
     let palette: AppPalette
     let colorScheme: ColorScheme
     let artworkChangeVersion: Int
@@ -69,6 +70,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
             emptyMessage: emptyMessage,
             emptyIcon: emptyIcon,
             isLoading: isLoading,
+            searchPresented: searchPresented,
             palette: palette,
             typography: NativeTypography(typeface: settings?.typeface ?? .system, bold: settings?.boldText == true || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             colorScheme: colorScheme,
@@ -93,6 +95,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let tableAccessibilityID: String
 
+    private var searchPresented = false
     private var rows: [NativeSongRow] = []
     private var currentSongID: Int64?
     private var highlightedSongID: Int64?
@@ -198,6 +201,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         emptyMessage: String,
         emptyIcon: String,
         isLoading: Bool,
+        searchPresented: Bool,
         palette: AppPalette,
         typography: NativeTypography = NativeTypography(),
         colorScheme: ColorScheme,
@@ -209,6 +213,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         onToggleSelect: @escaping (Song) -> Void,
         onRefresh: @escaping () -> Void
     ) {
+        let searchChanged = self.searchPresented != searchPresented
+        self.searchPresented = searchPresented
         let rowsChanged = self.rows != rows
         let structureChanged = rowsChanged
             || self.selecting != selecting
@@ -256,7 +262,14 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             .fontWeight(typography.bold ? .bold : nil)
             .environment(\.legibilityWeight, typography.bold ? .bold : nil))
         emptyLabel.font = typography.font(15, style: .subheadline)
-        layoutHeaderIfNeeded(force: false)
+        if searchChanged && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: SearchPresentation.duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                self.layoutHeaderIfNeeded(force: false)
+                self.tableView.layoutIfNeeded()
+            }
+        } else {
+            layoutHeaderIfNeeded(force: false)
+        }
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 
         if structureChanged {

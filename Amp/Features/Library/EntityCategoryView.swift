@@ -139,6 +139,7 @@ struct EntityCategoryView: View {
             }
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)
         .task(id: loadKey) {
             await computeEntities()
         }
@@ -163,11 +164,11 @@ struct EntityCategoryView: View {
                 Button("Import music", systemImage: "plus") { router.showsImporter = true }
             },
             isSearching: showsSearch,
-            searchContent: {
+            searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: "Search \(category.title.lowercased())", focused: $focused,
                                      close: { focused = false; showsSearch = false; query = "" },
-                                     historyScope: "browse." + category.title.lowercased())
+                                     historyScope: "browse." + category.title.lowercased(), morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "browse." + category.title.lowercased()) { query = $0; focused = true }
                     }

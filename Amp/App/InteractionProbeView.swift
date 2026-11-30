@@ -20,9 +20,10 @@ struct InteractionProbeView: View {
         Group {
             if page == "introduction" {
                 IntroductionInteractionProbe()
-            } else if page == "player" || page == "player-reduced-motion" || page == "player-artwork" || page == "player-light" || page == "player-dark" {
+            } else if page == "player" || page == "player-reduced-motion" || page == "player-artwork" || page == "player-light" || page == "player-dark" || page == "player-library-upgrade" {
                 PlayerInteractionProbe(reduceMotion: page == "player-reduced-motion", withArtwork: page == "player-artwork",
-                                       forcedTheme: page == "player-light" ? .light : page == "player-dark" ? .dark : nil)
+                                       forcedTheme: page == "player-light" ? .light : page == "player-dark" ? .dark : nil,
+                                       existingLibrary: page == "player-library-upgrade")
             } else if page == "songs" || page == "songs-reveal" || page == "artist" {
                 SongsInteractionProbe(showArtist: page == "artist")
             } else if page == "search" {
@@ -77,6 +78,8 @@ private struct PlayerInteractionProbe: View {
     let reduceMotion: Bool
     var withArtwork = false
     var forcedTheme: ThemeChoice? = nil
+    var existingLibrary = false
+    @Environment(LibraryStore.self) private var library
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
@@ -138,10 +141,49 @@ private struct PlayerInteractionProbe: View {
                         artist: "Local fixture", album: withArtwork ? "Colour cover fixture" : "No artwork",
                         durationMs: 120_000, path: name))
                 }
+                if existingLibrary {
+                    // 400 real, playable paths, sharing one PCM file's blocks. Seed the
+                    // pre-upgrade catalog, not fingerprints: RootView's automatic scan
+                    // must remain responsive with a full queue, not just two tiny tracks.
+                    let source = try XCTFixtureSource(songs.first)
+                    let attributes = try source.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+                    let bytes = Int64(attributes.fileSize ?? 0)
+                    let modified = Int64((attributes.contentModificationDate ?? .distantPast).timeIntervalSince1970 * 1000)
+                    var tracks: [Song] = []
+                    try library.database.db.transaction {
+                        for index in 0..<400 {
+                            let name = "startup-library-\(index).wav"
+                            let url = LibraryPaths.musicFolder.appendingPathComponent(name)
+                            if !FileManager.default.fileExists(atPath: url.path) {
+                                try FileManager.default.linkItem(at: source, to: url)
+                            }
+                            var song = Song(id: Int64(700_000 + index), title: "Startup track \(index + 1)",
+                                            artist: "Local fixture", album: "Startup library",
+                                            durationMs: 120_000, path: name, dateModified: modified)
+                            song.fileSize = bytes; song.codec = "PCM"
+                            try library.database.db.execute("""
+                                INSERT OR REPLACE INTO songs (id, title, artist, album, artist_id, album_id,
+                                    duration_ms, uri, file_path, track_number, year, date_modified, file_size, codec,
+                                    raw_artist, raw_album)
+                                VALUES (?, ?, ?, ?, 0, 0, ?, ?, ?, 0, 0, ?, ?, 'PCM', ?, ?)
+                                """, [song.id, song.title, song.artist, song.album, song.durationMs,
+                                      song.path, song.path, modified, bytes, song.artist, song.album])
+                            try library.database.db.execute("DELETE FROM song_file_identity WHERE song_id = ?", [song.id])
+                            tracks.append(song)
+                        }
+                    }
+                    library.reload()
+                    songs = tracks
+                }
                 player.playSongs(songs)
                 ready = true
             } catch { failure = error.localizedDescription }
         }
+    }
+
+    private func XCTFixtureSource(_ song: Song?) throws -> URL {
+        guard let song else { throw CocoaError(.fileNoSuchFile) }
+        return song.url
     }
 }
 /// A real, owned-file library fixture for search persistence, selection and confirmed deletion.

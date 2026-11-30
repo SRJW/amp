@@ -1,5 +1,4 @@
 import AVFoundation
-import CryptoKit
 import Foundation
 
 struct ScanProgress: Equatable, Sendable {
@@ -39,10 +38,13 @@ final class LibraryScanner: @unchecked Sendable {
 
     private let database: LibraryDatabase
     private let folder: URL
+    private let fingerprint: (URL) throws -> String
 
-    init(database: LibraryDatabase, folder: URL = LibraryPaths.musicFolder) {
+    init(database: LibraryDatabase, folder: URL = LibraryPaths.musicFolder,
+         fingerprint: @escaping (URL) throws -> String = AudioFileFingerprint.digest) {
         self.database = database
         self.folder = folder
+        self.fingerprint = fingerprint
     }
 
     /// Legacy identity for migration/reference probes. New files receive path-independent IDs.
@@ -65,11 +67,18 @@ final class LibraryScanner: @unchecked Sendable {
         }, by: { $0.0 })
         var fingerprints: [String: String] = [:]
         for file in files {
-            if let existing = byPath[file.path], existing.song.fileSize == file.size,
-               existing.song.dateModified == file.modified, let saved = savedFingerprints[existing.song.id] {
-                fingerprints[file.path] = saved
+            try Task.checkCancellation()
+            if let existing = byPath[file.path] {
+                let saved = savedFingerprints[existing.song.id].flatMap { $0.isEmpty ? nil : $0 }
+                if existing.song.fileSize == file.size, existing.song.dateModified == file.modified, let saved {
+                    fingerprints[file.path] = saved
+                } else if saved != nil || forceRewrite {
+                    fingerprints[file.path] = try fingerprint(file.url)
+                }
+                // An upgrade must not bootstrap hashes by reading the entire existing library
+                // before playback. Keep its IDs; a deliberate full rescan can build that baseline.
             } else {
-                fingerprints[file.path] = try Self.fingerprint(file.url)
+                fingerprints[file.path] = try fingerprint(file.url)
             }
         }
         let newByFingerprint = Dictionary(grouping: files.filter { byPath[$0.path] == nil }, by: { fingerprints[$0.path]! })
@@ -94,11 +103,12 @@ final class LibraryScanner: @unchecked Sendable {
         var seenIds = Set<Int64>()
         seenIds.reserveCapacity(files.count)
         for (index, file) in files.enumerated() {
-            let fingerprint = fingerprints[file.path]!
+            try Task.checkCancellation()
+            let fingerprint = fingerprints[file.path]
             let id: Int64
             if let existing = byPath[file.path] {
                 id = existing.song.id
-            } else if let candidates = missingByFingerprint[fingerprint], candidates.count == 1,
+            } else if let fingerprint, let candidates = missingByFingerprint[fingerprint], candidates.count == 1,
                       newByFingerprint[fingerprint]?.count == 1 {
                 // Only an unambiguous full-content match may inherit the old identity.
                 id = candidates[0].1
@@ -115,7 +125,16 @@ final class LibraryScanner: @unchecked Sendable {
                existing.song.codec != nil, existing.song.codec != "AAC/ALAC" {
                 scanned.append(existing)
             } else {
-                var fresh = Self.read(file, id: id)
+                var fresh = try autoreleasepool {
+                    if fingerprint == nil {
+                        // Metadata readers tolerate absent tags. A protected/unreadable legacy
+                        // file is different: do not replace its saved metadata with defaults.
+                        let reader = try FileHandle(forReadingFrom: file.url)
+                        defer { try? reader.close() }
+                        _ = try reader.read(upToCount: 1)
+                    }
+                    return Self.read(file, id: id)
+                }
                 fresh.song.isFavorite = stored[id]?.song.isFavorite ?? false
                 scanned.append(fresh)
                 changedIds.insert(id)
@@ -126,9 +145,10 @@ final class LibraryScanner: @unchecked Sendable {
         }
         // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
         // results or removals; the next watcher/manual scan retries against a stable folder.
+        try Task.checkCancellation()
         guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
         let fingerprintChanges = identities.filter { savedFingerprints[$0.key] != $0.value }
-        let reservedOnly = reservedIDs.subtracting(savedFingerprints.keys).subtracting(identities.keys)
+        let reservedOnly = reservedIDs.subtracting(savedFingerprints.keys).subtracting(identities.keys).subtracting(seenIds)
         let previousIds = Set(stored.keys)
         let hasRemovals = !previousIds.isSubset(of: seenIds)
         if !forceRewrite && changedIds.isEmpty && !hasRemovals && fingerprintChanges.isEmpty && reservedOnly.isEmpty {
@@ -187,14 +207,6 @@ final class LibraryScanner: @unchecked Sendable {
         }
         if let enumerationError { throw enumerationError }
         return found.sorted { $0.path < $1.path }
-    }
-
-    private static func fingerprint(_ url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty { hash.update(data: data) }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Reads one file's tags and audio format.

@@ -2,6 +2,70 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testUpgradedLibraryWith5000TracksCanBrowsePlayPauseSkipAndReopen() {
+        let app = launch("player-library-upgrade")
+        let songs = app.buttons["libraryCategory.songs"]
+        XCTAssertTrue(songs.waitForExistence(timeout: 60))
+        songs.tap()
+        let table = app.tables.firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout: 15))
+        table.swipeUp()
+        table.swipeDown()
+        let miniPlay = app.buttons["miniPlayerPlayPause"]
+        func toggle(_ control: XCUIElement, to label: String) {
+            XCTAssertTrue(control.waitForExistence(timeout: 10))
+            control.tap()
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in control.label == label }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 8), .completed,
+                           "Playback controls must respond while an upgraded 5,000-track catalog is scanned")
+        }
+        toggle(miniPlay, to: "Play")
+        toggle(miniPlay, to: "Pause")
+        app.buttons["openNowPlaying"].tap()
+        let title = app.buttons["nowPlayingTitle"]
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        let previous = title.label
+        app.buttons["nowPlayingNextTrack"].tap()
+        let skipped = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in title.label != previous }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [skipped], timeout: 8), .completed)
+        toggle(app.buttons["nowPlayingPlayPause"], to: "Play")
+        toggle(app.buttons["nowPlayingPlayPause"], to: "Pause")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80)))
+        let returned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.buttons["openNowPlaying"].isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [returned], timeout: 15), .completed)
+        toggle(miniPlay, to: "Play")
+        toggle(miniPlay, to: "Pause")
+        XCTAssertEqual(app.state, .runningForeground)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "5,000-track upgraded library after browsing and transport"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    @MainActor func testCategorySearchCollapsesHeaderAndRestoresIt() {
+        let app = launch("songs")
+        let title = app.staticTexts["sectionBrowseTitle"]
+        let search = app.buttons["sectionSearchButton"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 30))
+        XCTAssertTrue(title.exists)
+        let navigation = app.buttons["appSection.library"].frame
+        search.tap()
+        let field = app.textFields["sectionSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        dismissKeyboardIntroduction(in: app)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [collapsed], timeout: 5), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let active = XCTAttachment(screenshot: app.screenshot())
+        active.name = "Search replaces the category header"; active.lifetime = .keepAlways; add(active)
+        app.buttons["searchCloseButton"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midY, navigation.midY, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midX, navigation.midX, accuracy: 0.5)
+    }
+
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
         let menu = app.buttons["appMenu"]

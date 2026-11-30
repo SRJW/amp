@@ -33,6 +33,12 @@ jobs:
       run: |
         xcrun swiftc Amp/Core/Model/LibraryFileDeletion.swift Tools/Tests/LibraryFileDeletion/main.swift -o "$RUNNER_TEMP/amp-file-deletion-tests"
         "$RUNNER_TEMP/amp-file-deletion-tests"
+    - name: Measure bounded memory for large audio fingerprints
+      run: |
+        xcrun swiftc -O Amp/Core/Library/AudioFileFingerprint.swift Tools/Tests/AudioFileFingerprint/main.swift -o "$RUNNER_TEMP/amp-fingerprint-tests"
+        "$RUNNER_TEMP/amp-fingerprint-tests" > build/fingerprint-bounded.json
+        "$RUNNER_TEMP/amp-fingerprint-tests" --legacy > build/fingerprint-legacy.json
+        cat build/fingerprint-bounded.json build/fingerprint-legacy.json
     - name: Test scrolling waveform interactions
       run: |
         xcrun swiftc Amp/Core/Playback/ScrollingWaveform.swift Tools/Tests/ScrollingWaveform/main.swift -o "$RUNNER_TEMP/amp-waveform-tests"
@@ -174,6 +180,7 @@ jobs:
           build/compile.log
           build/resolve.log
           build/flarestore-verification.json
+          build/fingerprint-*.json
         if-no-files-found: warn
   cover-checks:
     if: ${{ !inputs.artifact_run && inputs.validation_scope != 'branding-only' && github.ref == 'refs/heads/without-animated-art' && github.event.deleted != true }}
