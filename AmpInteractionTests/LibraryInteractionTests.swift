@@ -2,6 +2,30 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testCategorySearchCollapsesHeaderAndRestoresIt() {
+        let app = launch("songs")
+        let title = app.staticTexts["sectionBrowseTitle"]
+        let search = app.buttons["sectionSearchButton"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 30))
+        XCTAssertTrue(title.exists)
+        let navigation = app.buttons["appSection.library"].frame
+        search.tap()
+        let field = app.textFields["sectionSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        dismissKeyboardIntroduction(in: app)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [collapsed], timeout: 5), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let active = XCTAttachment(screenshot: app.screenshot())
+        active.name = "Search replaces the category header"; active.lifetime = .keepAlways; add(active)
+        app.buttons["searchCloseButton"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midY, navigation.midY, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midX, navigation.midX, accuracy: 0.5)
+    }
+
+
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
         let menu = app.buttons["appMenu"]

@@ -141,6 +141,7 @@ struct AllSongsView: View {
                 emptyMessage: scopedSongs.isEmpty ? L("No songs found.") : L("No songs match these filters."),
                 emptyIcon: "music.note",
                 isLoading: effectiveSongs == nil,
+                searchPresented: showsSearch,
                 palette: palette,
                 colorScheme: colorScheme,
                 artworkChangeVersion: artworkVersion,
@@ -194,6 +195,7 @@ struct AllSongsView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)
         .onChange(of: router.showsNowPlaying) { _, shown in if shown { dismissSearchKeyboard() } }
         .task(id: browseTaskKey) {
             let sortMode = LibrarySort(rawValue: sort) ?? .title
@@ -329,10 +331,10 @@ struct AllSongsView: View {
             isSearching: showsSearch,
             filtersActive: showsFilters || hasFilters,
             onToggleFilters: { showsFilters.toggle() },
-            searchContent: {
+            searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,
-                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs")
+                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs", morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "songs") { query = $0; searchFocused = true }
                     }

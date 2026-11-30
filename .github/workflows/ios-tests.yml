@@ -6,7 +6,7 @@ on:
         description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
         type: choice
         default: full
-        options: [full, audit, audit-units, audit-ui]
+        options: [full, audit, audit-units, audit-ui, search-ui]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -98,6 +98,13 @@ jobs:
             selection+=("-only-testing:AmpInteractionTests/LibraryInteractionTests/$test")
           done
         fi
+        if [ "${{ inputs.scope }}" = "search-ui" ]; then
+          selection=(
+            -only-testing:AmpInteractionTests/LibraryInteractionTests/testCategorySearchCollapsesHeaderAndRestoresIt
+            -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
+            -only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryAndPlayerNavigationShareScreenCoordinates
+          )
+        fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
           -destination "id=$UI_SIMULATOR_ID" -resultBundlePath build/InteractionResults.xcresult \
@@ -110,7 +117,7 @@ jobs:
       if: always()
       run: python3 Tools/report_native_interactions.py build/ui-tests.log
     - name: Boot a clean simulator for the complete unit suite
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.simulator-build.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.simulator-build.outcome == 'success' }}
       id: unit-simulator
       run: |
         xcrun simctl shutdown "$UI_SIMULATOR_ID" >/dev/null 2>&1 || true
@@ -119,7 +126,7 @@ jobs:
         xcrun simctl boot "$DEVICE"
         xcrun simctl bootstatus "$DEVICE" -b > build/unit-boot.log 2>&1
     - name: Run unit, artwork and regression tests
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.unit-simulator.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.unit-simulator.outcome == 'success' }}
       run: |
         set -o pipefail
         selection=(-only-testing:AmpTests)
@@ -190,7 +197,7 @@ jobs:
       run: |
         results=()
         if [ "${{ inputs.scope }}" != "audit-units" ]; then results+=(build/InteractionResults.xcresult); fi
-        if [ "${{ inputs.scope }}" != "audit-ui" ]; then results+=(build/TestResults.xcresult); fi
+        if [ "${{ inputs.scope }}" != "audit-ui" ] && [ "${{ inputs.scope }}" != "search-ui" ]; then results+=(build/TestResults.xcresult); fi
         python3 Tools/report_ci_tests.py "${results[@]}"
     - name: Upload test results and performance measurements
       if: always()
