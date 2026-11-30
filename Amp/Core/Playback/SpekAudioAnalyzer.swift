@@ -109,19 +109,18 @@ enum SpekAudioAnalyzer {
     static let minDb: Float = -120.0
     static let maxDb: Float = 0.0
 
-    /// 256-entry RGBA lookup table matching Spek / SoX thermal spectrogram palette (-120 dBFS to 0 dBFS).
+    /// 256-entry RGBA lookup table matching Spek / Poweramp thermal spectrogram palette (-120 dBFS to 0 dBFS).
+    /// Note that -60 dBFS (t = 0.50) sits in the bright orange-red transition so musical harmonics (-75 to -15 dBFS) glow vividly.
     private static let thermalPaletteLUT: [(r: UInt8, g: UInt8, b: UInt8)] = {
-        // Control stops from -120 dB (0.0) to 0 dB (1.0):
-        // Black -> Deep Indigo -> Purple -> Magenta/Crimson -> Red/Orange -> Golden Yellow -> White
         let stops: [(t: Double, r: Double, g: Double, b: Double)] = [
-            (0.00,   0,   0,   0),
-            (0.14,  14,   7,  46),
-            (0.30,  62,  12, 112),
-            (0.46, 138,  20, 114),
-            (0.62, 204,  52,  48),
-            (0.78, 244, 132,  16),
-            (0.92, 252, 220,  56),
-            (1.00, 255, 252, 224),
+            (0.00,   0,   0,   0), // -120 dB: Black
+            (0.08,  20,   6,  48), // -110 dB: Dark Indigo
+            (0.20,  75,  14, 115), //  -96 dB: Deep Purple
+            (0.35, 165,  28, 110), //  -78 dB: Vivid Magenta
+            (0.50, 225,  75,  45), //  -60 dB: Fiery Orange-Red
+            (0.65, 250, 145,  20), //  -42 dB: Bright Orange
+            (0.82, 255, 220,  42), //  -22 dB: Golden Yellow
+            (1.00, 255, 254, 225), //    0 dB: Incandescent White-Yellow
         ]
         return (0..<256).map { idx in
             let t = Double(idx) / 255.0
@@ -287,17 +286,14 @@ enum SpekAudioAnalyzer {
         }()
         let channelsText = MediaFormats.channelLayout(channelCount) ?? "\(channelCount) ch"
 
-        // Prepare vDSP FFT (N = 2048, log2N = 11)
-        let log2N = vDSP_Length(11)
-        guard let fftSetup = vDSP_create_fftsetup(log2N, FFTRadix(kFFTRadix2)) else { return nil }
-        defer { vDSP_destroy_fftsetup(fftSetup) }
-
-        // Hann window normalized so a 0 dBFS sine wave yields 0 dBFS after vDSP_fft_zrip
-        var hannWindow = [Float](repeating: 0, count: fftSize)
-        vDSP_hann_window(&hannWindow, vDSP_Length(fftSize), Int32(vDSP_HANN_DENORM))
-        // Coherent gain of Hann window is 0.5; vDSP_fft_zrip has forward factor 2x, so scale window by 2 / (N * 0.5) = 4 / N / 2 = 2 / N
-        var windowScale = Float(2.0 / Double(fftSize))
-        vDSP_vsmul(hannWindow, 1, &windowScale, &hannWindow, 1, vDSP_Length(fftSize))
+        // Prepare deterministic radix-2 FFT (N = 2048) and calibrated Hann window
+        let fft = Fft(size: fftSize)
+        // Coherent gain of Hann window is 0.5; for a unit-amplitude (0 dBFS) sine wave, standard DFT magnitude is N/4.
+        // Pre-scaling the Hann window by 4.0 / N makes a 0 dBFS sine wave produce exact 1.0 magnitude (0.0 dBFS).
+        let windowScale = Float(4.0 / Double(fftSize))
+        let hannWindow: [Float] = (0..<fftSize).map { i in
+            windowScale * Float(0.5 * (1.0 - cos(2.0 * .pi * Double(i) / Double(fftSize - 1))))
+        }
 
         let numCols = max(64, min(columns, Int(max(64, totalFrames / 256))))
         var colPowerAll = [Float](repeating: 0, count: numCols * halfBins)
@@ -306,20 +302,24 @@ enum SpekAudioAnalyzer {
         var colWindowCounts = [Int](repeating: 0, count: numCols)
 
         // Scratch buffers for FFT
-        var windowedL = [Float](repeating: 0, count: fftSize)
-        var windowedR = [Float](repeating: 0, count: fftSize)
-        var realL = [Float](repeating: 0, count: halfBins)
-        var imagL = [Float](repeating: 0, count: halfBins)
-        var realR = [Float](repeating: 0, count: halfBins)
-        var imagR = [Float](repeating: 0, count: halfBins)
-        var magSqL = [Float](repeating: 0, count: halfBins)
-        var magSqR = [Float](repeating: 0, count: halfBins)
+        var realL = [Float](repeating: 0, count: fftSize)
+        var imagL = [Float](repeating: 0, count: fftSize)
+        var realR = [Float](repeating: 0, count: fftSize)
+        var imagR = [Float](repeating: 0, count: fftSize)
 
-        // Schedule up to 4 FFT windows per column so transients and cutoffs are captured accurately
-        let windowsPerCol = max(1, min(4, Int(totalFrames) / (numCols * (fftSize / 2))))
+        // Band energy accumulators across all processed FFT windows
+        let binHz = nyquist / Double(halfBins)
+        var subsonicEnergy: Double = 0
+        var bassEnergy: Double = 0
+        var midEnergy: Double = 0
+        var trebleEnergy: Double = 0
+        var totalFftWindows = 0
+
+        // Schedule up to 3 FFT windows per column so transients and cutoffs are captured accurately
+        let windowsPerCol = max(1, min(3, Int(totalFrames) / (numCols * (fftSize / 2))))
         let totalExpectedWindows = numCols * windowsPerCol
         let windowStrideFrames = max(1, Int64(Double(max(1, totalFrames - Int64(fftSize))) / Double(max(1, totalExpectedWindows - 1))))
-        var nextFftFrame: Int64 = 0
+        var nextFftFrame: Int64 = Int64(fftSize - 1)
 
         // Rolling ring buffer of recent 2048 samples for L and R so FFT windows can straddle read boundaries
         var ringL = [Float](repeating: 0, count: fftSize)
@@ -396,40 +396,28 @@ enum SpekAudioAnalyzer {
             let ptrL = floatData[0]
             let ptrR = channelCount > 1 ? floatData[1] : floatData[0]
 
-            // Vectorized chunk statistics via vDSP
-            var chunkSqL: Float = 0
-            var chunkSqR: Float = 0
-            var chunkMeanL: Float = 0
-            var chunkMeanR: Float = 0
-            vDSP_svesq(ptrL, 1, &chunkSqL, vDSP_Length(count))
-            vDSP_meanv(ptrL, 1, &chunkMeanL, vDSP_Length(count))
-            dcSumL += Double(chunkMeanL) * Double(count)
-            sumSqL += Double(chunkSqL)
-
-            if channelCount > 1 {
-                vDSP_svesq(ptrR, 1, &chunkSqR, vDSP_Length(count))
-                vDSP_meanv(ptrR, 1, &chunkMeanR, vDSP_Length(count))
-                dcSumR += Double(chunkMeanR) * Double(count)
-                sumSqR += Double(chunkSqR)
-
-                var chunkDot: Float = 0
-                vDSP_dotpr(ptrL, 1, ptrR, 1, &chunkDot, vDSP_Length(count))
-                sumLR += Double(chunkDot)
-                // (L+R)^2 = L^2 + R^2 + 2LR; (L-R)^2 = L^2 + R^2 - 2LR
-                let l2r2 = Double(chunkSqL) + Double(chunkSqR)
-                let twoLR = 2.0 * Double(chunkDot)
-                sumMidSq += 0.25 * max(0, l2r2 + twoLR)
-                sumSideSq += 0.25 * max(0, l2r2 - twoLR)
-            } else {
-                sumSqR = sumSqL
-                dcSumR = dcSumL
-            }
-
-            // Per-sample pass for peaks, true-peak cubic interpolation, K-weighting, DR blocks, silence, and STFT ring
+            // Per-sample pass for time-domain stats, peaks, true-peak cubic interpolation, K-weighting, DR blocks, silence, and STFT ring
             for i in 0..<count {
                 let globalFrame = framesReadTotal + Int64(i)
                 let sL = ptrL[i].isFinite ? ptrL[i] : 0
                 let sR = channelCount > 1 ? (ptrR[i].isFinite ? ptrR[i] : 0) : sL
+
+                let dL = Double(sL)
+                let dR = Double(sR)
+                dcSumL += dL
+                sumSqL += dL * dL
+                if channelCount > 1 {
+                    dcSumR += dR
+                    sumSqR += dR * dR
+                    sumLR += dL * dR
+                    let mid = 0.5 * (dL + dR)
+                    let side = 0.5 * (dL - dR)
+                    sumMidSq += mid * mid
+                    sumSideSq += side * side
+                } else {
+                    dcSumR = dcSumL
+                    sumSqR = sumSqL
+                }
 
                 let absL = abs(sL)
                 let absR = abs(sR)
@@ -462,7 +450,7 @@ enum SpekAudioAnalyzer {
                 }
 
                 // 4x inter-sample True Peak estimation via 4-point Catmull-Rom cubic interpolation on high-amplitude swing (> 0.5)
-                if absL > 0.5 || prevL1 > 0.5 || abs(prevL1) > 0.5 {
+                if absL > 0.5 || abs(prevL1) > 0.5 {
                     let tpSq = estimateTruePeakSq4x(prevL0, prevL1, prevL2, sL)
                     if tpSq > maxTruePeakSq {
                         maxTruePeakSq = tpSq
@@ -483,7 +471,7 @@ enum SpekAudioAnalyzer {
                 }
 
                 // Silence 10 ms block
-                let frameEnergy = 0.5 * Double(sL * sL + sR * sR)
+                let frameEnergy = 0.5 * (dL * dL + dR * dR)
                 currentSilenceBlockEnergy += frameEnergy
                 currentSilenceBlockCount += 1
                 if currentSilenceBlockCount >= silenceBlockFrames {
@@ -494,8 +482,8 @@ enum SpekAudioAnalyzer {
                 }
 
                 // DR 3-second block
-                drSumSqL += Double(sL * sL)
-                drSumSqR += Double(sR * sR)
+                drSumSqL += dL * dL
+                drSumSqR += dR * dR
                 if absL > drPeakL { drPeakL = absL }
                 if absR > drPeakR { drPeakR = absR }
                 drCurFrames += 1
@@ -508,8 +496,8 @@ enum SpekAudioAnalyzer {
                 }
 
                 // BS.1770 K-Weighted energy for 100 ms sub-block
-                let kwL = kFilterL.process(Double(sL))
-                let kwR = channelCount > 1 ? kFilterR.process(Double(sR)) : kwL
+                let kwL = kFilterL.process(dL)
+                let kwR = channelCount > 1 ? kFilterR.process(dR) : kwL
                 lufsCurEnergy += kwL * kwL + (channelCount > 1 ? kwR * kwR : 0)
                 lufsCurFrames += 1
                 if lufsCurFrames >= lufsSubBlockFrames {
@@ -528,72 +516,59 @@ enum SpekAudioAnalyzer {
                     let windowStartFrame = globalFrame - Int64(fftSize - 1)
                     let col = Int((Double(max(0, windowStartFrame)) / Double(max(1, totalFrames))) * Double(numCols)).clamped(0, numCols - 1)
 
-                    // Unwrap ring buffer in chronological order and apply Hann window
-                    let firstPart = fftSize - ringWriteIdx
-                    ringL.withUnsafeBufferPointer { srcL in
-                        windowedL.withUnsafeMutableBufferPointer { dstL in
-                            vDSP_vmul(srcL.baseAddress! + ringWriteIdx, 1, hannWindow, 1, dstL.baseAddress!, 1, vDSP_Length(firstPart))
-                            if ringWriteIdx > 0 {
-                                vDSP_vmul(srcL.baseAddress!, 1, &hannWindow[firstPart], 1, dstL.baseAddress! + firstPart, 1, vDSP_Length(ringWriteIdx))
-                            }
-                        }
-                    }
-
-                    // Forward Real FFT for Left channel
-                    realL.withUnsafeMutableBufferPointer { rPtr in
-                        imagL.withUnsafeMutableBufferPointer { iPtr in
-                            var splitL = DSPSplitComplex(realp: rPtr.baseAddress!, imagp: iPtr.baseAddress!)
-                            windowedL.withUnsafeBytes { rawBytes in
-                                let complexPtr = rawBytes.bindMemory(to: DSPComplex.self).baseAddress!
-                                vDSP_ctoz(complexPtr, 2, &splitL, 1, vDSP_Length(halfBins))
-                            }
-                            vDSP_fft_zrip(fftSetup, &splitL, 1, log2N, FFTDirection(kFFTDirection_Forward))
-                            // Zero Nyquist packed into imagp[0] before squared magnitudes
-                            let nyq = iPtr[0]
-                            iPtr[0] = 0
-                            vDSP_zvmags(&splitL, 1, &magSqL, 1, vDSP_Length(halfBins))
-                            magSqL[halfBins - 1] = max(magSqL[halfBins - 1], nyq * nyq)
-                        }
-                    }
-
+                    // Unwrap ring buffer in chronological order and apply calibrated Hann window directly
                     if channelCount > 1 {
-                        ringR.withUnsafeBufferPointer { srcR in
-                            windowedR.withUnsafeMutableBufferPointer { dstR in
-                                vDSP_vmul(srcR.baseAddress! + ringWriteIdx, 1, hannWindow, 1, dstR.baseAddress!, 1, vDSP_Length(firstPart))
-                                if ringWriteIdx > 0 {
-                                    vDSP_vmul(srcR.baseAddress!, 1, &hannWindow[firstPart], 1, dstR.baseAddress! + firstPart, 1, vDSP_Length(ringWriteIdx))
-                                }
-                            }
+                        for k in 0..<fftSize {
+                            let idx = (ringWriteIdx + k) & (fftSize - 1)
+                            let w = hannWindow[k]
+                            realL[k] = ringL[idx] * w
+                            imagL[k] = 0
+                            realR[k] = ringR[idx] * w
+                            imagR[k] = 0
                         }
-                        realR.withUnsafeMutableBufferPointer { rPtr in
-                            imagR.withUnsafeMutableBufferPointer { iPtr in
-                                var splitR = DSPSplitComplex(realp: rPtr.baseAddress!, imagp: iPtr.baseAddress!)
-                                windowedR.withUnsafeBytes { rawBytes in
-                                    let complexPtr = rawBytes.bindMemory(to: DSPComplex.self).baseAddress!
-                                    vDSP_ctoz(complexPtr, 2, &splitR, 1, vDSP_Length(halfBins))
-                                }
-                                vDSP_fft_zrip(fftSetup, &splitR, 1, log2N, FFTDirection(kFFTDirection_Forward))
-                                let nyq = iPtr[0]
-                                iPtr[0] = 0
-                                vDSP_zvmags(&splitR, 1, &magSqR, 1, vDSP_Length(halfBins))
-                                magSqR[halfBins - 1] = max(magSqR[halfBins - 1], nyq * nyq)
-                            }
-                        }
+                        fft.transform(&realL, &imagL)
+                        fft.transform(&realR, &imagR)
                     } else {
-                        magSqR = magSqL
+                        for k in 0..<fftSize {
+                            let idx = (ringWriteIdx + k) & (fftSize - 1)
+                            let w = hannWindow[k]
+                            realL[k] = ringL[idx] * w
+                            imagL[k] = 0
+                        }
+                        fft.transform(&realL, &imagL)
                     }
 
                     let colOffset = col * halfBins
                     for b in 0..<halfBins {
-                        let pL = magSqL[b]
-                        let pR = magSqR[b]
+                        let rawL = realL[b] * realL[b] + imagL[b] * imagL[b]
+                        let pL = rawL.isFinite ? rawL : 0
+                        let pR: Float
+                        if channelCount > 1 {
+                            let rawR = realR[b] * realR[b] + imagR[b] * imagR[b]
+                            pR = rawR.isFinite ? rawR : 0
+                        } else {
+                            pR = pL
+                        }
                         let pAll = 0.5 * (pL + pR)
-                        // Accumulate energy across the column's windows
-                        colPowerL[colOffset + b] += pL
-                        colPowerR[colOffset + b] += pR
-                        colPowerAll[colOffset + b] += pAll
+
+                        // Keep peak spectral density per column (like Spek) so transients and high frequencies stay vivid
+                        if pL > colPowerL[colOffset + b] { colPowerL[colOffset + b] = pL }
+                        if pR > colPowerR[colOffset + b] { colPowerR[colOffset + b] = pR }
+                        if pAll > colPowerAll[colOffset + b] { colPowerAll[colOffset + b] = pAll }
+
+                        let freq = Double(b) * binHz
+                        if freq > 2.0 && freq < 20.0 {
+                            subsonicEnergy += Double(pAll)
+                        } else if freq >= 20.0 && freq < 250.0 {
+                            bassEnergy += Double(pAll)
+                        } else if freq >= 250.0 && freq < 4_000.0 {
+                            midEnergy += Double(pAll)
+                        } else if freq >= 4_000.0 && freq <= min(20_000.0, nyquist) {
+                            trebleEnergy += Double(pAll)
+                        }
                     }
                     colWindowCounts[col] += 1
+                    totalFftWindows += 1
                     nextFftFrame += windowStrideFrames
                 }
             }
@@ -615,40 +590,19 @@ enum SpekAudioAnalyzer {
         var binsLeftDb = [Float](repeating: minDb, count: numCols * halfBins)
         var binsRightDb = [Float](repeating: minDb, count: numCols * halfBins)
 
-        // Band energy accumulators from FFT bins (Parseval band-integrated power per column, Hann ENBW = 1.5)
-        let binHz = nyquist / Double(halfBins)
-        var subsonicEnergy: Double = 0
-        var bassEnergy: Double = 0
-        var midEnergy: Double = 0
-        var trebleEnergy: Double = 0
-        var validColCount = 0
-
         var lastValidCol: Int?
         for c in 0..<numCols {
             let wCount = colWindowCounts[c]
             let colOffset = c * halfBins
             if wCount > 0 {
-                validColCount += 1
-                let invW = 1.0 / Float(wCount)
                 for b in 0..<halfBins {
-                    let pAll = max(1e-12, colPowerAll[colOffset + b] * invW)
-                    let pL = max(1e-12, colPowerL[colOffset + b] * invW)
-                    let pR = max(1e-12, colPowerR[colOffset + b] * invW)
+                    let pAll = max(1e-12, colPowerAll[colOffset + b])
+                    let pL = max(1e-12, colPowerL[colOffset + b])
+                    let pR = max(1e-12, colPowerR[colOffset + b])
 
                     binsAllDb[colOffset + b] = (10.0 * log10f(pAll)).clamped(minDb, maxDb)
                     binsLeftDb[colOffset + b] = (10.0 * log10f(pL)).clamped(minDb, maxDb)
                     binsRightDb[colOffset + b] = (10.0 * log10f(pR)).clamped(minDb, maxDb)
-
-                    let freq = Double(b) * binHz
-                    if freq > 2.0 && freq < 20.0 {
-                        subsonicEnergy += Double(pAll)
-                    } else if freq >= 20.0 && freq < 250.0 {
-                        bassEnergy += Double(pAll)
-                    } else if freq >= 250.0 && freq < 4_000.0 {
-                        midEnergy += Double(pAll)
-                    } else if freq >= 4_000.0 && freq <= min(20_000.0, nyquist) {
-                        trebleEnergy += Double(pAll)
-                    }
                 }
                 lastValidCol = c
             } else if let prev = lastValidCol {
@@ -670,12 +624,14 @@ enum SpekAudioAnalyzer {
             isLossless: isLossless
         )
 
-        // Band energy in dBFS (integrated over each band, normalized by column count and Hann ENBW = 1.5)
-        let normCols = max(1.0, Double(validColCount) * 1.5)
-        let subsonicDb = 10.0 * log10(max(1e-12, subsonicEnergy / normCols))
-        let bassDb = 10.0 * log10(max(1e-12, bassEnergy / normCols))
-        let midDb = 10.0 * log10(max(1e-12, midEnergy / normCols))
-        let trebleDb = 10.0 * log10(max(1e-12, trebleEnergy / normCols))
+        // Band energy in dBFS (Parseval band-integrated RMS power across all windows; 2 * Hann ENBW = 3.0)
+        let normWindows = max(1.0, Double(totalFftWindows) * 3.0)
+        // At 44.1 kHz, bin 1 is 21.5 Hz; estimate subsonic (< 20 Hz) from DC-subtracted bin 0/1 floor
+        let rawSubsonic = subsonicEnergy > 0 ? (subsonicEnergy / normWindows) : (Double(colPowerAll[0]) / max(1.0, Double(numCols) * 16.0))
+        let subsonicDb = (10.0 * log10(max(1e-12, rawSubsonic))).clamped(-120.0, 0.0)
+        let bassDb = (10.0 * log10(max(1e-12, bassEnergy / normWindows))).clamped(-120.0, 0.0)
+        let midDb = (10.0 * log10(max(1e-12, midEnergy / normWindows))).clamped(-120.0, 0.0)
+        let trebleDb = (10.0 * log10(max(1e-12, trebleEnergy / normWindows))).clamped(-120.0, 0.0)
 
         // Stereo correlation, balance & Side/Mid
         let stereoCorrelation: Double?
