@@ -1083,10 +1083,13 @@ private struct VisualizerSettingsView: View {
                         Text(L("Smooth")).tag(VisualizerSmoothing.smooth)
                     }
                 }
-                SettingsValueRow(title: L("Reduce visualizer motion"), icon: "figure.walk.motion") {
-                    Toggle(L("Reduce visualizer motion"), isOn: $settings.visualizer.reduceMotion)
-                        .fixedSize()
+                Toggle(isOn: $settings.visualizer.reduceMotion) {
+                    HStack(spacing: Spacing.lg) {
+                        SettingsIcon(symbol: "figure.walk.motion")
+                        Text(L("Reduce visualizer motion"))
+                    }
                 }
+                .padding(Spacing.lg)
             }
             SettingsGroup(L("Now Playing")) {
                 Button { showingVisualizer = true } label: {
@@ -1144,10 +1147,13 @@ private struct LibrarySettingsView: View {
                 }.padding(Spacing.lg)
             }
             SettingsGroup(L("Navigation")) {
-                SettingsValueRow(title: L(SongAlphabetPreferences.hapticsTitle), icon: "hand.tap") {
-                    Toggle(L(SongAlphabetPreferences.hapticsTitle), isOn: $alphabetHaptics)
-                        .fixedSize()
+                Toggle(isOn: $alphabetHaptics) {
+                    HStack(spacing: Spacing.lg) {
+                        SettingsIcon(symbol: "hand.tap")
+                        Text(L(SongAlphabetPreferences.hapticsTitle))
+                    }
                 }
+                .padding(Spacing.lg)
                 Text(L(SongAlphabetPreferences.hapticsDescription))
                     .font(.footnote).foregroundStyle(.secondary)
                     .padding([.horizontal, .bottom], Spacing.lg)
