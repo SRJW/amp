@@ -151,7 +151,7 @@ struct EntityCategoryView: View {
             selecting: selecting,
             shuffle: { remember(); actions.playShuffled(tracks) },
             play: { remember(); actions.playInOrder(tracks) },
-            search: { showsSearch = true; focused = true },
+            search: openSearch,
             select: { selecting.toggle(); if !selecting { selected.removeAll() } },
             options: {
                 Picker("Sort by", selection: $sort) {
@@ -164,7 +164,7 @@ struct EntityCategoryView: View {
             searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: "Search \(category.title.lowercased())", focused: $focused,
-                                     close: { focused = false; showsSearch = false; query = "" },
+                                     close: closeSearch,
                                      historyScope: "browse." + category.title.lowercased(), morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "browse." + category.title.lowercased()) { query = $0; focused = true }
@@ -172,6 +172,17 @@ struct EntityCategoryView: View {
                 }
             }
         )
+    }
+
+    private func openSearch() {
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = true }
+        focused = true
+    }
+
+    private func closeSearch() {
+        focused = false
+        query = ""
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = false }
     }
 
     private func computeEntities() async {
