@@ -126,9 +126,15 @@ final class ReleaseChecker {
     }
 
     private func offerUpdateIfNeeded() {
-        guard prompt == nil, case .available(let release) = state,
+        guard case .available(let release) = state,
               !offeredThisSession.contains(release.tag_name),
               !(defaults.stringArray(forKey: Self.prefix + "ignored") ?? []).contains(release.tag_name) else { return }
+        if let pending = prompt {
+            // Refresh an unseen pending update, but never replace a sheet being read.
+            guard !offeredThisSession.contains(pending.tag_name),
+                  let newest = ReleaseVersion(release.tag_name),
+                  let previous = ReleaseVersion(pending.tag_name), newest > previous else { return }
+        }
         prompt = release
     }
 

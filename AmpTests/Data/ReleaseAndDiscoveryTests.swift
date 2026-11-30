@@ -141,6 +141,28 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         XCTAssertEqual(checker.state, .available(newer))
     }
 
+    @MainActor func testUnseenPendingPromptTracksNewestReleaseWithoutReplacingVisibleSheet() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var now = Date()
+        let first = release("v1.0-beta.2"), next = release("v1.0-beta.3"), latest = release("v1.0-beta.4")
+        let client = ChangingUpdateHTTP(payload: try JSONEncoder().encode([first]))
+        let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults,
+                                     animated: false, clock: { now }, automaticChecksEnabled: true)
+        await checker.checkOnOpen()
+        XCTAssertEqual(checker.prompt, first)
+        await client.replace(try JSONEncoder().encode([next]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await checker.checkInForeground()
+        XCTAssertEqual(checker.prompt, next, "A user returning to Library must see the newest pending version")
+        checker.promptDidAppear(next)
+        await client.replace(try JSONEncoder().encode([latest]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await checker.checkInForeground()
+        XCTAssertEqual(checker.prompt, next, "An already visible update sheet must stay stable")
+    }
+
     @MainActor func testManualRequestAlreadyInFlightStillPreparesLibraryPrompt() async throws {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
