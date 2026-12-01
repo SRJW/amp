@@ -345,11 +345,6 @@ struct NowPlayingView: View {
         let showQueue = !pinned.contains(.queue)
         let showLyrics = !pinned.contains(.lyrics)
         let showAddToPlaylist = !pinned.contains(.addToPlaylist)
-        let canOpenArtist = song.map { $0.artistId != 0 && library.artist($0.artistId) != nil } ?? false
-        let canOpenAlbum = song.map { $0.albumId != 0 && library.album($0.albumId) != nil } ?? false
-        let showGoToArtist = canOpenArtist && !pinned.contains(.goToArtist)
-        let showGoToAlbum = canOpenAlbum && !pinned.contains(.goToAlbum)
-        let showBookmarks = !pinned.contains(.bookmarks)
         let showSleepTimer = !pinned.contains(.sleepTimer)
         let showVisualizer = !pinned.contains(.visualizer)
         let showMusicInfo = !pinned.contains(.musicInfo)
@@ -364,46 +359,17 @@ struct NowPlayingView: View {
                     }
                 }
             }
-            if showAddToPlaylist || showGoToArtist || showGoToAlbum {
+            if showAddToPlaylist {
                 Section {
-                    if showAddToPlaylist {
-                        Button { if let song { router.songsForPlaylist = [song] } } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
-                    }
-                    if showGoToAlbum, let song {
-                        Button {
-                            close()
-                            router.select(.library)
-                            router.open(.album(song.albumId))
-                        } label: {
-                            Text(L("Go to Album"))
-                            if !song.album.isBlank { Text(song.album) }
-                            Image(systemName: "square.stack")
-                        }
-                    }
-                    if showGoToArtist, let song {
-                        Button {
-                            close()
-                            router.select(.library)
-                            router.open(.artist(song.artistId))
-                        } label: {
-                            Text(L("Go to Artist"))
-                            if !song.artist.isBlank { Text(song.artist) }
-                            Image(systemName: "music.mic")
-                        }
-                    }
+                    Button { if let song { router.songsForPlaylist = [song] } } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
                 }
             }
-            if showSleepTimer || showBookmarks || showVisualizer || showMusicInfo {
+            if showSleepTimer || showVisualizer || showMusicInfo {
                 Section {
                     if showSleepTimer {
                         Button { showsSleepTimer = true } label: {
                             Label(player.sleepTimerActive ? L("Sleep timer (on)") : L("Sleep timer"),
                                   systemImage: player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz")
-                        }
-                    }
-                    if showBookmarks {
-                        Button { showsMarks = true } label: {
-                            Label(player.state.abLoop?.enabled == true ? L("Bookmarks & A–B loop (on)") : L("Bookmarks & A–B loop"), systemImage: "bookmark.square")
                         }
                     }
                     if showVisualizer {
@@ -719,7 +685,6 @@ private struct ProgressSection<Controls: View>: View {
     @Environment(\.playerInMotion) private var playerInMotion
     @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
     @AppStorage(PlayerControlPreferences.waveformScaleKey) private var waveformScale = 1.0
-    @AppStorage(PlayerControlPreferences.glassWaveformKey) private var glassWaveform = false
     @State private var previewMs: Int64?
     @State private var levels: [Float]?
     @State private var levelsSongID: Int64?
@@ -746,7 +711,6 @@ private struct ProgressSection<Controls: View>: View {
                                     barHeight: geometry.size.height * PlayerControlPreferences.clamped(waveformScale),
                                     referenceInk: controlColors?.accentInk)
                         .frame(height: geometry.size.height * PlayerControlPreferences.clamped(waveformScale))
-                        .glassIf(glassWaveform, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .id(entryID)
                         .transition(reduceMotion ? .opacity : .modifier(
                             active: WaveformArrival(amount: 0), identity: WaveformArrival(amount: 1)))

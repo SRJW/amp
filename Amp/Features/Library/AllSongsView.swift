@@ -328,7 +328,6 @@ struct AllSongsView: View {
             },
             isSearching: showsSearch,
             filtersActive: showsFilters || hasFilters,
-            onToggleFilters: { showsFilters.toggle() },
             searchContent: {
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,

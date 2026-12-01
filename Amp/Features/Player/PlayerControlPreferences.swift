@@ -4,7 +4,6 @@ import Foundation
 enum PlayerControlPreferences {
     static let waveformScaleKey = "player.waveformScale"
     static let buttonScaleKey = "player.buttonScale"
-    static let glassWaveformKey = "player.glassWaveform"
     static let glassButtonsKey = "player.glassButtons"
     static let scaleRange: ClosedRange<Double> = 0.7...1.3
 

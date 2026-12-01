@@ -83,7 +83,6 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
     var showsTitle = true
     var isSearching = false
     var filtersActive = false
-    var onToggleFilters: (() -> Void)? = nil
     @ViewBuilder var searchContent: () -> SearchContent
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
@@ -191,27 +190,6 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
                 .accessibilityLabel(L("Search"))
                 .accessibilityIdentifier("sectionSearchButton")
             }
-            if let onToggleFilters {
-                Button(action: onToggleFilters) {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(filtersActive ? palette.primary : palette.onSurface)
-                        .frame(width: 38, height: 38)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(filtersActive ? L("Hide filters") : L("Show filters"))
-            } else {
-                Menu(content: options) {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundStyle(filtersActive ? palette.primary : palette.onSurface)
-                        .frame(width: 38, height: 38)
-                        .contentShape(Rectangle())
-                }
-                .menuStyle(.button)
-                .accessibilityLabel(L("Sort by"))
-            }
-
             Button(action: select) {
                 Image(systemName: selecting ? "checkmark.circle.fill" : "checklist")
                     .font(.system(size: 15, weight: .semibold))
@@ -225,7 +203,7 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
             Menu(content: options) {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundStyle(palette.onSurface)
+                    .foregroundStyle(filtersActive ? palette.primary : palette.onSurface)
                     .frame(width: 38, height: 38)
                     .contentShape(Rectangle())
             }
@@ -252,8 +230,7 @@ extension CategoryHeader where SearchContent == EmptyView {
         @ViewBuilder options: @escaping () -> Options,
         showsTitle: Bool = true,
         isSearching: Bool = false,
-        filtersActive: Bool = false,
-        onToggleFilters: (() -> Void)? = nil
+        filtersActive: Bool = false
     ) {
         self.title = title
         self.icon = icon
@@ -267,7 +244,6 @@ extension CategoryHeader where SearchContent == EmptyView {
         self.showsTitle = showsTitle
         self.isSearching = isSearching
         self.filtersActive = filtersActive
-        self.onToggleFilters = onToggleFilters
         self.searchContent = { EmptyView() }
     }
 }

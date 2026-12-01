@@ -10,7 +10,7 @@ enum WhatsNewNotes {
 
     static let new: [Entry] = [
         Entry(symbol: "slider.horizontal.3", text: "Now Playing: choose the size of the waveform and the transport buttons."),
-        Entry(symbol: "sparkles", text: "Optional Liquid Glass style for the waveform and the buttons (Settings → Now Playing)."),
+        Entry(symbol: "sparkles", text: "Optional Liquid Glass style for the transport buttons (Settings → Now Playing)."),
         Entry(symbol: "tag", text: "Edit WAV metadata (title, artist, album, year, genre, track, cover) and keep it embedded in the file."),
         Entry(symbol: "magnifyingglass", text: "Smoother Search animations."),
         Entry(symbol: "list.bullet.indent", text: "Songs now has A–Z section dividers and Now Playing has Go to Album / Go to Artist."),

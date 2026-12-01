@@ -390,7 +390,6 @@ private struct NowPlayingSettingsView: View {
     @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
     @AppStorage(PlayerControlPreferences.waveformScaleKey) private var waveformScale = 1.0
     @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
-    @AppStorage(PlayerControlPreferences.glassWaveformKey) private var glassWaveform = false
     @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
     var body: some View {
         SettingsPage {
@@ -406,12 +405,10 @@ private struct NowPlayingSettingsView: View {
                     Slider(value: $buttonScale, in: PlayerControlPreferences.scaleRange, step: 0.05)
                 }.padding(Spacing.lg)
                 Divider().padding(.leading, Spacing.lg)
-                Toggle(L("Glass waveform"), isOn: $glassWaveform).padding(Spacing.lg)
-                Divider().padding(.leading, Spacing.lg)
                 Toggle(L("Glass buttons"), isOn: $glassButtons).padding(Spacing.lg)
                 Divider().padding(.leading, Spacing.lg)
                 Button(L("Restore size & style")) {
-                    waveformScale = 1; buttonScale = 1; glassWaveform = false; glassButtons = false
+                    waveformScale = 1; buttonScale = 1; glassButtons = false
                 }.padding(Spacing.lg)
             }
             SettingsGroup(L("Action buttons")) {
