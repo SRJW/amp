@@ -79,8 +79,8 @@ enum TagWriteError: LocalizedError, Equatable {
 ///  3. the copy replaces the original in one atomic swap.
 /// Audio data is copied byte for byte; tags the request doesn't name are kept.
 enum TagWriter {
-    /// Embedded artwork is scaled to fit this many pixels and saved as JPEG (as on Android).
-    static let maxArtworkPixels = 1440
+    /// Embedded artwork fits up to 3000x3000 px (Apple Music max square cover) and is saved as JPEG.
+    static let maxArtworkPixels = 3000
 
     static func write(_ request: TagWriteRequest, to url: URL, requiringComplete fields: Set<MetadataField> = [], artworkPrepared: Bool = false) throws {
         guard request.hasChanges else { throw TagWriteError.nothingToWrite }
@@ -194,6 +194,16 @@ enum TagWriter {
 /// Artwork as it is embedded: scaled to fit [TagWriter.maxArtworkPixels], JPEG.
 enum ArtworkEncoder {
     static func prepare(_ data: Data) -> Data {
+        // Keep clean binary JPEG bytes untouched when already within 3000x3000 px and reasonable size
+        // (e.g. Apple Music /3000x3000bb.jpg), avoiding generation loss; transcode WebP/PNG/HEIC or resize larger files to JPG.
+        let isJPEG = data.starts(with: [0xFF, 0xD8, 0xFF])
+        let dims = pixelSize(data)
+        if isJPEG,
+           dims.width > 0, dims.height > 0,
+           max(dims.width, dims.height) <= TagWriter.maxArtworkPixels,
+           data.count <= 4 * 1024 * 1024 {
+            return data
+        }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return data }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -203,7 +213,7 @@ enum ArtworkEncoder {
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return data }
         let out = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(out, UTType.jpeg.identifier as CFString, 1, nil) else { return data }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.90] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? out as Data : data
     }
 

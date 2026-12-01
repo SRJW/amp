@@ -242,13 +242,17 @@ final class ProviderTests: XCTestCase {
     func testITunesMapping() async throws {
         let body = """
         {"results":[{"trackId":42,"trackName":"Yellow","artistName":"Coldplay","collectionName":"Parachutes","trackTimeMillis":266000,
-        "artworkUrl100":"https://x/100x100bb.jpg","releaseDate":"2000-06-26T07:00:00Z"},{"trackName":""}]}
+        "artworkUrl100":"https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ab/cd/ef/cover.jpg/100x100bb.jpg","releaseDate":"2000-06-26T07:00:00Z"},{"trackName":""}]}
         """
         let found = try await ITunesProvider(client: FakeHTTP(status: 200, body: body)).searchTrack(title: "Yellow", artist: "Coldplay", album: nil)
         XCTAssertEqual(found.count, 1)
         XCTAssertEqual(found[0].id, "itunes_42")
         XCTAssertEqual(found[0].releaseDate, "2000-06-26")
-        XCTAssertEqual(found[0].coverArtUrl, "https://x/1000x1000bb.jpg")
+        XCTAssertEqual(found[0].coverArtUrl, "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ab/cd/ef/cover.jpg/3000x3000bb.jpg")
+        XCTAssertEqual(
+            ITunesProvider.upgradeArtwork("https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/11/22/33/art.tif/592x592bb.webp"),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/11/22/33/art.tif/3000x3000bb.jpg"
+        )
     }
 
     func testDeezerWithheldResultsAreNotNoResults() async {

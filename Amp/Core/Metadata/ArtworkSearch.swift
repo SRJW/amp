@@ -104,7 +104,7 @@ struct ArtworkSearch: Sendable {
         async let apple = iTunesAlbumCovers(query)
         async let archive = musicBrainzCovers(query)
         async let deezer = deezerAlbumCovers(query)
-        var all = await archive + deezer + apple
+        var all = await apple + archive + deezer
         if all.isEmpty && !Task.isCancelled {
             all = await commons.search([query.artist, query.album, "album cover"].joined(separator: " "))
         }
@@ -141,7 +141,7 @@ struct ArtworkSearch: Sendable {
         let term = [query.artist, query.album].joined(separator: " ")
         guard let response = try? await fetchJSON(Response.self, requestURL("https://itunes.apple.com/search", [("term", term), ("entity", "album"), ("limit", "10")]), client: client) else { return [] }
         return response.results.compactMap { item in
-            candidate((item.artworkUrl100 ?? item.artworkUrl60).map(ITunesProvider.upgradeArtwork), source: "iTunes", query: query, album: item.collectionName, artist: item.artistName, date: item.releaseDate)
+            candidate((item.artworkUrl100 ?? item.artworkUrl60).map(ITunesProvider.upgradeArtwork), source: "Apple Music", query: query, album: item.collectionName, artist: item.artistName, date: item.releaseDate)
         }
     }
 

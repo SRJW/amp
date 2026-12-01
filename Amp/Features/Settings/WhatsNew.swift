@@ -10,7 +10,7 @@ enum WhatsNewNotes {
 
     static let new: [Entry] = [
         Entry(symbol: "ellipsis.circle", text: "Now Playing: tapping ⋯ opens a Liquid Glass track card with cover preview and quick actions."),
-        Entry(symbol: "photo.on.rectangle", text: "Info / Tags now lets you embed Album Art from Photos, Files, or online search."),
+        Entry(symbol: "photo.on.rectangle", text: "Info / Tags & Artwork Fetcher now download 3000×3000 JPG covers from Apple Music and embed art from Photos, Files, or online."),
         Entry(symbol: "slider.horizontal.3", text: "Now Playing: choose the size of the waveform and the transport buttons."),
         Entry(symbol: "sparkles", text: "Optional Liquid Glass style for the transport buttons (Settings → Now Playing)."),
         Entry(symbol: "tag", text: "Edit WAV metadata (title, artist, album, year, genre, track, cover) and keep it embedded in the file."),
