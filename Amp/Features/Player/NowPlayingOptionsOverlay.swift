@@ -75,15 +75,15 @@ struct NowPlayingOptionsOverlay: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 56)
                 .padding(.bottom, 40)
-                .scaleEffect(appeared || reduceMotion ? 1.0 : 0.93, anchor: .center)
+                // Same morph as the native menu: grows out of the ⋯ button (bottom-centre).
+                .scaleEffect(appeared || reduceMotion ? 1.0 : 0.12, anchor: UnitPoint(x: 0.5, y: 1.0))
                 .opacity(appeared ? 1.0 : 0.0)
-                .offset(y: appeared || reduceMotion ? 0 : 10)
         }
         .onAppear {
             if reduceMotion {
                 appeared = true
             } else {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.84)) {
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
                     appeared = true
                 }
             }
@@ -225,10 +225,10 @@ struct NowPlayingOptionsOverlay: View {
             onDismiss()
             completion?()
         } else {
-            withAnimation(.easeOut(duration: 0.16)) {
+            withAnimation(.easeIn(duration: 0.2)) {
                 appeared = false
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                 onDismiss()
                 completion?()
             }
