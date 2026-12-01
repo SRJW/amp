@@ -1,13 +1,17 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import UIKit
 
-/// Edits one file's tags by hand, optionally starting from an online match. Only fields that
-/// differ from the file's values are written; a blank field keeps what the file has.
+///Edits one file's tags and embedded cover art by hand, optionally starting from an online match.
+/// Only fields that differ from the file's values are written; a blank field keeps what the file has.
 struct EditTagsSheet: View {
     let song: Song
     var queueItemID: Int64? = nil
     var requestedFields: Set<MetadataField>? = nil
     var proposedRequest: TagWriteRequest? = nil
     @Environment(FixTagsStore.self) private var fixTags
+    @Environment(ArtworkFetcherStore.self) private var artworkStore
     @Environment(LibraryStore.self) private var library
     @Environment(\.dismiss) private var dismiss
     @State private var original = FileTags()
@@ -19,6 +23,13 @@ struct EditTagsSheet: View {
     @State private var bpm = ""
     @State private var trackNumber = ""
     @State private var discNumber = ""
+    @State private var existingArtwork: UIImage?
+    @State private var pickedArtworkData: Data?
+    @State private var pickedArtworkPreview: UIImage?
+    @State private var removeArtwork = false
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var importingImageFile = false
+    @State private var showsOnlineArtwork = false
     @State private var candidates: [MetadataCandidate] = []
     @State private var searching = false
     @State private var searchNote: String?
@@ -26,9 +37,17 @@ struct EditTagsSheet: View {
     @State private var error: String?
     @State private var editableFields = Set(MetadataField.allCases)
 
+    private var displayedArtwork: UIImage? {
+        if removeArtwork { return nil }
+        return pickedArtworkPreview ?? existingArtwork
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                if editableFields.contains(.artwork) {
+                    artworkSection
+                }
                 Section {
                     if editableFields.contains(.title) { TextField("Title", text: $title) }
                     if editableFields.contains(.artist) { TextField("Artist", text: $artist) }
@@ -76,24 +95,146 @@ struct EditTagsSheet: View {
                     Text("Sends only the title, artist, album and length. Tap a match to copy its values into the fields above, then check them before saving.")
                 }
             }
-            .navigationTitle(queueItemID == nil ? "Edit tags" : "Enter remaining tags")
+            .navigationTitle(queueItemID == nil ? L("Edit tags") : "Enter remaining tags")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await save() } }.disabled(saving || request == nil)
+                    Button(L("Save")) { Task { await save() } }.disabled(saving || request == nil)
                 }
             }
             .task { await load() }
+            .onChange(of: selectedPhoto) { _, item in
+                guard let item else { return }
+                Task {
+                    do {
+                        if let data = try await item.loadTransferable(type: Data.self) {
+                            applyPickedArtwork(data)
+                        } else {
+                            error = L("The selected photo could not be loaded.")
+                        }
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                    selectedPhoto = nil
+                }
+            }
+            .fileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
+                switch result {
+                case .success(let url):
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let data = try Data(contentsOf: url)
+                        applyPickedArtwork(data)
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                case .failure(let err):
+                    if (err as NSError).code != NSUserCancelledError {
+                        self.error = err.localizedDescription
+                    }
+                }
+            }
+            .sheet(isPresented: $showsOnlineArtwork) {
+                SongOnlineArtworkSheet(
+                    initialAlbum: album.nonBlank ?? song.album,
+                    initialArtist: artist.nonBlank ?? song.artist,
+                    initialYear: TagReader.year(year) ?? song.year
+                ) { data in
+                    applyPickedArtwork(data)
+                }
+            }
         }
+    }
+
+    @ViewBuilder
+    private var artworkSection: some View {
+        Section(L("Album Art")) {
+            HStack(spacing: Spacing.md) {
+                Group {
+                    if let image = displayedArtwork {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        ZStack {
+                            Color.secondary.opacity(0.14)
+                            Image(systemName: "photo")
+                                .font(.title2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                        Label(L("Choose from Photos"), systemImage: "photo.on.rectangle")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+
+                    Button {
+                        importingImageFile = true
+                    } label: {
+                        Label(L("Import from Files"), systemImage: "folder")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+
+                    Button {
+                        showsOnlineArtwork = true
+                    } label: {
+                        Label(L("Search online"), systemImage: "globe")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            .padding(.vertical, 4)
+
+            if pickedArtworkData != nil {
+                Button(L("Undo cover change")) {
+                    pickedArtworkData = nil
+                    pickedArtworkPreview = nil
+                    removeArtwork = false
+                }
+            } else if !removeArtwork && original.hasArtwork {
+                Button(L("Remove embedded cover"), role: .destructive) {
+                    removeArtwork = true
+                }
+            } else if removeArtwork {
+                Button(L("Keep original cover")) {
+                    removeArtwork = false
+                }
+            }
+        }
+    }
+
+    private func applyPickedArtwork(_ data: Data) {
+        guard let cg = ArtworkImageFacts.thumbnail(data, maxPixels: 600) else {
+            error = L("The selected image could not be decoded.")
+            return
+        }
+        error = nil
+        removeArtwork = false
+        pickedArtworkData = data
+        pickedArtworkPreview = UIImage(cgImage: cg)
     }
 
     private func load() async {
         let url = song.url
-        let tags = await Task.detached(priority: .utility) { TagReader.read(url) }.value
+        let loaded = await Task.detached(priority: .utility) { () -> (FileTags, UIImage?) in
+            let tags = TagReader.read(url)
+            let art = TagReader.artwork(url).flatMap { ArtworkImageFacts.thumbnail($0, maxPixels: 400) }.map { UIImage(cgImage: $0) }
+            return (tags, art)
+        }.value
         guard !Task.isCancelled else { return }
-        original = tags
-        let preview = MetadataCompleteness.applying(proposedRequest, to: tags)
+        original = loaded.0
+        existingArtwork = loaded.1
+        let preview = MetadataCompleteness.applying(proposedRequest, to: loaded.0)
         title = preview.title ?? song.title
         artist = preview.artist ?? ""
         album = preview.album ?? ""
@@ -102,6 +243,9 @@ struct EditTagsSheet: View {
         bpm = preview.bpmText ?? ""
         trackNumber = preview.trackNumber.map(String.init) ?? ""
         discNumber = preview.discNumber.map(String.init) ?? ""
+        if let proposedArt = proposedRequest?.artwork {
+            applyPickedArtwork(proposedArt)
+        }
         if let requestedFields {
             let missing = Set(MetadataCompleteness.missing(preview, fields: requestedFields))
             editableFields = missing.isEmpty ? requestedFields : missing
@@ -136,6 +280,11 @@ struct EditTagsSheet: View {
         if editableFields.contains(.bpm), let value = changed(bpm, original.bpmText) {
             guard let tempo = Int(value), plausibleBpm.contains(tempo) else { return nil }
             request.bpm = tempo
+        }
+        if let pickedArtworkData {
+            request.artwork = pickedArtworkData
+        } else if removeArtwork && original.hasArtwork {
+            request.clearArtwork = true
         }
         return request.hasChanges ? request : nil
     }
@@ -184,5 +333,137 @@ struct EditTagsSheet: View {
             self.error = error.localizedDescription
         }
         saving = false
+    }
+}
+
+/// Online cover search sheet inside Edit Tags using the app's existing ArtworkSearch providers
+/// (iTunes, MusicBrainz, Deezer and Wikimedia Commons).
+private struct SongOnlineArtworkSheet: View {
+    @State var queryAlbum: String
+    @State var queryArtist: String
+    let initialYear: Int
+    let onSelect: (Data) -> Void
+
+    @Environment(ArtworkFetcherStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var candidates: [ArtworkCandidate] = []
+    @State private var loading = false
+    @State private var preparingPreview = false
+    @State private var preview: ArtworkPreview?
+    @State private var errorMessage: String?
+
+    init(initialAlbum: String, initialArtist: String, initialYear: Int, onSelect: @escaping (Data) -> Void) {
+        _queryAlbum = State(initialValue: initialAlbum)
+        _queryArtist = State(initialValue: initialArtist)
+        self.initialYear = initialYear
+        self.onSelect = onSelect
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.md) {
+                    VStack(spacing: Spacing.sm) {
+                        TextField(L("Album"), text: $queryAlbum)
+                            .textFieldStyle(.roundedBorder)
+                        HStack(spacing: Spacing.sm) {
+                            TextField(L("Artist"), text: $queryArtist)
+                                .textFieldStyle(.roundedBorder)
+                            Button {
+                                Task { await runSearch() }
+                            } label: {
+                                Label(L("Search"), systemImage: "magnifyingglass")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(loading || queryAlbum.trimmed.isEmpty)
+                        }
+                    }
+
+                    if loading {
+                        HStack(spacing: Spacing.sm) {
+                            ProgressView()
+                            Text(L("Searching iTunes, MusicBrainz, Deezer and Wikimedia…"))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if candidates.isEmpty {
+                        Text(L("Nothing found online."))
+                            .foregroundStyle(.secondary)
+                            .font(.subheadline)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Spacing.sm)], spacing: Spacing.sm) {
+                            ForEach(candidates) { candidate in
+                                ArtworkCandidateTile(candidate: candidate) {
+                                    Task { await preparePreview(candidate) }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(Spacing.lg)
+            }
+            .disabled(preparingPreview)
+            .overlay {
+                if preparingPreview {
+                    ProgressView(L("Loading preview…"))
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.vertical, Spacing.md)
+                        .glassSurface(cornerRadius: 18, enabled: settings.glassEnabled)
+                }
+            }
+            .alert(L("Couldn’t load artwork"), isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+                Button("OK") { errorMessage = nil }
+            } message: {
+                Text(errorMessage ?? "")
+            }
+            .navigationTitle(L("Search Album Art"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Cancel")) { dismiss() }
+                }
+            }
+            .task {
+                if !queryAlbum.trimmed.isEmpty {
+                    await runSearch()
+                }
+            }
+            .sheet(item: $preview) { item in
+                ArtworkPreviewView(preview: item, saving: false) {
+                    onSelect(item.data)
+                    preview = nil
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    private func runSearch() async {
+        let albumName = queryAlbum.trimmed
+        guard !albumName.isEmpty else { return }
+        loading = true
+        candidates = await store.search.albumCovers(
+            album: albumName,
+            artist: queryArtist.nonBlank,
+            year: initialYear
+        )
+        loading = false
+    }
+
+    private func preparePreview(_ candidate: ArtworkCandidate) async {
+        guard !preparingPreview else { return }
+        preparingPreview = true
+        defer { preparingPreview = false }
+        do {
+            let bytes = try await store.search.imageData(candidate)
+            guard !Task.isCancelled else { return }
+            var checked = candidate
+            checked.image = ArtworkImageFacts.inspect(bytes)
+            preview = ArtworkPreview(candidate: checked, data: bytes)
+        } catch {
+            errorMessage = L("The full image could not be verified. Try another image.")
+        }
     }
 }

@@ -420,11 +420,18 @@ private struct NewPlaylistAlert: View {
 /// What the library knows about a song: its tags, its file, and its Spek audio analysis.
 struct SongDetailsSheet: View {
     let song: Song
+    @Environment(LibraryStore.self) private var library
     @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.dismiss) private var dismiss
     @State private var analysisResult: AudioAnalysisResult?
     @State private var analysisProgress: Double = 0
     @State private var analysisFailed = false
+    @State private var editingTags = false
+
+    private var liveSong: Song {
+        library.songs.first(where: { $0.id == song.id }) ?? song
+    }
 
     init(song: Song) {
         self.song = song
@@ -434,52 +441,71 @@ struct SongDetailsSheet: View {
     }
 
     var body: some View {
+        let current = liveSong
         NavigationStack {
             List {
                 Section {
                     HStack(spacing: Spacing.md) {
-                        SongArtworkView(song: song, maxPixels: 300)
+                        SongArtworkView(song: current, maxPixels: 300)
                             .frame(width: 80, height: 80)
                             .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(song.title).font(.headline).foregroundStyle(palette.onSurface)
-                            Text(song.artist).foregroundStyle(palette.onSurfaceVariant)
+                            Text(current.title).font(.headline).foregroundStyle(palette.onSurface)
+                            Text(current.artist).foregroundStyle(palette.onSurfaceVariant)
                         }
+                    }
+                    Button {
+                        editingTags = true
+                    } label: {
+                        Label(L("Edit Tags & Album Art"), systemImage: "square.and.pencil")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(palette.primary)
                     }
                 }.toolSectionAppearance()
 
                 AudioAnalysisSections(
-                    song: song,
+                    song: current,
                     externalResult: analysisResult,
                     externalProgress: analysisProgress,
                     externalFailed: analysisFailed
                 )
 
                 Section(L("Tags")) {
-                    row(L("Title"), song.title)
-                    row(L("Artist"), song.artist)
-                    row(L("Album"), song.album)
-                    row(L("Track"), song.trackNumber > 0 ? "\(song.trackNumber)" : nil)
-                    row(L("Disc"), song.discNumber > 0 ? "\(song.discNumber)" : nil)
-                    row(L("Year"), song.year > 0 ? "\(song.year)" : nil)
-                    row(L("Genre"), song.genre)
-                    row("BPM", song.bpm.map(String.init))
-                    row(L("Composer"), song.composer)
+                    row(L("Title"), current.title)
+                    row(L("Artist"), current.artist)
+                    row(L("Album"), current.album)
+                    row(L("Track"), current.trackNumber > 0 ? "\(current.trackNumber)" : nil)
+                    row(L("Disc"), current.discNumber > 0 ? "\(current.discNumber)" : nil)
+                    row(L("Year"), current.year > 0 ? "\(current.year)" : nil)
+                    row(L("Genre"), current.genre)
+                    row("BPM", current.bpm.map(String.init))
+                    row(L("Composer"), current.composer)
                 }.toolSectionAppearance()
                 Section(L("File")) {
-                    row(L("Duration"), formatDuration(song.durationMs))
-                    row(L("Format"), song.codec)
-                    row(L("Sample rate"), song.sampleRate > 0 ? String(format: "%.1f kHz", Double(song.sampleRate) / 1000) : nil)
-                    row(L("Bit rate"), song.bitrate > 0 ? "\(song.bitrate / 1000) kbps" : nil)
-                    row(L("Channels"), song.channels > 0 ? "\(song.channels)" : nil)
-                    row(L("Size"), song.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: song.fileSize, countStyle: .file) : nil)
-                    row(L("Path"), song.path)
+                    row(L("Duration"), formatDuration(current.durationMs))
+                    row(L("Format"), current.codec)
+                    row(L("Sample rate"), current.sampleRate > 0 ? String(format: "%.1f kHz", Double(current.sampleRate) / 1000) : nil)
+                    row(L("Bit rate"), current.bitrate > 0 ? "\(current.bitrate / 1000) kbps" : nil)
+                    row(L("Channels"), current.channels > 0 ? "\(current.channels)" : nil)
+                    row(L("Size"), current.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: current.fileSize, countStyle: .file) : nil)
+                    row(L("Path"), current.path)
                 }.toolSectionAppearance()
             }
             .modifier(ToolPageAppearance())
-            .navigationTitle(L("Music information"))
+            .navigationTitle(L("Info / Tags"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button(L("Done")) { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L("Edit")) { editingTags = true }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { dismiss() }
+                }
+            }
+            .sheet(isPresented: $editingTags) {
+                EditTagsSheet(song: current)
+                    .preferredColorScheme(themeScheme)
+            }
         }
         .task(id: song.id) {
             if let cached = SpekAudioAnalysisStore.shared.cachedResult(for: song) {

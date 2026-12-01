@@ -29,6 +29,7 @@ struct NowPlayingView: View {
     @State private var showsVisualizer = false
     @State private var showsAudioDetails = false
     @State private var showsSleepTimer = false
+    @State private var showsOptionsCard = false
     @GestureState private var artworkGestureActive = false
 
     private var artworkControls: PlayerBackdropPalette.ControlColors? {
@@ -170,6 +171,39 @@ struct NowPlayingView: View {
                     showsSleepTimer = false
                 }
                 .zIndex(20)
+            }
+            if showsOptionsCard, let current = state.currentSong {
+                let live = library.songs.first(where: { $0.id == current.id }) ?? current
+                NowPlayingOptionsOverlay(
+                    song: live,
+                    onQueue: { showsQueue = true },
+                    onPlaylist: { router.songsForPlaylist = [live] },
+                    onVisualizer: { showsVisualizer = true },
+                    onInfoTags: { router.songForDetails = live },
+                    onLyrics: { openLyrics() },
+                    onSleepTimer: { showsSleepTimer = true },
+                    onArtist: {
+                        if live.artistId != 0 && library.artist(live.artistId) != nil {
+                            close()
+                            router.select(.library)
+                            router.open(.artist(live.artistId))
+                        } else {
+                            reveal(live, album: false)
+                        }
+                    },
+                    onAlbum: {
+                        if live.albumId != 0 && library.album(live.albumId) != nil {
+                            close()
+                            router.select(.library)
+                            router.open(.album(live.albumId))
+                        } else {
+                            reveal(live, album: true)
+                        }
+                    },
+                    onDelete: { actions.songPendingDeletion = live },
+                    onDismiss: { showsOptionsCard = false }
+                )
+                .zIndex(22)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: actions.message)
@@ -339,67 +373,22 @@ struct NowPlayingView: View {
     }
 
     private func menu(width: CGFloat) -> some View {
-        let current = player.state.currentSong
-        let song = current.flatMap { c in library.songs.first(where: { $0.id == c.id }) ?? c }
-        let pinned = Set(settings.nowPlayingButtons)
-        let showQueue = !pinned.contains(.queue)
-        let showLyrics = !pinned.contains(.lyrics)
-        let showAddToPlaylist = !pinned.contains(.addToPlaylist)
-        let showSleepTimer = !pinned.contains(.sleepTimer)
-        let showVisualizer = !pinned.contains(.visualizer)
-        let showMusicInfo = !pinned.contains(.musicInfo)
-        return Menu {
-            if showQueue || showLyrics {
-                Section {
-                    if showQueue {
-                        Button { showsQueue = true } label: { Label(L("Queue"), systemImage: "list.bullet") }
-                    }
-                    if showLyrics {
-                        Button { openLyrics() } label: { Label(L("Lyrics"), systemImage: "quote.bubble") }
-                    }
-                }
-            }
-            if showAddToPlaylist {
-                Section {
-                    Button { if let song { router.songsForPlaylist = [song] } } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
-                }
-            }
-            if showSleepTimer || showVisualizer || showMusicInfo {
-                Section {
-                    if showSleepTimer {
-                        Button { showsSleepTimer = true } label: {
-                            Label(player.sleepTimerActive ? L("Sleep timer (on)") : L("Sleep timer"),
-                                  systemImage: player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz")
-                        }
-                    }
-                    if showVisualizer {
-                        Button { showsVisualizer = true } label: { Label(L("Visualizer"), systemImage: "waveform") }
-                    }
-                    if showMusicInfo {
-                        Button { router.songForDetails = song } label: { Label(L("Music information"), systemImage: "info.circle") }
-                    }
-                }
-            }
-            if let song {
-                Section {
-                    Button(role: .destructive) { actions.songPendingDeletion = song } label: {
-                        Label(L("Delete from device"), systemImage: "trash")
-                    }
-                }
-            }
+        let hasSong = player.state.currentSong != nil
+        return Button {
+            showsOptionsCard = true
         } label: {
             Image(systemName: PlayerButtonConstants.optionsSymbol)
                 .resizable().scaledToFit()
                 .frame(width: width * PlayerLayoutMetrics.secondaryIconW, height: width * PlayerLayoutMetrics.secondaryIconW)
                 .rotationEffect(.degrees(PlayerButtonConstants.optionsRotation))
                 .font(.system(size: PlayerButtonConstants.iconSize, weight: .black))
-                .foregroundStyle(playerInk.opacity(PlayerButtonConstants.iconOpacity))
+                .foregroundStyle(playerInk.opacity(showsOptionsCard ? 1 : PlayerButtonConstants.iconOpacity))
                 .frame(width: PlayerButtonConstants.touchSize, height: PlayerButtonConstants.touchSize)
                 .contentShape(Rectangle())
-        }.accessibilityIdentifier("nowPlayingMenu")
-        .menuStyle(.button)
-        .menuOrder(.fixed)
-        .disabled(song == nil)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("nowPlayingMenu")
+        .disabled(!hasSong)
         .accessibilityLabel(PlayerButtonConstants.optionsLabel)
     }
 

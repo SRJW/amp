@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 /// The Artwork Fetcher tool: albums without a cover and artists without a photo, each opening a
@@ -147,6 +148,7 @@ struct ArtworkPickerSheet: View {
     @State private var loading = true
     @State private var saving = false
     @State private var photo: PhotosPickerItem?
+    @State private var importingFile = false
     @State private var saveError: String?
     @State private var preview: ArtworkPreview?
     @State private var preparingPreview = false
@@ -158,8 +160,13 @@ struct ArtworkPickerSheet: View {
                     PhotosPicker(selection: $photo, matching: .images) {
                         Label("Choose from Photos", systemImage: "photo.on.rectangle")
                     }
+                    Button {
+                        importingFile = true
+                    } label: {
+                        Label("Import from Files", systemImage: "folder")
+                    }
                     Link(destination: webSearchURL) { Label("Search images in browser", systemImage: "magnifyingglass") }
-                    Text("Web results have their own usage rights. Choose a permitted image and import it from Photos.")
+                    Text("Web results have their own usage rights. Choose a permitted image and import it from Photos or Files.")
                         .font(.caption).foregroundStyle(.secondary)
                     if loading {
                         HStack { ProgressView(); Text("Searching iTunes, MusicBrainz, Deezer and Wikimedia…") }.font(.footnote)
@@ -196,6 +203,23 @@ struct ArtworkPickerSheet: View {
                         else { await apply(item.data) }
                         preview = nil
                     }
+                }
+            }
+            .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
+                switch result {
+                case .success(let url):
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let data = try Data(contentsOf: url)
+                        guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {
+                            saveError = "The selected image could not be decoded."
+                            return
+                        }
+                        preview = ArtworkPreview(candidate: nil, data: data)
+                    } catch { saveError = error.localizedDescription }
+                case .failure(let error):
+                    if (error as NSError).code != NSUserCancelledError { saveError = error.localizedDescription }
                 }
             }
             .onChange(of: photo) { _, item in
@@ -286,7 +310,7 @@ struct ArtworkPickerSheet: View {
     }
 }
 
-private struct ArtworkCandidateTile: View {
+struct ArtworkCandidateTile: View {
     let candidate: ArtworkCandidate
     let choose: () -> Void
     @Environment(ArtworkFetcherStore.self) private var store
