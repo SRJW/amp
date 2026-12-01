@@ -26,7 +26,7 @@ struct LibraryOverviewView: View {
         LibraryRootScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if case .available(let release) = releases.state {
-                    Button { router.open(.settingsPage(.about)) } label: {
+                    Button { router.open(.settingsPage(.updates)) } label: {
                         HStack(spacing: Spacing.md) {
                             Image(systemName: "arrow.down.circle.fill")
                                 .foregroundStyle(palette.primary)
@@ -119,6 +119,7 @@ struct LibraryOverviewView: View {
             }.padding(.vertical, Spacing.sm)
         }
         .refreshable { library.scan(force: true) }
+        .task { await releases.checkOnOpen() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
