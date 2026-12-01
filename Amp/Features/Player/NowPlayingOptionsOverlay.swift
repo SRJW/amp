@@ -2,7 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Floating native iOS 26 / iOS 27 Liquid Glass track card presented when tapping the 3-dots (`⋯`)
-/// button in Now Playing. Features cover header + favorite button and clean borderless 2-column rows.
+/// button in Now Playing. Sized intrinsically (`fixedSize(vertical: true)`), kept strictly inside
+/// safe areas, and using the exact existing icons across the app.
 struct NowPlayingOptionsOverlay: View {
     let song: Song
     let onQueue: () -> Void
@@ -63,23 +64,20 @@ struct NowPlayingOptionsOverlay: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            let height = geo.size.height
-            let bottomClearance = max(height * 0.25, 180)
+        ZStack {
+            Color.black.opacity(appeared ? 0.18 : 0.0)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { dismissAnimated() }
 
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(appeared ? 0.16 : 0.0)
-                    .ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture { dismissAnimated() }
-
-                glassCard
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, bottomClearance)
-                    .scaleEffect(appeared || reduceMotion ? 1.0 : 0.92, anchor: .bottom)
-                    .opacity(appeared ? 1.0 : 0.0)
-                    .offset(y: appeared || reduceMotion ? 0 : 12)
-            }
+            glassCard
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 24)
+                .padding(.top, 56)
+                .padding(.bottom, 40)
+                .scaleEffect(appeared || reduceMotion ? 1.0 : 0.93, anchor: .center)
+                .opacity(appeared ? 1.0 : 0.0)
+                .offset(y: appeared || reduceMotion ? 0 : 10)
         }
         .onAppear {
             if reduceMotion {
@@ -99,49 +97,44 @@ struct NowPlayingOptionsOverlay: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
 
-        return VStack(alignment: .leading, spacing: 14) {
-            // Header: Cover + Metadata + Favorite button
-            HStack(alignment: .top, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
+            // Header: Cover + Metadata + Existing AppleMusicFavoriteButton
+            HStack(alignment: .center, spacing: 14) {
                 SongArtworkView(song: current, maxPixels: 280)
-                    .frame(width: 82, height: 82)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(width: 74, height: 74)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(current.title)
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 16.5, weight: .bold))
                         .foregroundStyle(primaryInk)
                         .lineLimit(1)
 
                     if !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 14, weight: .regular))
+                            .font(.system(size: 13.5, weight: .regular))
                             .foregroundStyle(primaryInk.opacity(0.84))
                             .lineLimit(1)
                     }
 
                     if !trackSummary.isEmpty {
                         Text(trackSummary)
-                            .font(.system(size: 12.5, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(secondaryInk)
                             .lineLimit(1)
                     }
 
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.6)
+                    AppleMusicFavoriteButton(
+                        itemID: current.id,
+                        isFavorite: current.isFavorite,
+                        iconSize: 17,
+                        hitSize: 30,
+                        ink: primaryInk,
+                        reduceMotion: reduceMotion
+                    ) {
                         actions.toggleFavorite(current)
-                    } label: {
-                        Image(systemName: current.isFavorite ? "star.fill" : "star")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(current.isFavorite ? Color.yellow : primaryInk)
-                            .frame(width: 34, height: 28)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(colorScheme == .light ? Color.black.opacity(0.06) : Color.white.opacity(0.12))
-                            )
                     }
-                    .buttonStyle(.plain)
-                    .padding(.top, 2)
-                    .accessibilityLabel(L("Favorite"))
+                    .offset(x: -6)
                 }
 
                 Spacer(minLength: 0)
@@ -151,27 +144,23 @@ struct NowPlayingOptionsOverlay: View {
                 .fill(separatorInk)
                 .frame(height: 0.75)
 
-            // Primary 2-column actions directly on glass
-            VStack(spacing: 4) {
+            // Primary 2-column actions using exact existing app symbols
+            VStack(spacing: 2) {
                 HStack(spacing: 12) {
-                    actionItem(title: L("Delete"), icon: "trash", tint: destructiveInk, action: { runAndDismiss(onDelete) })
                     actionItem(title: L("Queue"), icon: "list.bullet", action: { runAndDismiss(onQueue) })
+                    actionItem(title: L("Add to playlist"), icon: "music.note.list", action: { runAndDismiss(onPlaylist) })
                 }
                 HStack(spacing: 12) {
-                    actionItem(title: L("Playlist"), icon: "plus", action: { runAndDismiss(onPlaylist) })
                     actionItem(title: L("Visualizer"), icon: "waveform", action: { runAndDismiss(onVisualizer) })
-                }
-                HStack(spacing: 12) {
-                    actionItem(title: L("Info / Tags"), icon: "info.circle", action: { runAndDismiss(onInfoTags) })
                     actionItem(title: L("Lyrics"), icon: "quote.bubble", action: { runAndDismiss(onLyrics) })
                 }
                 HStack(spacing: 12) {
+                    actionItem(title: L("Info / Tags"), icon: "info.circle", action: { runAndDismiss(onInfoTags) })
                     actionItem(
                         title: player.sleepTimerActive ? L("Sleep timer (on)") : L("Sleep timer"),
                         icon: player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz",
                         action: { runAndDismiss(onSleepTimer) }
                     )
-                    Color.clear.frame(maxWidth: .infinity, minHeight: 42)
                 }
             }
 
@@ -179,14 +168,21 @@ struct NowPlayingOptionsOverlay: View {
                 .fill(separatorInk)
                 .frame(height: 0.75)
 
-            // Navigation 2-column row (Artist & Album only)
+            // Navigation 2-column row using exact existing Go to Artist / Go to Album icons
             HStack(spacing: 12) {
                 actionItem(title: L("Artist"), icon: "music.mic", action: { runAndDismiss(onArtist) })
-                actionItem(title: L("Album"), icon: "opticaldisc", action: { runAndDismiss(onAlbum) })
+                actionItem(title: L("Album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
             }
+
+            Rectangle()
+                .fill(separatorInk)
+                .frame(height: 0.75)
+
+            // Destructive row at bottom
+            actionItem(title: L("Delete from device"), icon: "trash", tint: destructiveInk, action: { runAndDismiss(onDelete) })
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 18)
+        .padding(.vertical, 16)
         .glassSurface(cornerRadius: 30, enabled: settings.glassEnabled, interactive: false)
         .shadow(color: .black.opacity(colorScheme == .light ? 0.14 : 0.34), radius: 28, y: 12)
     }
@@ -197,23 +193,23 @@ struct NowPlayingOptionsOverlay: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.5)
             action()
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 11) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .medium))
+                    .font(.system(size: 16.5, weight: .medium))
                     .foregroundStyle(color)
-                    .frame(width: 24, alignment: .center)
+                    .frame(width: 22, alignment: .center)
 
                 Text(title)
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 15.5, weight: .medium))
                     .foregroundStyle(color)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.8)
 
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(FloatingControlPressStyle())

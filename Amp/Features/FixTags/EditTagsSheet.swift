@@ -187,7 +187,7 @@ struct EditTagsSheet: View {
                     Button {
                         showsOnlineArtwork = true
                     } label: {
-                        Label(L("Search online"), systemImage: "globe")
+                        Label(L("Search online"), systemImage: "magnifyingglass")
                             .font(.subheadline.weight(.medium))
                     }
                     .buttonStyle(.borderless)
