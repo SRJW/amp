@@ -45,7 +45,7 @@ struct EditTagsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                if editableFields.contains(.artwork) {
+                if queueItemID == nil {
                     artworkSection
                 }
                 Section {
