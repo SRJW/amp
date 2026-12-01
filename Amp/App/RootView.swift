@@ -454,13 +454,6 @@ struct SongDetailsSheet: View {
                             Text(current.artist).foregroundStyle(palette.onSurfaceVariant)
                         }
                     }
-                    Button {
-                        editingTags = true
-                    } label: {
-                        Label(L("Edit Tags & Album Art"), systemImage: "square.and.pencil")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.primary)
-                    }
                 }.toolSectionAppearance()
 
                 AudioAnalysisSections(
@@ -471,8 +464,6 @@ struct SongDetailsSheet: View {
                 )
 
                 Section(L("Tags")) {
-                    row(L("Title"), current.title)
-                    row(L("Artist"), current.artist)
                     row(L("Album"), current.album)
                     row(L("Track"), current.trackNumber > 0 ? "\(current.trackNumber)" : nil)
                     row(L("Disc"), current.discNumber > 0 ? "\(current.discNumber)" : nil)
@@ -492,11 +483,11 @@ struct SongDetailsSheet: View {
                 }.toolSectionAppearance()
             }
             .modifier(ToolPageAppearance())
-            .navigationTitle(L("Info / Tags"))
+            .navigationTitle(L("Info & tags"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Edit")) { editingTags = true }
+                    Button(L("Edit tags")) { editingTags = true }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Done")) { dismiss() }

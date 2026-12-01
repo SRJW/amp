@@ -202,6 +202,7 @@ struct NowPlayingView: View {
                             reveal(live, album: true)
                         }
                     },
+                    onShare: { router.share(live, actions: actions) },
                     onDelete: { actions.songPendingDeletion = live },
                     onDismiss: { showsOptionsCard = false }
                 )

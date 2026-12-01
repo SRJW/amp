@@ -16,6 +16,7 @@ struct NowPlayingOptionsOverlay: View {
     let onSleepTimer: () -> Void
     let onArtist: () -> Void
     let onAlbum: () -> Void
+    let onShare: () -> Void
     let onDelete: () -> Void
     let onDismiss: () -> Void
 
@@ -156,6 +157,24 @@ struct NowPlayingOptionsOverlay: View {
                 }
 
                 Spacer(minLength: 0)
+
+                // Share, top-right corner (same symbol as the library song menu).
+                VStack {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.5)
+                        runAndDismiss(onShare)
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(primaryInk)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    .accessibilityLabel(L("Share"))
+                    Spacer(minLength: 0)
+                }
+                .frame(height: 74)
             }
 
             Rectangle()
@@ -166,14 +185,14 @@ struct NowPlayingOptionsOverlay: View {
             VStack(spacing: 2) {
                 HStack(spacing: 12) {
                     actionItem(title: L("Queue"), icon: "list.bullet", action: { runAndDismiss(onQueue) })
-                    actionItem(title: L("Add to playlist"), icon: "music.note.list", action: { runAndDismiss(onPlaylist) })
+                    actionItem(title: L("Add to playlist"), icon: "text.badge.plus", action: { runAndDismiss(onPlaylist) })
                 }
                 HStack(spacing: 12) {
                     actionItem(title: L("Visualizer"), icon: "waveform", action: { runAndDismiss(onVisualizer) })
                     actionItem(title: L("Lyrics"), icon: "quote.bubble", action: { runAndDismiss(onLyrics) })
                 }
                 HStack(spacing: 12) {
-                    actionItem(title: L("Info / Tags"), icon: "info.circle", action: { runAndDismiss(onInfoTags) })
+                    actionItem(title: L("Info & tags"), icon: "info.circle", action: { runAndDismiss(onInfoTags) })
                     actionItem(
                         title: player.sleepTimerActive ? L("Sleep timer (on)") : L("Sleep timer"),
                         icon: player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz",
@@ -188,8 +207,8 @@ struct NowPlayingOptionsOverlay: View {
 
             // Navigation 2-column row using exact existing Go to Artist / Go to Album icons
             HStack(spacing: 12) {
-                actionItem(title: L("Artist"), icon: "music.mic", action: { runAndDismiss(onArtist) })
-                actionItem(title: L("Album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
+                actionItem(title: L("Go to artist"), icon: "person", action: { runAndDismiss(onArtist) })
+                actionItem(title: L("Go to album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
             }
 
             Rectangle()
