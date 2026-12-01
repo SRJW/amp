@@ -108,7 +108,13 @@ struct ArtworkSearch: Sendable {
         if all.isEmpty && !Task.isCancelled {
             all = await commons.search([query.artist, query.album, "album cover"].joined(separator: " "))
         }
-        all.sort { ($0.match?.score ?? 0) > ($1.match?.score ?? 0) }
+        all.sort {
+            let s0 = $0.match?.score ?? 0
+            let s1 = $1.match?.score ?? 0
+            if abs(s0 - s1) > 0.04 { return s0 > s1 }
+            if ($0.source == "Apple Music") != ($1.source == "Apple Music") { return $0.source == "Apple Music" }
+            return s0 > s1
+        }
         var urls = Set<String>(), fingerprints = Set<String>(), valid: [ArtworkCandidate] = []
         for candidate in all.filter({ urls.insert($0.url).inserted }).prefix(10) {
             guard !Task.isCancelled else { return [] }
@@ -120,9 +126,13 @@ struct ArtworkSearch: Sendable {
         }
         return valid.sorted {
             if $0.recommended != $1.recommended { return $0.recommended }
-            if ($0.match?.score ?? 0) != ($1.match?.score ?? 0) { return ($0.match?.score ?? 0) > ($1.match?.score ?? 0) }
             let left = min($0.image?.width ?? 0, $0.image?.height ?? 0)
             let right = min($1.image?.width ?? 0, $1.image?.height ?? 0)
+            let s0 = $0.match?.score ?? 0
+            let s1 = $1.match?.score ?? 0
+            // Among strong matches, always surface the highest-resolution cover (e.g. Apple Music 3000px/1400px over Deezer 1000px).
+            if abs(s0 - s1) <= 0.06 && left != right { return left > right }
+            if s0 != s1 { return s0 > s1 }
             return left == right ? $0.url < $1.url : left > right
         }
     }
@@ -135,14 +145,88 @@ struct ArtworkSearch: Sendable {
 
     private func iTunesAlbumCovers(_ query: AlbumArtworkQuery) async -> [ArtworkCandidate] {
         struct Response: Decodable {
-            struct Result: Decodable { var artworkUrl100: String?; var artworkUrl60: String?; var collectionName: String?; var artistName: String?; var releaseDate: String? }
+            struct Result: Decodable {
+                var collectionId: Int64?
+                var trackId: Int64?
+                var artworkUrl100: String?
+                var artworkUrl60: String?
+                var collectionName: String?
+                var collectionArtistName: String?
+                var trackName: String?
+                var artistName: String?
+                var releaseDate: String?
+            }
             var results: [Result]
         }
-        let term = [query.artist, query.album].joined(separator: " ")
-        guard let response = try? await fetchJSON(Response.self, requestURL("https://itunes.apple.com/search", [("term", term), ("entity", "album"), ("limit", "10")]), client: client) else { return [] }
-        return response.results.compactMap { item in
-            candidate((item.artworkUrl100 ?? item.artworkUrl60).map(ITunesProvider.upgradeArtwork), source: "Apple Music", query: query, album: item.collectionName, artist: item.artistName, date: item.releaseDate)
+
+        // Clean multi-artist credits ("DJ Snake, GASHI" -> "DJ Snake") and parenthetical tags
+        // ("4 Life (Habstrakt Remix)" -> "4 Life") so iTunes' strict keyword index never drops the release.
+        let rawArtist = primaryArtist(query.artist)
+        let leadArtist = rawArtist
+            .components(separatedBy: CharacterSet(charactersIn: ",;&/"))
+            .map(\.trimmed)
+            .first(where: { !$0.isEmpty }) ?? rawArtist
+        let cleanAlbum = AlbumArtworkMatching.base(stripFeaturing(query.album))
+
+        var searchTerms: [String] = []
+        let fullTerm = [rawArtist, query.album].filter { !$0.isBlank }.joined(separator: " ")
+        if !fullTerm.isEmpty { searchTerms.append(fullTerm) }
+        let cleanTerm = [leadArtist, cleanAlbum].filter { !$0.isBlank }.joined(separator: " ")
+        if !cleanTerm.isEmpty && !searchTerms.contains(where: { $0.caseInsensitiveCompare(cleanTerm) == .orderedSame }) {
+            searchTerms.append(cleanTerm)
         }
+        guard !searchTerms.isEmpty else { return [] }
+
+        let countries = ITunesProvider.storefronts
+        var allItems: [Response.Result] = []
+
+        await withTaskGroup(of: [Response.Result].self) { group in
+            for term in searchTerms {
+                for country in countries.prefix(2) {
+                    group.addTask {
+                        let url = requestURL("https://itunes.apple.com/search", [
+                            ("term", term), ("entity", "album"), ("limit", "15"), ("country", country)
+                        ])
+                        return (try? await fetchJSON(Response.self, url, client: self.client))?.results ?? []
+                    }
+                    group.addTask {
+                        let url = requestURL("https://itunes.apple.com/search", [
+                            ("term", term), ("entity", "song"), ("limit", "25"), ("country", country)
+                        ])
+                        return (try? await fetchJSON(Response.self, url, client: self.client))?.results ?? []
+                    }
+                }
+            }
+            for await batch in group {
+                allItems += batch
+            }
+        }
+
+        var seenCollections = Set<String>()
+        var found: [ArtworkCandidate] = []
+        for item in allItems {
+            guard let rawArt = item.artworkUrl100 ?? item.artworkUrl60 else { continue }
+            let upgraded = ITunesProvider.upgradeArtwork(rawArt)
+            let dedupKey = item.collectionId.map { "id:\($0)" } ?? upgraded
+            guard seenCollections.insert(dedupKey).inserted else { continue }
+            let resolvedArtist = item.collectionArtistName?.nonBlank ?? item.artistName
+            if let matched = candidate(upgraded, source: "Apple Music", query: query, album: item.collectionName, artist: resolvedArtist, date: item.releaseDate) {
+                found.append(matched)
+            } else if let trackTitle = item.trackName?.nonBlank,
+                      let collection = item.collectionName?.nonBlank,
+                      var trackMatch = AlbumArtworkMatching.match(query, album: trackTitle, artist: resolvedArtist ?? "", year: Int((item.releaseDate ?? "").prefix(4)) ?? 0) {
+                // Single/track tagged with track title as album (e.g. "4 Life (Habstrakt Remix)" -> album "Encore")
+                trackMatch = AlbumArtworkMatch(
+                    album: collection,
+                    artist: resolvedArtist ?? "",
+                    year: trackMatch.year,
+                    review: trackMatch.review.contains("Parent album cover") ? trackMatch.review : trackMatch.review + ["Parent album cover"],
+                    score: max(0.62, trackMatch.score - 0.08)
+                )
+                found.append(ArtworkCandidate(url: upgraded, source: "Apple Music", match: trackMatch))
+            }
+        }
+        return found
     }
 
     private func deezerAlbumCovers(_ query: AlbumArtworkQuery) async -> [ArtworkCandidate] {

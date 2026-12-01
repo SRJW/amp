@@ -248,10 +248,10 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(found.count, 1)
         XCTAssertEqual(found[0].id, "itunes_42")
         XCTAssertEqual(found[0].releaseDate, "2000-06-26")
-        XCTAssertEqual(found[0].coverArtUrl, "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ab/cd/ef/cover.jpg/3000x3000bb.jpg")
+        XCTAssertEqual(found[0].coverArtUrl, "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/ab/cd/ef/cover.jpg/3000x3000bb.jpeg")
         XCTAssertEqual(
-            ITunesProvider.upgradeArtwork("https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/11/22/33/art.tif/592x592bb.webp"),
-            "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/11/22/33/art.tif/3000x3000bb.jpg"
+            ITunesProvider.upgradeArtwork("https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/cb/96/b2/cb96b2a2-7882-ec90-7369-daf1d0b2213b/653738031824_Cover.jpg/592x592bb.webp"),
+            "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/cb/96/b2/cb96b2a2-7882-ec90-7369-daf1d0b2213b/653738031824_Cover.jpg/3000x3000bb.jpeg"
         )
     }
 

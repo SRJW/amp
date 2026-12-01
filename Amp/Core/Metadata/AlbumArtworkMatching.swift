@@ -33,8 +33,10 @@ enum AlbumArtworkMatching {
         var text = title.lowercased()
         text = Regex16("\\([^)]*(?:" + editions + ")[^)]*\\)").replacing(in: text, with: " ")
         text = Regex16("\\[[^\\]]*(?:" + editions + ")[^\\]]*\\]").replacing(in: text, with: " ")
+        text = Regex16("\\([^)]*\\bmixtape\\b[^)]*\\)").replacing(in: text, with: " ")
+        text = Regex16("\\[[^\\]]*\\bmixtape\\b[^\\]]*\\]").replacing(in: text, with: " ")
         text = Regex16("\\s*[-–:]\\s*(?:" + editions + ").*$").replacing(in: text, with: " ")
-        text = Regex16("\\s*[-–]\\s*(?:single|ep)$").replacing(in: text, with: " ")
+        text = Regex16("\\s*[-–]\\s*(?:single|ep|mixtape)$").replacing(in: text, with: " ")
         return normalize(text)
     }
     static func similarity(_ a: String, _ b: String) -> Double {
@@ -57,7 +59,19 @@ enum AlbumArtworkMatching {
         func artistBase(_ value: String) -> String {
             normalize(Regex16("(?i)\\s+(?:feat\\.?|ft\\.?|featuring)\\s+.*$").replacing(in: value, with: ""))
         }
-        let artistScore = knownArtist ? similarity(artistBase(query.artist), artistBase(artist)) : 0.5
+        func leadArtist(_ value: String) -> String {
+            let stripped = Regex16("(?i)\\s+(?:feat\\.?|ft\\.?|featuring)\\s+.*$").replacing(in: value, with: "")
+            let first = stripped.components(separatedBy: CharacterSet(charactersIn: ",;&/")).map(\.trimmed).first(where: { !$0.isEmpty }) ?? stripped
+            return normalize(first)
+        }
+        let artistScore: Double
+        if knownArtist {
+            let fullSim = similarity(artistBase(query.artist), artistBase(artist))
+            let leadSim = similarity(leadArtist(query.artist), leadArtist(artist))
+            artistScore = max(fullSim, leadSim * 0.94)
+        } else {
+            artistScore = 0.5
+        }
         guard titleScore >= 0.6, !knownArtist || artistScore >= 0.55 else { return nil }
         var review: [String] = []
         if titleScore < 0.95 { review.append("Check album title") }

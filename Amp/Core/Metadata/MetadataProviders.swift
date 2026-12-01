@@ -185,7 +185,7 @@ struct ITunesProvider: MetadataProvider {
     private static let artworkThumbSuffixRegex = try! NSRegularExpression(pattern: #"/\d+x\d+(?:bb|cc|sr|bf|ss)?(?:-\d+)?\.\w+$"#, options: [.caseInsensitive])
 
     /// Transforms an Apple Music / iTunes (`mzstatic.com`) thumbnail URL into its maximum square
-    /// JPEG rendition (`/3000x3000bb.jpg`), forcing `.jpg` (never `.webp`) while keeping `/thumb`
+    /// JPEG rendition (`/3000x3000bb.jpeg`), forcing JPEG (never `.webp`) while keeping `/thumb`
     /// so raw uncompressed studio masters (15 MB+ or non-square) are never requested.
     static func upgradeArtwork(_ url: String) -> String {
         let normalized = ArtworkSearch.normalizeImageUrl(url)
@@ -195,7 +195,7 @@ struct ITunesProvider: MetadataProvider {
                 in: normalized,
                 options: [],
                 range: nsRange,
-                withTemplate: "/3000x3000bb.jpg"
+                withTemplate: "/3000x3000bb.jpeg"
             )
         }
         return normalized

@@ -87,7 +87,7 @@ actor ArtworkCandidateCache {
     private let root: URL
     private let budget: Int
     private struct Record: Codable { let query: AlbumArtworkQuery; let date: Date; let candidates: [ArtworkCandidate] }
-    init(root: URL = LibraryPaths.cachesFolder.appendingPathComponent("artwork-search-v1"), budget: Int = ArtworkCandidateCache.maxBytes) {
+    init(root: URL = LibraryPaths.cachesFolder.appendingPathComponent("artwork-search-v2"), budget: Int = ArtworkCandidateCache.maxBytes) {
         self.root = root; self.budget = budget
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
@@ -110,7 +110,10 @@ actor ArtworkCandidateCache {
         }
         guard !Task.isCancelled else { return nil }
         let urlsToTry: [String]
-        if candidate.image == nil && candidate.url.hasSuffix("/3000x3000bb.jpg") {
+        if candidate.image == nil && candidate.url.hasSuffix("/3000x3000bb.jpeg") {
+            let fallback = String(candidate.url.dropLast("/3000x3000bb.jpeg".count)) + "/1500x1500bb.jpeg"
+            urlsToTry = [candidate.url, fallback]
+        } else if candidate.image == nil && candidate.url.hasSuffix("/3000x3000bb.jpg") {
             let fallback = String(candidate.url.dropLast("/3000x3000bb.jpg".count)) + "/1500x1500bb.jpg"
             urlsToTry = [candidate.url, fallback]
         } else {

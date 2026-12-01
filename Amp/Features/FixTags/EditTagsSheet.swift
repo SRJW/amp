@@ -137,9 +137,10 @@ struct EditTagsSheet: View {
                 }
             }
             .sheet(isPresented: $showsOnlineArtwork) {
+                let candidateAlbum = album.nonBlank ?? (isUsableTag(song.album) ? song.album : nil) ?? title.nonBlank ?? song.title
                 SongOnlineArtworkSheet(
-                    initialAlbum: album.nonBlank ?? song.album,
-                    initialArtist: artist.nonBlank ?? song.artist,
+                    initialAlbum: candidateAlbum,
+                    initialArtist: artist.nonBlank ?? (isUsableTag(song.artist) ? song.artist : ""),
                     initialYear: TagReader.year(year) ?? song.year
                 ) { data in
                     applyPickedArtwork(data)
