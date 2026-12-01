@@ -30,6 +30,7 @@ struct NowPlayingView: View {
     @State private var showsAudioDetails = false
     @State private var showsSleepTimer = false
     @State private var showsOptionsCard = false
+    @State private var optionsSourceFrame: CGRect = .zero
     @GestureState private var artworkGestureActive = false
 
     private var artworkControls: PlayerBackdropPalette.ControlColors? {
@@ -176,6 +177,7 @@ struct NowPlayingView: View {
                 let live = library.songs.first(where: { $0.id == current.id }) ?? current
                 NowPlayingOptionsOverlay(
                     song: live,
+                    sourceFrame: optionsSourceFrame,
                     onQueue: { showsQueue = true },
                     onPlaylist: { router.songsForPlaylist = [live] },
                     onVisualizer: { showsVisualizer = true },
@@ -387,6 +389,11 @@ struct NowPlayingView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { optionsSourceFrame = proxy.frame(in: .global) }
+                .onChange(of: proxy.frame(in: .global)) { _, new in optionsSourceFrame = new }
+        })
         .accessibilityIdentifier("nowPlayingMenu")
         .disabled(!hasSong)
         .accessibilityLabel(PlayerButtonConstants.optionsLabel)

@@ -6,6 +6,8 @@ import UIKit
 /// safe areas, and using the exact existing icons across the app.
 struct NowPlayingOptionsOverlay: View {
     let song: Song
+    /// Global frame of the ⋯ button the card morphs out of.
+    let sourceFrame: CGRect
     let onQueue: () -> Void
     let onPlaylist: () -> Void
     let onVisualizer: () -> Void
@@ -25,6 +27,15 @@ struct NowPlayingOptionsOverlay: View {
     @Environment(\.playerReduceMotion) private var reduceMotion
 
     @State private var appeared = false
+    @State private var cardFrame: CGRect = .zero
+
+    /// Unit-point of the ⋯ button inside the card, so the card grows out of (and back into) it.
+    private var morphAnchor: UnitPoint {
+        guard cardFrame.width > 1, cardFrame.height > 1, sourceFrame != .zero else { return UnitPoint(x: 0.5, y: 1.0) }
+        let x = (sourceFrame.midX - cardFrame.minX) / cardFrame.width
+        let y = (sourceFrame.midY - cardFrame.minY) / cardFrame.height
+        return UnitPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1.4))
+    }
 
     private var liveSong: Song {
         library.songs.first(where: { $0.id == song.id }) ?? song
@@ -75,15 +86,22 @@ struct NowPlayingOptionsOverlay: View {
                 .padding(.horizontal, 24)
                 .padding(.top, 56)
                 .padding(.bottom, 40)
-                // Same morph as the native menu: grows out of the ⋯ button (bottom-centre).
-                .scaleEffect(appeared || reduceMotion ? 1.0 : 0.12, anchor: UnitPoint(x: 0.5, y: 1.0))
+                .background(GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { cardFrame = proxy.frame(in: .global) }
+                        .onChange(of: proxy.frame(in: .global)) { _, new in cardFrame = new }
+                })
+                // Native menu morph: starts at the size of the ⋯ button, anchored on it, and
+                // expands with a springy overshoot while the content blurs/fades in.
+                .scaleEffect(appeared || reduceMotion ? 1.0 : 0.16, anchor: morphAnchor)
+                .blur(radius: appeared || reduceMotion ? 0 : 10)
                 .opacity(appeared ? 1.0 : 0.0)
         }
         .onAppear {
             if reduceMotion {
                 appeared = true
             } else {
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.74)) {
                     appeared = true
                 }
             }
@@ -225,7 +243,7 @@ struct NowPlayingOptionsOverlay: View {
             onDismiss()
             completion?()
         } else {
-            withAnimation(.easeIn(duration: 0.2)) {
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.95)) {
                 appeared = false
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {

@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
@@ -26,6 +27,8 @@ struct EditTagsSheet: View {
     @State private var existingArtwork: UIImage?
     @State private var pickedArtworkData: Data?
     @State private var pickedArtworkPreview: UIImage?
+    @State private var existingArtworkInfo: String?
+    @State private var pickedArtworkInfo: String?
     @State private var removeArtwork = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var importingImageFile = false
@@ -196,6 +199,20 @@ struct EditTagsSheet: View {
             }
             .padding(.vertical, 4)
 
+            if let info = existingArtworkInfo {
+                LabeledContent(L("Current cover"), value: info)
+                    .font(.footnote)
+                    .foregroundStyle(removeArtwork ? .tertiary : .secondary)
+            } else if !original.hasArtwork {
+                LabeledContent(L("Current cover"), value: L("None"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            if pickedArtworkData != nil, let info = pickedArtworkInfo {
+                LabeledContent(L("New cover"), value: info)
+                    .font(.footnote.weight(.semibold))
+            }
+
             if pickedArtworkData != nil {
                 Button(L("Undo cover change")) {
                     pickedArtworkData = nil
@@ -223,18 +240,31 @@ struct EditTagsSheet: View {
         removeArtwork = false
         pickedArtworkData = data
         pickedArtworkPreview = UIImage(cgImage: cg)
+        pickedArtworkInfo = Self.artworkSummary(data)
+    }
+
+    /// "1400 × 1400 · 412 KB" for an encoded image, so covers can be compared by size and weight.
+    nonisolated private static func artworkSummary(_ data: Data) -> String? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+        return "\(w) × \(h) · \(size)"
     }
 
     private func load() async {
         let url = song.url
-        let loaded = await Task.detached(priority: .utility) { () -> (FileTags, UIImage?) in
+        let loaded = await Task.detached(priority: .utility) { () -> (FileTags, UIImage?, String?) in
             let tags = TagReader.read(url)
-            let art = TagReader.artwork(url).flatMap { ArtworkImageFacts.thumbnail($0, maxPixels: 400) }.map { UIImage(cgImage: $0) }
-            return (tags, art)
+            let data = TagReader.artwork(url)
+            let art = data.flatMap { ArtworkImageFacts.thumbnail($0, maxPixels: 400) }.map { UIImage(cgImage: $0) }
+            return (tags, art, data.flatMap(Self.artworkSummary))
         }.value
         guard !Task.isCancelled else { return }
         original = loaded.0
         existingArtwork = loaded.1
+        existingArtworkInfo = loaded.2
         let preview = MetadataCompleteness.applying(proposedRequest, to: loaded.0)
         title = preview.title ?? song.title
         artist = preview.artist ?? ""
