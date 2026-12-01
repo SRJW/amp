@@ -388,9 +388,32 @@ private struct NowPlayingSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
+    @AppStorage(PlayerControlPreferences.waveformScaleKey) private var waveformScale = 1.0
+    @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
+    @AppStorage(PlayerControlPreferences.glassWaveformKey) private var glassWaveform = false
+    @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
     var body: some View {
         SettingsPage {
             PlayerBackgroundSettingsLink()
+            SettingsGroup(L("Size & style")) {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text("\(L("Waveform size")) · \(Int((waveformScale * 100).rounded()))%")
+                    Slider(value: $waveformScale, in: PlayerControlPreferences.scaleRange, step: 0.05)
+                }.padding(Spacing.lg)
+                Divider().padding(.leading, Spacing.lg)
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text("\(L("Button size")) · \(Int((buttonScale * 100).rounded()))%")
+                    Slider(value: $buttonScale, in: PlayerControlPreferences.scaleRange, step: 0.05)
+                }.padding(Spacing.lg)
+                Divider().padding(.leading, Spacing.lg)
+                Toggle(L("Glass waveform"), isOn: $glassWaveform).padding(Spacing.lg)
+                Divider().padding(.leading, Spacing.lg)
+                Toggle(L("Glass buttons"), isOn: $glassButtons).padding(Spacing.lg)
+                Divider().padding(.leading, Spacing.lg)
+                Button(L("Restore size & style")) {
+                    waveformScale = 1; buttonScale = 1; glassWaveform = false; glassButtons = false
+                }.padding(Spacing.lg)
+            }
             SettingsGroup(L("Action buttons")) {
                         VStack(spacing: 0) {
                             ForEach(0..<NowPlayingActionButton.slotCount, id: \.self) { slot in

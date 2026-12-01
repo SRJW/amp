@@ -143,6 +143,7 @@ struct SearchView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("library.search.sort") private var sort = "relevance"
     @State private var playlistMatchSongIDs: Set<Int64> = []
     @State private var artistMatchSongIDs: Set<Int64> = []
@@ -251,6 +252,12 @@ struct SearchView: View {
                     }
                 }
             }.padding(.vertical, Spacing.md)
+            // Results fade and settle instead of popping while typing or switching filters.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: search.query.trimmed.isEmpty)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: search.type)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: search.artists.isEmpty)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: search.albums.isEmpty)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: search.selecting)
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {

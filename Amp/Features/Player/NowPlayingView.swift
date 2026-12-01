@@ -560,9 +560,10 @@ struct NowPlayingView: View {
         let playIntent = state.isPlaying || state.status == .buffering
         let inset: CGFloat = 10 // Match the existing waveform's horizontal inset.
         let centres = PlayerLayoutMetrics.transportCentresW
-        let outer = width * PlayerLayoutMetrics.outerDiameterW
-        let inner = width * PlayerLayoutMetrics.innerDiameterW
-        let main = width * PlayerLayoutMetrics.playDiameterW
+        let scale = PlayerControlPreferences.clamped(buttonScale)
+        let outer = width * PlayerLayoutMetrics.outerDiameterW * scale
+        let inner = width * PlayerLayoutMetrics.innerDiameterW * scale
+        let main = width * PlayerLayoutMetrics.playDiameterW * scale
         // Stable slots keep every centre fixed while the main circle animates in size.
         let slots: [CGFloat] = [outer, inner, main, inner, outer]
         let gaps: [CGFloat] = (0..<4).map { index -> CGFloat in
@@ -577,7 +578,7 @@ struct NowPlayingView: View {
             transport("backward.fill", identifier: "nowPlayingPreviousTrack", label: "Previous track", size: inner, action: { player.skipToPreviousItem() })
                 .frame(width: inner)
             Spacer(minLength: 0).frame(width: gaps[1])
-            transport(playIntent ? "pause.fill" : "play.fill", identifier: "nowPlayingPlayPause", label: playIntent ? "Pause" : "Play", size: width * (playIntent ? PlayerLayoutMetrics.pauseDiameterW : PlayerLayoutMetrics.playDiameterW), action: { player.togglePlayPause() })
+            transport(playIntent ? "pause.fill" : "play.fill", identifier: "nowPlayingPlayPause", label: playIntent ? "Pause" : "Play", size: width * scale * (playIntent ? PlayerLayoutMetrics.pauseDiameterW : PlayerLayoutMetrics.playDiameterW), action: { player.togglePlayPause() })
                 .frame(width: main, height: main)
             Spacer(minLength: 0).frame(width: gaps[2])
             transport("forward.fill", identifier: "nowPlayingNextTrack", label: "Next track", size: inner, action: next)
@@ -594,11 +595,14 @@ struct NowPlayingView: View {
 
     private var themedControls: Bool { settings.customTheme != nil || settings.theme == .artwork }
 
+    @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
+    @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
+
     private func transport(_ symbol: String, identifier: String, label: String, size: CGFloat, action: @escaping () -> Void) -> some View {
         let isSeek = symbol.hasPrefix("seek.")
         let circleOpacity = settings.playerBackground.buttonOpacity.clamped(0, 1)
         let baseFill: Color = artworkControls?.buttonFill ?? (themedControls ? palette.filledButton : .black)
-        let iconColor: Color = circleOpacity < 0.35
+        let iconColor: Color = glassButtons ? playerInk : circleOpacity < 0.35
             ? (artworkControls?.accentInk ?? playerInk)
             : (artworkControls?.buttonIcon ?? (themedControls ? palette.onFilledButton : .white))
         let circleFill: Color = baseFill.opacity(circleOpacity)
@@ -624,7 +628,8 @@ struct NowPlayingView: View {
                 .font(.system(size: size * 0.43, weight: .black))
                 .foregroundStyle(iconColor)
                 .frame(width: size, height: size)
-                .background(circleFill, in: Circle())
+                .background { if !glassButtons { Circle().fill(circleFill) } }
+                .glassIf(glassButtons, in: Circle(), interactive: true)
                 .frame(minWidth: isSeek ? PlayerButtonConstants.seekTouchSize : PlayerButtonConstants.touchSize,
                        minHeight: PlayerButtonConstants.touchSize)
                 .contentShape(Rectangle())
@@ -713,6 +718,8 @@ private struct ProgressSection<Controls: View>: View {
     @Environment(\.playerReduceMotion) private var reduceMotion
     @Environment(\.playerInMotion) private var playerInMotion
     @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
+    @AppStorage(PlayerControlPreferences.waveformScaleKey) private var waveformScale = 1.0
+    @AppStorage(PlayerControlPreferences.glassWaveformKey) private var glassWaveform = false
     @State private var previewMs: Int64?
     @State private var levels: [Float]?
     @State private var levelsSongID: Int64?
@@ -736,8 +743,10 @@ private struct ProgressSection<Controls: View>: View {
                                         guard player.state.currentEntry?.id == entryID else { return }
                                         player.seek(to: target)
                                     }, referenceStyle: true, scrollsWithPlayback: waveformMode == PlayerWaveformMode.scrolling.rawValue,
-                                    barHeight: geometry.size.height,
+                                    barHeight: geometry.size.height * PlayerControlPreferences.clamped(waveformScale),
                                     referenceInk: controlColors?.accentInk)
+                        .frame(height: geometry.size.height * PlayerControlPreferences.clamped(waveformScale))
+                        .glassIf(glassWaveform, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .id(entryID)
                         .transition(reduceMotion ? .opacity : .modifier(
                             active: WaveformArrival(amount: 0), identity: WaveformArrival(amount: 1)))

@@ -100,6 +100,7 @@ enum TagWriter {
             case .mp3: try ID3Writer.rewrite(source, request, into: output)
             case .mp4: try MP4Writer.rewrite(source, request, into: output)
             case .flac: try FLACWriter.rewrite(source, request, into: output)
+            case .wav: try RIFFWriter.rewrite(source, request, into: output)
             case .other(let ext): throw TagWriteError.unsupportedFormat(ext.isEmpty ? "unknown" : ext)
             }
         }
@@ -116,7 +117,7 @@ enum TagWriter {
     }
 
     enum Format: Equatable {
-        case mp3, mp4, flac
+        case mp3, mp4, flac, wav
         case other(String)
     }
 
@@ -127,6 +128,7 @@ enum TagWriter {
         case "mp3": return .mp3
         case "m4a", "mp4", "aac", "alac", "m4b": return head.ascii(4, 4) == "ftyp" ? .mp4 : .other(ext)
         case "flac": return .flac
+        case "wav", "wave": return head.ascii(0, 4) == "RIFF" ? .wav : .other(ext)
         default: return .other(ext)
         }
     }
@@ -766,5 +768,112 @@ enum FLACWriter {
         return Data.be32(3) + Data.be32(mime.count) + mime + Data.be32(0)
             + Data.be32(size.width) + Data.be32(size.height) + Data.be32(24) + Data.be32(0)
             + Data.be32(image.count) + image
+    }
+}
+
+// MARK: - WAV
+
+/// Rewrites a WAV's metadata: an embedded "id3 " chunk (ID3v2.4, with artwork) plus a matching
+/// LIST/INFO chunk for players that only read INFO. Audio and every other chunk are copied as is.
+enum RIFFWriter {
+    static func rewrite(_ source: ByteSource, _ request: TagWriteRequest, into output: FileHandle) throws {
+        let head = source.read(12, at: 0)
+        guard head.ascii(0, 4) == "RIFF", head.ascii(8, 4) == "WAVE" else {
+            throw TagWriteError.unsupportedFormat("wav (not a RIFF/WAVE file)")
+        }
+        // The current tags (id3 first, INFO as fallback) are the base the request is applied to.
+        var frames: [ID3Writer.Frame] = []
+        var offset: UInt64 = 12
+        var kept: [(offset: UInt64, length: UInt64)] = []
+        while offset + 8 <= source.size {
+            let header = source.read(8, at: offset)
+            let id = header.ascii(0, 4)
+            let size = UInt64(header.uint32LE(4))
+            let body = offset + 8
+            let padded = size + (size % 2)
+            let end = min(body + padded, source.size)
+            if id.lowercased() == "id3 " {
+                frames = try existingFrames(source, body: body, size: size)
+            } else if id == "LIST", source.read(4, at: body).ascii(0, 4) == "INFO" {
+                // Replaced below.
+            } else {
+                kept.append((offset, end - offset))
+            }
+            offset = body + padded
+        }
+        let base = RIFFTags.read(source).tags
+        if frames.isEmpty { frames = seed(from: base) }
+        frames = ID3Writer.apply(request, to: frames)
+        let id3Body = ID3Writer.tag(frames)
+        let info = infoChunk(applying: request, to: base)
+
+        try output.write(contentsOf: Data("RIFF".utf8) + Data.le32(0) + Data("WAVE".utf8))
+        var total = 4
+        for chunk in kept {
+            try TagWriter.copyRest(source, from: chunk.offset, to: chunk.offset + chunk.length, into: output)
+            total += Int(chunk.length)
+        }
+        var tail = Data()
+        tail.append(chunk("id3 ", id3Body))
+        if !info.isEmpty { tail.append(chunk("LIST", Data("INFO".utf8) + info)) }
+        try output.write(contentsOf: tail)
+        total += tail.count
+        try output.seek(toOffset: 4)
+        try output.write(contentsOf: Data.le32(total))
+    }
+
+    private static func chunk(_ id: String, _ body: Data) -> Data {
+        var data = Data(id.utf8) + Data.le32(body.count) + body
+        if body.count % 2 == 1 { data.append(0) }
+        return data
+    }
+
+    private static func existingFrames(_ source: ByteSource, body: UInt64, size: UInt64) throws -> [ID3Writer.Frame] {
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        FileManager.default.createFile(atPath: temp.path, contents: nil)
+        let out = try FileHandle(forWritingTo: temp)
+        try TagWriter.copyRest(source, from: body, to: min(body + size, source.size), into: out)
+        try out.close()
+        let input = try FileHandle(forReadingFrom: temp)
+        defer { try? input.close() }
+        return try ID3Writer.readFrames(ByteSource(file: input)).frames
+    }
+
+    private static func seed(from tags: FileTags) -> [ID3Writer.Frame] {
+        var request = TagWriteRequest()
+        request.title = tags.title
+        request.artist = tags.artist
+        request.album = tags.album
+        request.year = tags.year
+        request.genre = tags.genres.isEmpty ? nil : tags.genres.joined(separator: "; ")
+        request.trackNumber = tags.trackNumber
+        return request.hasChanges ? ID3Writer.apply(request, to: []) : []
+    }
+
+    private static func infoChunk(applying request: TagWriteRequest, to tags: FileTags) -> Data {
+        func text(_ change: TagWriteRequest.TextChange, _ current: String?) -> String? {
+            switch change {
+            case .keep: return current
+            case .remove: return nil
+            case .set(let value): return value.trimmed
+            }
+        }
+        var fields: [(String, String?)] = [
+            ("INAM", text(request.change(request.title, cleared: request.clearTitle), tags.title)),
+            ("IART", text(request.change(request.artist, cleared: request.clearArtist), tags.artist)),
+            ("IPRD", text(request.change(request.album, cleared: request.clearAlbum), tags.album)),
+        ]
+        let date = request.clearYear ? nil : (request.dateValue ?? tags.dateText ?? tags.year.map(String.init))
+        fields.append(("ICRD", date))
+        let genres = request.clearGenre ? nil : (request.genres ?? (tags.genres.isEmpty ? nil : tags.genres))
+        fields.append(("IGNR", genres?.joined(separator: "; ")))
+        fields.append(("ITRK", (request.trackNumber ?? tags.trackNumber).map(String.init)))
+        var data = Data()
+        for (id, value) in fields {
+            guard let value, !value.isEmpty else { continue }
+            data.append(chunk(id, Data(value.utf8) + Data([0])))
+        }
+        return data
     }
 }

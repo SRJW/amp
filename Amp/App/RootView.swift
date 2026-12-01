@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// Persistent section stacks, full player and tools share the same bottom navigation.
 struct RootView: View {
+    @State private var whatsNewTag: String?
     @Environment(AppSettings.self) private var settings
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerController.self) private var player
@@ -182,6 +183,13 @@ struct RootView: View {
             AppUpdatePrompt(release: release, checker: releases)
                 .preferredColorScheme(themeScheme)
         }
+        .sheet(item: Binding(get: {
+            settings.introductionCompleted && releases.prompt == nil && !router.showsNowPlaying ? whatsNewTag.map { WhatsNewItem(tag: $0) } : nil
+        }, set: { if $0 == nil, let tag = whatsNewTag { WhatsNewNotes.markSeen(tag); whatsNewTag = nil } })) { item in
+            WhatsNewSheet(tag: item.tag) { WhatsNewNotes.markSeen(item.tag); whatsNewTag = nil }
+                .preferredColorScheme(themeScheme)
+        }
+        .task { whatsNewTag = WhatsNewNotes.pending(installed: AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:])) }
 
     }
 
