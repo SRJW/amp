@@ -28,7 +28,7 @@ final class AlbumArtworkTests: XCTestCase {
         XCTAssertEqual(facts.height, 800)
         XCTAssertNil(ArtworkImageFacts.inspect(Data("not an image".utf8)))
         XCTAssertNil(ArtworkImageFacts.inspect(try image(width: 32, height: 32)))
-        XCTAssertNil(ArtworkImageFacts.inspect(Data(repeating: 0, count: 3 * 1024 * 1024 + 1)))
+        XCTAssertNil(ArtworkImageFacts.inspect(Data(repeating: 0, count: ArtworkHTTPClient.maxImageBytes + 1)))
     }
 
     func testSearchFiltersUnrelatedAlbumsAndReusesPersistentVerifiedResultsOffline() async throws {

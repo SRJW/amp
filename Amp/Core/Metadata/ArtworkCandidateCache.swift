@@ -62,8 +62,8 @@ struct ArtworkImageFacts: Codable, Hashable, Sendable {
         ] as CFDictionary)
     }
 
-    static func inspect(_ data: Data, maxBytes: Int = 3 * 1024 * 1024) -> ArtworkImageFacts? {
-        guard !data.isEmpty, data.count <= maxBytes,
+    static func inspect(_ data: Data) -> ArtworkImageFacts? {
+        guard !data.isEmpty, data.count <= ArtworkHTTPClient.maxImageBytes,
               let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               CGImageSourceGetCount(source) == 1,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -84,7 +84,6 @@ struct ArtworkImageFacts: Codable, Hashable, Sendable {
 actor ArtworkCandidateCache {
     static let shared = ArtworkCandidateCache()
     static let maxBytes = 64 * 1024 * 1024
-    static let maxCandidateBytes = ArtworkHTTPClient.maxImageBytes
     private let root: URL
     private let budget: Int
     private struct Record: Codable { let query: AlbumArtworkQuery; let date: Date; let candidates: [ArtworkCandidate] }
@@ -100,13 +99,13 @@ actor ArtworkCandidateCache {
     }
     func data(for candidate: ArtworkCandidate) -> Data? {
         let file = imageURL(candidate)
-        guard let bytes = try? Data(contentsOf: file), let facts = ArtworkImageFacts.inspect(bytes, maxBytes: Self.maxCandidateBytes),
+        guard let bytes = try? Data(contentsOf: file), let facts = ArtworkImageFacts.inspect(bytes),
               candidate.image == nil || candidate.image == facts else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
         return bytes
     }
     func validate(_ candidate: ArtworkCandidate, client: any HTTPClient) async -> ArtworkCandidate? {
-        if let bytes = data(for: candidate), let facts = ArtworkImageFacts.inspect(bytes, maxBytes: Self.maxCandidateBytes) {
+        if let bytes = data(for: candidate), let facts = ArtworkImageFacts.inspect(bytes) {
             var result = candidate; result.image = facts; return result
         }
         guard !Task.isCancelled else { return nil }
@@ -121,7 +120,7 @@ actor ArtworkCandidateCache {
             guard let url = URL(string: targetURL), url.scheme == "https", !Task.isCancelled,
                   let (bytes, response) = try? await client.get(url, headers: ["User-Agent": metadataUserAgent]),
                   response.statusCode == 200, !Task.isCancelled,
-                  let facts = ArtworkImageFacts.inspect(bytes, maxBytes: Self.maxCandidateBytes) else { continue }
+                  let facts = ArtworkImageFacts.inspect(bytes) else { continue }
             // An already-previewed candidate must never silently become a different image.
             guard candidate.image == nil || candidate.image == facts else { return nil }
             var result = candidate
