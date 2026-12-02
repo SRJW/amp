@@ -53,6 +53,12 @@ jobs:
         DEVICE_TYPE=$(xcrun simctl list runtimes available -j | jq -r --arg runtime "$RUNTIME" '
           .runtimes[] | select(.identifier == $runtime)
           | [.supportedDeviceTypes[] | select(.productFamily == "iPhone")] | last | .identifier')
+        if [ "${{ inputs.scope }}" = "alphabet" ]; then
+          ALPHABET_DEVICE_TYPE=$(xcrun simctl list runtimes available -j | jq -r --arg runtime "$RUNTIME" '
+            .runtimes[] | select(.identifier == $runtime)
+            | [.supportedDeviceTypes[] | select(.name == "iPhone 13 Pro")] | first | .identifier // empty')
+          if [ -n "$ALPHABET_DEVICE_TYPE" ]; then DEVICE_TYPE="$ALPHABET_DEVICE_TYPE"; fi
+        fi
         echo "Creating $DEVICE_TYPE on $RUNTIME"
         DEVICE=$(xcrun simctl create "CI UI iPhone" "$DEVICE_TYPE" "$RUNTIME")
         echo "UI_SIMULATOR_ID=$DEVICE" >> "$GITHUB_ENV"
