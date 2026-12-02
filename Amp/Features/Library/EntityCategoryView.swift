@@ -3,6 +3,7 @@ import SwiftUI
 /// Existing album/artist/playlist cards live inside one category scaffold.
 struct EntityCategoryView: View {
     let category: LibraryCategory
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(LibraryStore.self) private var library
     @Environment(LibraryActions.self) private var actions
     @Environment(AppRouter.self) private var router
@@ -136,6 +137,7 @@ struct EntityCategoryView: View {
             }
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)
         .task(id: loadKey) {
             await computeEntities()
         }
@@ -150,7 +152,7 @@ struct EntityCategoryView: View {
             selecting: selecting,
             shuffle: { remember(); actions.playShuffled(tracks) },
             play: { remember(); actions.playInOrder(tracks) },
-            search: { showsSearch = true; focused = true },
+            search: openSearch,
             select: { selecting.toggle(); if !selecting { selected.removeAll() } },
             options: {
                 Picker("Sort by", selection: $sort) {
@@ -160,17 +162,28 @@ struct EntityCategoryView: View {
                 Button("Import music", systemImage: "plus") { router.showsImporter = true }
             },
             isSearching: showsSearch,
-            searchContent: {
+            searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: "Search \(category.title.lowercased())", focused: $focused,
-                                     close: { focused = false; showsSearch = false; query = "" },
-                                     historyScope: "browse." + category.title.lowercased())
+                                     close: closeSearch,
+                                     historyScope: "browse." + category.title.lowercased(), morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "browse." + category.title.lowercased()) { query = $0; focused = true }
                     }
                 }
             }
         )
+    }
+
+    private func openSearch() {
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = true }
+        focused = true
+    }
+
+    private func closeSearch() {
+        focused = false
+        query = ""
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = false }
     }
 
     private func computeEntities() async {

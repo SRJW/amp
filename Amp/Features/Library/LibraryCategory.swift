@@ -83,7 +83,9 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
     var showsTitle = true
     var isSearching = false
     var filtersActive = false
-    @ViewBuilder var searchContent: () -> SearchContent
+    @ViewBuilder var searchContent: (Namespace.ID) -> SearchContent
+    @Namespace private var searchMorph
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -94,23 +96,27 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: Spacing.sm) {
-                if showsTitle {
-                    Text(L(title))
-                        .font(.system(size: 34, weight: .bold))
-                        .foregroundStyle(palette.onSurface)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("sectionBrowseTitle")
+            if !showsTitle || !isSearching {
+                HStack(alignment: .center, spacing: Spacing.sm) {
+                    if showsTitle {
+                        Text(L(title))
+                            .font(.system(size: 34, weight: .bold))
+                            .foregroundStyle(palette.onSurface)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("sectionBrowseTitle")
+                    }
+                    Spacer(minLength: 8)
+                    topUtilityCapsule
                 }
-                Spacer(minLength: 8)
-                topUtilityCapsule
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             if showsTitle {
                 if isSearching {
-                    searchContent()
+                    searchContent(searchMorph)
+                        .transition(.opacity)
                 } else {
                     Button(action: search) {
                         HStack(spacing: 8) {
@@ -128,6 +134,7 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
                         .background(pillFill, in: Capsule())
                         .contentShape(Capsule())
                     }
+                    .modifier(SearchFieldMorph(namespace: reduceMotion ? nil : searchMorph))
                     .buttonStyle(FloatingControlPressStyle())
                     .accessibilityLabel(L("Search"))
                     .accessibilityIdentifier("sectionSearchButton")
@@ -175,6 +182,7 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
             }
         }
         .padding(.horizontal, Spacing.gutter)
+        .animation(SearchPresentation.animation(reduceMotion: reduceMotion), value: isSearching)
     }
 
     private var topUtilityCapsule: some View {
@@ -244,7 +252,7 @@ extension CategoryHeader where SearchContent == EmptyView {
         self.showsTitle = showsTitle
         self.isSearching = isSearching
         self.filtersActive = filtersActive
-        self.searchContent = { EmptyView() }
+        self.searchContent = { _ in EmptyView() }
     }
 }
 

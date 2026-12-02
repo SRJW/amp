@@ -225,6 +225,8 @@ jobs:
         path: dist
         run-id: ${{ env.IPA_SOURCE_RUN }}
         github-token: ${{ github.token }}
+    - name: Verify release publication safeguards
+      run: python3 -m unittest discover -s Tools/tests -p 'test_publish_ipa.py'
     - name: Publish a direct IPA download
       env:
         GH_TOKEN: ${{ github.token }}
@@ -246,6 +248,7 @@ jobs:
     - .github/actions/setup-ios/**
     - Tools/report_app_size.py
     - Tools/publish_ipa.sh
+    - Tools/tests/test_publish_ipa.py
     - Tools/restore_source_timestamps.py
     - Tools/patch_ipa_for_flarestore.sh
     - Tools/verify_flarestore_patch.py

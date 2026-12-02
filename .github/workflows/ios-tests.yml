@@ -6,7 +6,7 @@ on:
         description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
         type: choice
         default: full
-        options: [full, audit, audit-units, audit-ui]
+        options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -98,6 +98,32 @@ jobs:
             selection+=("-only-testing:AmpInteractionTests/LibraryInteractionTests/$test")
           done
         fi
+        if [ "${{ inputs.scope }}" = "updates" ]; then
+          selection=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates)
+        fi
+        if [ "${{ inputs.scope }}" = "search-ui" ] || [ "${{ inputs.scope }}" = "search-updates" ]; then
+          selection=(
+            -only-testing:AmpInteractionTests/LibraryInteractionTests/testCategorySearchCollapsesHeaderAndRestoresIt
+            -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
+          )
+          if [ "${{ inputs.scope }}" = "search-updates" ]; then
+            selection+=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates)
+          fi
+          xcrun simctl io "$UI_SIMULATOR_ID" recordVideo --codec=h264 build/search-interactions.mp4 > build/search-recording.log 2>&1 &
+          record_pid=$!
+          stop_recording() {
+            kill -INT "$record_pid" >/dev/null 2>&1 || true
+            for attempt in {1..8}; do
+              if ! kill -0 "$record_pid" >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            kill -TERM "$record_pid" >/dev/null 2>&1 || true
+            sleep 1
+            kill -KILL "$record_pid" >/dev/null 2>&1 || true
+            wait "$record_pid" || true
+          }
+          trap stop_recording EXIT
+        fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
           -destination "id=$UI_SIMULATOR_ID" -resultBundlePath build/InteractionResults.xcresult \
@@ -110,7 +136,7 @@ jobs:
       if: always()
       run: python3 Tools/report_native_interactions.py build/ui-tests.log
     - name: Boot a clean simulator for the complete unit suite
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.simulator-build.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.simulator-build.outcome == 'success' }}
       id: unit-simulator
       run: |
         xcrun simctl shutdown "$UI_SIMULATOR_ID" >/dev/null 2>&1 || true
@@ -119,13 +145,16 @@ jobs:
         xcrun simctl boot "$DEVICE"
         xcrun simctl bootstatus "$DEVICE" -b > build/unit-boot.log 2>&1
     - name: Run unit, artwork and regression tests
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && steps.unit-simulator.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.unit-simulator.outcome == 'success' }}
       run: |
         set -o pipefail
         selection=(-only-testing:AmpTests)
         if [ "${{ inputs.scope }}" != "full" ]; then
           # BPM inference is untouched: AutoMix work was explicitly deferred.
           selection+=(-skip-testing:AmpTests/TempoTests)
+        fi
+        if [ "${{ inputs.scope }}" = "updates" ] || [ "${{ inputs.scope }}" = "search-updates" ]; then
+          selection=(-only-testing:AmpTests/ReleaseAndDiscoveryTests)
         fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
           -destination "id=$SIMULATOR_ID" -resultBundlePath build/TestResults.xcresult CODE_SIGNING_ALLOWED=NO "${selection[@]}" -parallel-testing-enabled NO \
@@ -190,7 +219,7 @@ jobs:
       run: |
         results=()
         if [ "${{ inputs.scope }}" != "audit-units" ]; then results+=(build/InteractionResults.xcresult); fi
-        if [ "${{ inputs.scope }}" != "audit-ui" ]; then results+=(build/TestResults.xcresult); fi
+        if [ "${{ inputs.scope }}" != "audit-ui" ] && [ "${{ inputs.scope }}" != "search-ui" ]; then results+=(build/TestResults.xcresult); fi
         python3 Tools/report_ci_tests.py "${results[@]}"
     - name: Upload test results and performance measurements
       if: always()
@@ -201,6 +230,8 @@ jobs:
           build/InteractionResults.xcresult
           build/TestResults.xcresult
           build/ui-tests.log
+          build/search-interactions.mp4
+          build/search-recording.log
           build/tests.log
           build/simulator-build.log
           build/ui-boot.log

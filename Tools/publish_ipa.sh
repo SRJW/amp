@@ -9,6 +9,11 @@ ipa=${1:-dist/amp.ipa}
 [[ "$IPA_BUILD_NUMBER" =~ ^[0-9]+$ ]]
 [[ "$IPA_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
 test -s "$ipa"
+# Normal deliveries must appear in GitHub's Latest release endpoint. Preview
+# builds can still opt in explicitly; holding a candidate draft remains separate.
+IPA_PRERELEASE=${IPA_PRERELEASE:-false}
+[[ "$IPA_PRERELEASE" == 'true' || "$IPA_PRERELEASE" == 'false' ]]
+export IPA_PRERELEASE
 tag="v1.1.${IPA_BUILD_NUMBER}"
 asset_name="amp-${tag}.ipa"
 temporary=$(mktemp -d)
@@ -36,9 +41,8 @@ else
   retry_gh gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$IPA_SOURCE_SHA" >/dev/null
 fi
 
-# Check recent releases (including drafts) without paginating 100+ old releases.
-release_id=$(retry_gh gh api "repos/$GH_REPO/releases?per_page=30" \
-  --jq ".[] | select(.tag_name == \"$tag\") | .id")
+# Resolve this exact version, even when older drafts fill the first list page.
+release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null || true)
 if [ -z "$release_id" ]; then
   python3 - "$temporary/release.json" <<'PY'
 import json, os, sys
@@ -54,7 +58,7 @@ else:
 with open(sys.argv[1], 'w') as output:
     json.dump(dict(tag_name='v1.1.' + number, target_commitish=source,
                    name='amp v1.1.' + number, body=body,
-                   draft=True, prerelease=True), output)
+                   draft=True, prerelease=os.environ['IPA_PRERELEASE'] == 'true'), output)
 PY
   release_id=$(retry_gh gh api --method POST "repos/$GH_REPO/releases" --input "$temporary/release.json" --jq '.id')
 fi
@@ -88,8 +92,13 @@ assert asset['state'] == 'uploaded' and asset['size'] == ipa.stat().st_size
 if asset.get('digest'):
     assert asset['digest'] == 'sha256:' + hashlib.sha256(ipa.read_bytes()).hexdigest()
 PY
-if [ "${IPA_KEEP_DRAFT:-false}" != 'true' ] && [ "$(gh api "repos/$GH_REPO/releases/$release_id" --jq '.draft')" = 'true' ]; then
-  gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false >/dev/null
+if [ "${IPA_KEEP_DRAFT:-false}" = 'true' ]; then
+  printf 'Candidate %s remains a draft pending verification.\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
+else
+  latest=false
+  if [ "$IPA_PRERELEASE" = 'false' ]; then latest=true; fi
+  gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+    -F draft=false -F prerelease="$IPA_PRERELEASE" -f make_latest="$latest" >/dev/null
+  printf '[Download %s directly](https://github.com/%s/releases/download/%s/%s)\n' \
+    "$asset_name" "$GH_REPO" "$tag" "$asset_name" >> "$GITHUB_STEP_SUMMARY"
 fi
-printf '[Download %s directly](https://github.com/%s/releases/download/%s/%s)\n' \
-  "$asset_name" "$GH_REPO" "$tag" "$asset_name" >> "$GITHUB_STEP_SUMMARY"

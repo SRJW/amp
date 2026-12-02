@@ -113,6 +113,104 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         XCTAssertNil(current.prompt)
     }
 
+    @MainActor func testForegroundFindsNewReleaseWithoutVisitingUpdatesAndDoesNotRepeatDismissedPrompt() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let current = release("v1.0-beta"), newer = release("v1.0-beta.2")
+        var now = Date()
+        let client = ChangingUpdateHTTP(payload: try JSONEncoder().encode([current]))
+        let checker = ReleaseChecker(client: client, installed: current.tag_name, defaults: defaults,
+                                     animated: false, clock: { now }, automaticChecksEnabled: true)
+        await checker.checkOnOpen()
+        XCTAssertEqual(checker.state, .current)
+        await client.replace(try JSONEncoder().encode([newer]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval - 1)
+        await checker.checkInForeground()
+        XCTAssertNil(checker.prompt)
+        now.addTimeInterval(1)
+        await checker.checkInForeground()
+        XCTAssertEqual(checker.prompt, newer)
+        let count = await client.count
+        XCTAssertEqual(count, 2)
+        checker.promptDidAppear(newer)
+        checker.dismissPrompt()
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await checker.checkInForeground()
+        XCTAssertNil(checker.prompt)
+        XCTAssertEqual(checker.state, .available(newer))
+    }
+
+    @MainActor func testUnseenPendingPromptTracksNewestReleaseWithoutReplacingVisibleSheet() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var now = Date()
+        let first = release("v1.0-beta.2"), next = release("v1.0-beta.3"), latest = release("v1.0-beta.4")
+        let client = ChangingUpdateHTTP(payload: try JSONEncoder().encode([first]))
+        let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults,
+                                     animated: false, clock: { now }, automaticChecksEnabled: true)
+        await checker.checkOnOpen()
+        XCTAssertEqual(checker.prompt, first)
+        await client.replace(try JSONEncoder().encode([next]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await checker.checkInForeground()
+        XCTAssertEqual(checker.prompt, next, "A user returning to Library must see the newest pending version")
+        checker.promptDidAppear(next)
+        await client.replace(try JSONEncoder().encode([latest]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await checker.checkInForeground()
+        XCTAssertEqual(checker.prompt, next, "An already visible update sheet must stay stable")
+    }
+
+    @MainActor func testManualRequestAlreadyInFlightStillPreparesLibraryPrompt() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let client = DeferredUpdateHTTP()
+        let update = release("v1.0-beta.2")
+        let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults, animated: false)
+        let request = Task { await checker.check(manual: true) }
+        await client.waitForRequest()
+        await checker.checkOnOpen()
+        XCTAssertNil(checker.prompt)
+        await client.respond(try JSONEncoder().encode([update]))
+        await request.value
+        XCTAssertEqual(checker.prompt, update, "Detection must queue the prompt independently of which screen started the request")
+    }
+
+    @MainActor func testCachedReleaseIsRevalidatedBeforeLibraryOfferAndNotConsumedUntilPresented() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let update = release("v1.0-beta.2")
+        let payload = try JSONEncoder().encode([update])
+        defaults.set(payload, forKey: "amp.releases.SRJW.amp.releases")
+        let client = DeferredUpdateHTTP()
+        let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults, animated: false)
+        let request = Task { await checker.checkOnOpen() }
+        await client.waitForRequest()
+        XCTAssertNil(checker.prompt, "Revalidate the cache before offering an update that may have been withdrawn")
+        await client.respond(payload)
+        await request.value
+        XCTAssertEqual(checker.prompt, update, "A pending sheet must survive until Library can present it")
+    }
+
+    @MainActor func testCancelledActivationCanRetryImmediatelyWithoutReportingNetworkFailure() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let update = release("v1.0-beta.2")
+        let client = ChangingUpdateHTTP(payload: try JSONEncoder().encode([update]), cancelFirst: true)
+        let checker = ReleaseChecker(client: client, installed: "v1.0-beta", defaults: defaults, animated: false)
+        await checker.checkOnOpen()
+        XCTAssertEqual(checker.state, .idle)
+        await checker.checkOnOpen()
+        XCTAssertEqual(checker.prompt, update)
+        let count = await client.count
+        XCTAssertEqual(count, 2)
+    }
+
     func testAmpReleaseOffersDirectIPAAndComparesBuildNumbers() throws {
         let tag = "v0.1.0-amp.25"
         let url = try XCTUnwrap(URL(string: "https://github.com/SRJW/amp/releases/download/\(tag)/amp.ipa"))
@@ -144,5 +242,40 @@ private actor ReleaseHTTP: HTTPClient {
     func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
         count += 1
         return (payload, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Retry-After": "120"])!)
+    }
+}
+
+private actor ChangingUpdateHTTP: HTTPClient {
+    var payload: Data
+    var cancelFirst: Bool
+    private(set) var count = 0
+    init(payload: Data, cancelFirst: Bool = false) { self.payload = payload; self.cancelFirst = cancelFirst }
+    func replace(_ data: Data) { payload = data }
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        count += 1
+        if cancelFirst { cancelFirst = false; throw URLError(.cancelled) }
+        return (payload, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+private actor DeferredUpdateHTTP: HTTPClient {
+    private var response: CheckedContinuation<(Data, HTTPURLResponse), Error>?
+    private var started: CheckedContinuation<Void, Never>?
+    private var url: URL?
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        self.url = url
+        return try await withCheckedThrowingContinuation { continuation in
+            response = continuation
+            started?.resume(); started = nil
+        }
+    }
+    func waitForRequest() async {
+        if response != nil { return }
+        await withCheckedContinuation { started = $0 }
+    }
+    func respond(_ data: Data) {
+        guard let url, let response else { preconditionFailure("No pending release request") }
+        self.response = nil
+        response.resume(returning: (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!))
     }
 }

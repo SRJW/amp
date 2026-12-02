@@ -2,6 +2,45 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates() {
+        let app = launch("updates-library")
+        let notice = app.staticTexts["An update is available"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 30), "Library must offer a new release without navigating to Settings or Updates")
+        XCTAssertTrue(app.staticTexts["Library update fixture"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Automatic update notice from Library"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Skip for now"].tap()
+        XCTAssertTrue(app.staticTexts["Library"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.library"].tap()
+        XCTAssertFalse(notice.exists, "Dismissing the update must suppress further prompts in this session")
+    }
+
+    @MainActor func testCategorySearchCollapsesHeaderAndRestoresIt() {
+        let app = launch("songs")
+        let title = app.staticTexts["sectionBrowseTitle"]
+        let search = app.buttons["sectionSearchButton"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 30))
+        XCTAssertTrue(title.exists)
+        let navigation = app.buttons["appSection.library"].frame
+        search.tap()
+        let field = app.textFields["sectionSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        dismissKeyboardIntroduction(in: app)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [collapsed], timeout: 5), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Back to Library"].exists, "Search must retire the navigation bar, not leave an empty back-button row")
+        let active = XCTAttachment(screenshot: app.screenshot())
+        active.name = "Search replaces the category header"; active.lifetime = .keepAlways; add(active)
+        app.buttons["searchCloseButton"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midY, navigation.midY, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midX, navigation.midX, accuracy: 0.5)
+    }
+
+
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
         let menu = app.buttons["appMenu"]

@@ -18,7 +18,9 @@ struct InteractionProbeView: View {
     var body: some View {
         @Bindable var router = router
         Group {
-            if page == "introduction" {
+            if page == "updates-library" {
+                UpdateLibraryInteractionProbe()
+            } else if page == "introduction" {
                 IntroductionInteractionProbe()
             } else if page == "player" || page == "player-reduced-motion" || page == "player-artwork" || page == "player-light" || page == "player-dark" {
                 PlayerInteractionProbe(reduceMotion: page == "player-reduced-motion", withArtwork: page == "player-artwork",
@@ -52,6 +54,38 @@ struct InteractionProbeView: View {
                 NavigationStack { TransitionStudioRow(collection: .album(42)) }
             }
         }
+    }
+}
+
+private struct UpdateLibraryInteractionProbe: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(AppRouter.self) private var router
+    @State private var checker: ReleaseChecker?
+
+    var body: some View {
+        Group {
+            if let checker { RootView(releases: checker) }
+            else { ProgressView() }
+        }
+        .task {
+            guard checker == nil else { return }
+            settings.introductionCompleted = true
+            router.activate(.library)
+            let defaults = UserDefaults(suiteName: "amp-update-probe." + UUID().uuidString)!
+            let release = AppRelease(id: 999, tag_name: "v999.0.0", name: "Library update fixture", body: "Automatic update from Library",
+                                     html_url: URL(string: "https://github.com/SRJW/amp/releases/tag/v999.0.0")!,
+                                     draft: false, prerelease: true,
+                                     assets: [.init(name: "amp.ipa", browser_download_url: URL(string: "https://github.com/SRJW/amp/releases/download/v999.0.0/amp.ipa")!)])
+            checker = ReleaseChecker(client: UpdateProbeHTTP(payload: try! JSONEncoder().encode([release])),
+                                     installed: "v1.0.0", defaults: defaults, animated: false, automaticChecksEnabled: true)
+        }
+    }
+}
+
+private struct UpdateProbeHTTP: HTTPClient {
+    let payload: Data
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        (payload, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }
 

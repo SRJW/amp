@@ -9,6 +9,7 @@ struct AllSongsView: View {
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -141,6 +142,7 @@ struct AllSongsView: View {
                 emptyMessage: scopedSongs.isEmpty ? L("No songs found.") : L("No songs match these filters."),
                 emptyIcon: "music.note",
                 isLoading: effectiveSongs == nil,
+                searchPresented: showsSearch,
                 palette: palette,
                 colorScheme: colorScheme,
                 artworkChangeVersion: artworkVersion,
@@ -194,6 +196,7 @@ struct AllSongsView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)
         .onChange(of: router.showsNowPlaying) { _, shown in if shown { dismissSearchKeyboard() } }
         .task(id: browseTaskKey) {
             let sortMode = LibrarySort(rawValue: sort) ?? .title
@@ -308,7 +311,7 @@ struct AllSongsView: View {
             selecting: selecting,
             shuffle: { dismissSearchKeyboard(); actions.playShuffled(results ?? [], source: playbackSource) },
             play: { dismissSearchKeyboard(); actions.playInOrder(results ?? [], source: playbackSource) },
-            search: { showsSearch = true; searchFocused = true },
+            search: openSearch,
             select: { selecting.toggle(); if !selecting { selected.removeAll() } },
             options: {
                 Picker(L("Sort by"), selection: $sort) {
@@ -328,10 +331,10 @@ struct AllSongsView: View {
             },
             isSearching: showsSearch,
             filtersActive: showsFilters || hasFilters,
-            searchContent: {
+            searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,
-                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs")
+                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs", morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "songs") { query = $0; searchFocused = true }
                     }
@@ -449,5 +452,14 @@ struct AllSongsView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func closeSearch() { dismissSearchKeyboard(); query = ""; showsSearch = false }
+    private func openSearch() {
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = true }
+        searchFocused = true
+    }
+
+    private func closeSearch() {
+        dismissSearchKeyboard()
+        query = ""
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = false }
+    }
 }

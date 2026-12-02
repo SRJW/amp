@@ -45,6 +45,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
     let emptyMessage: String
     let emptyIcon: String
     let isLoading: Bool
+    var searchPresented = false
     let palette: AppPalette
     let colorScheme: ColorScheme
     let artworkChangeVersion: Int
@@ -73,6 +74,7 @@ struct NativeSongTableView<Header: View>: UIViewControllerRepresentable {
             emptyMessage: emptyMessage,
             emptyIcon: emptyIcon,
             isLoading: isLoading,
+            searchPresented: searchPresented,
             palette: palette,
             typography: NativeTypography(typeface: settings?.typeface ?? .system, bold: settings?.boldText == true || legibilityWeight == .bold, sizeCategory: sizeCategory, locale: locale),
             colorScheme: colorScheme,
@@ -104,6 +106,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private let spinner = UIActivityIndicatorView(style: .medium)
     private let tableAccessibilityID: String
 
+    private var searchPresented = false
     private var rows: [NativeSongRow] = []
     private var sections: [NativeSongSection] = []
     private var rowIndexPaths: [IndexPath] = []
@@ -218,6 +221,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         emptyMessage: String,
         emptyIcon: String,
         isLoading: Bool,
+        searchPresented: Bool,
         palette: AppPalette,
         typography: NativeTypography = NativeTypography(),
         colorScheme: ColorScheme,
@@ -229,6 +233,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         onToggleSelect: @escaping (Song) -> Void,
         onRefresh: @escaping () -> Void
     ) {
+        let searchChanged = self.searchPresented != searchPresented
+        self.searchPresented = searchPresented
         let rowsChanged = self.rows != rows
         let headersChanged = self.showsSectionHeaders != showsSectionHeaders
         let structureChanged = rowsChanged
@@ -280,7 +286,14 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
 
         headerHost.rootView = NativeHostedHeader(content: header, palette: palette, typography: typography)
         emptyLabel.font = typography.font(15, style: .subheadline)
-        layoutHeaderIfNeeded(force: false)
+        if searchChanged && !UIAccessibility.isReduceMotionEnabled {
+            UIView.animate(withDuration: SearchPresentation.duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                self.layoutHeaderIfNeeded(force: false)
+                self.tableView.layoutIfNeeded()
+            }
+        } else {
+            layoutHeaderIfNeeded(force: false)
+        }
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 
         if structureChanged {

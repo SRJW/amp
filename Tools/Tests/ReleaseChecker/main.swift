@@ -66,6 +66,31 @@ private struct CIReleaseHTTP: HTTPClient {
         precondition(requests == [URL(string: "https://api.github.com/repos/SRJW/amp/releases?per_page=30")!])
         let reopened = ReleaseChecker(client: client, installed: "v0.1.0-amp.35", defaults: defaults, animated: false)
         precondition(reopened.state == .available(update))
+        // A release published while Library remains open is detected without opening Updates.
+        let pollingSuite = "amp-release-poll." + UUID().uuidString
+        let pollingDefaults = UserDefaults(suiteName: pollingSuite)!
+        defer { pollingDefaults.removePersistentDomain(forName: pollingSuite) }
+        var now = Date()
+        let changing = ChangingReleaseHTTP(try JSONEncoder().encode([update]))
+        let polling = ReleaseChecker(client: changing, installed: update.tag_name, defaults: pollingDefaults,
+                                     animated: false, clock: { now }, automaticChecksEnabled: true)
+        await polling.checkOnOpen()
+        precondition(polling.state == .current && polling.prompt == nil)
+        await changing.replace(try JSONEncoder().encode([versionedUpdate]))
+        now.addTimeInterval(ReleaseChecker.foregroundInterval - 1)
+        await polling.checkInForeground()
+        precondition(polling.prompt == nil)
+        now.addTimeInterval(1)
+        await polling.checkInForeground()
+        precondition(polling.prompt == versionedUpdate)
+        let pollingCount = await changing.count
+        precondition(pollingCount == 2)
+        polling.promptDidAppear(versionedUpdate)
+        polling.dismissPrompt()
+        now.addTimeInterval(ReleaseChecker.foregroundInterval)
+        await polling.checkInForeground()
+        precondition(polling.prompt == nil, "The same update must not nag after dismissal")
+
         // Verify that the current public GitHub response actually passes the app's decoder and filter.
         let live = ReleaseChecker(client: CIReleaseHTTP(token: ProcessInfo.processInfo.environment["AMP_CI_GITHUB_TOKEN"]),
                                   installed: "v0.1.0-amp.1", defaults: defaults, animated: false)
@@ -74,5 +99,16 @@ private struct CIReleaseHTTP: HTTPClient {
             fatalError("Live GitHub release detection failed: \(live.state)")
         }
         print("Release detection passed: migrated endpoint, cache, version comparison, URL validation and live \(release.tag_name)")
+    }
+}
+
+private actor ChangingReleaseHTTP: HTTPClient {
+    var payload: Data
+    private(set) var count = 0
+    init(_ payload: Data) { self.payload = payload }
+    func replace(_ data: Data) { payload = data }
+    func get(_ url: URL, headers: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        count += 1
+        return (payload, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }
