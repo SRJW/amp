@@ -84,7 +84,7 @@ struct NowPlayingOptionsOverlay: View {
 
             glassCard
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 44)
                 .padding(.top, 56)
                 .padding(.bottom, 40)
                 .background(GeometryReader { proxy in
@@ -116,29 +116,29 @@ struct NowPlayingOptionsOverlay: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 8) {
             // Header: Cover + Metadata + Existing AppleMusicFavoriteButton
-            HStack(alignment: .center, spacing: 14) {
+            HStack(alignment: .center, spacing: 11) {
                 SongArtworkView(song: current, maxPixels: 280)
-                    .frame(width: 74, height: 74)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(current.title)
-                        .font(.system(size: 16.5, weight: .bold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(primaryInk)
                         .lineLimit(1)
 
                     if !subtitle.isEmpty {
                         Text(subtitle)
-                            .font(.system(size: 13.5, weight: .regular))
+                            .font(.system(size: 12.5, weight: .regular))
                             .foregroundStyle(primaryInk.opacity(0.84))
                             .lineLimit(1)
                     }
 
                     if !trackSummary.isEmpty {
                         Text(trackSummary)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(secondaryInk)
                             .lineLimit(1)
                     }
@@ -174,7 +174,7 @@ struct NowPlayingOptionsOverlay: View {
                     .accessibilityLabel(L("Share"))
                     Spacer(minLength: 0)
                 }
-                .frame(height: 74)
+                .frame(height: 60)
             }
 
             Rectangle()
@@ -183,15 +183,15 @@ struct NowPlayingOptionsOverlay: View {
 
             // Primary 2-column actions using exact existing app symbols
             VStack(spacing: 2) {
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     actionItem(title: L("Queue"), icon: "list.bullet", action: { runAndDismiss(onQueue) })
                     actionItem(title: L("Add to playlist"), icon: "text.badge.plus", action: { runAndDismiss(onPlaylist) })
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     actionItem(title: L("Visualizer"), icon: "waveform", action: { runAndDismiss(onVisualizer) })
                     actionItem(title: L("Lyrics"), icon: "quote.bubble", action: { runAndDismiss(onLyrics) })
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     actionItem(title: L("Info & tags"), icon: "info.circle", action: { runAndDismiss(onInfoTags) })
                     actionItem(
                         title: player.sleepTimerActive ? L("Sleep timer (on)") : L("Sleep timer"),
@@ -218,9 +218,9 @@ struct NowPlayingOptionsOverlay: View {
             // Destructive row at bottom
             actionItem(title: L("Delete from device"), icon: "trash", tint: destructiveInk, action: { runAndDismiss(onDelete) })
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .glassSurface(cornerRadius: 30, enabled: settings.glassEnabled, interactive: false)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .glassSurface(cornerRadius: 26, enabled: settings.glassEnabled, interactive: false)
         .shadow(color: .black.opacity(colorScheme == .light ? 0.14 : 0.34), radius: 28, y: 12)
     }
 
@@ -232,19 +232,19 @@ struct NowPlayingOptionsOverlay: View {
         } label: {
             HStack(spacing: 11) {
                 Image(systemName: icon)
-                    .font(.system(size: 16.5, weight: .medium))
+                    .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(color)
                     .frame(width: 22, alignment: .center)
 
                 Text(title)
-                    .font(.system(size: 15.5, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
 
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 9)
+            .padding(.vertical, 6)
             .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

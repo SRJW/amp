@@ -421,6 +421,7 @@ private struct NewPlaylistAlert: View {
 struct SongDetailsSheet: View {
     let song: Song
     @Environment(LibraryStore.self) private var library
+    @Environment(LibraryActions.self) private var libraryActions
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var themeScheme
     @Environment(\.dismiss) private var dismiss
@@ -453,6 +454,19 @@ struct SongDetailsSheet: View {
                             Text(current.title).font(.headline).foregroundStyle(palette.onSurface)
                             Text(current.artist).foregroundStyle(palette.onSurfaceVariant)
                         }
+                    }
+                    Button {
+                        editingTags = true
+                    } label: {
+                        Label(L("Edit tags"), systemImage: "pencil")
+                            .foregroundStyle(palette.primary)
+                    }
+                    Button {
+                        dismiss()
+                        libraryActions.fixTags([current])
+                    } label: {
+                        Label(L("Fix tags online"), systemImage: "wand.and.stars")
+                            .foregroundStyle(palette.primary)
                     }
                 }.toolSectionAppearance()
 
