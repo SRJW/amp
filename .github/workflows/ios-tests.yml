@@ -6,7 +6,7 @@ on:
         description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
         type: choice
         default: full
-        options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates]
+        options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates, search-updates-ui]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -101,12 +101,12 @@ jobs:
         if [ "${{ inputs.scope }}" = "updates" ]; then
           selection=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates)
         fi
-        if [ "${{ inputs.scope }}" = "search-ui" ] || [ "${{ inputs.scope }}" = "search-updates" ]; then
+        if [ "${{ inputs.scope }}" = "search-ui" ] || [ "${{ inputs.scope }}" = "search-updates" ] || [ "${{ inputs.scope }}" = "search-updates-ui" ]; then
           selection=(
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testCategorySearchCollapsesHeaderAndRestoresIt
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
           )
-          if [ "${{ inputs.scope }}" = "search-updates" ]; then
+          if [ "${{ inputs.scope }}" = "search-updates" ] || [ "${{ inputs.scope }}" = "search-updates-ui" ]; then
             selection+=(
               -only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates
               -only-testing:AmpInteractionTests/LibraryInteractionTests/testSongsFiltersSurviveNavigationUntilExplicitlyCleared
@@ -140,8 +140,19 @@ jobs:
     - name: Report native interaction status
       if: always()
       run: python3 Tools/report_native_interactions.py build/ui-tests.log
+    - name: Upload interaction evidence before starting a second simulator
+      if: ${{ always() && steps.simulator-build.outcome == 'success' && inputs.scope != 'audit-units' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: Amp-interactions-${{ inputs.scope || 'full' }}
+        path: |
+          build/InteractionResults.xcresult
+          build/ui-tests.log
+          build/search-interactions.mp4
+        retention-days: 3
+        if-no-files-found: warn
     - name: Boot a clean simulator for the complete unit suite
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.simulator-build.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && inputs.scope != 'search-updates-ui' && steps.simulator-build.outcome == 'success' }}
       id: unit-simulator
       run: |
         xcrun simctl shutdown "$UI_SIMULATOR_ID" >/dev/null 2>&1 || true
@@ -150,7 +161,7 @@ jobs:
         xcrun simctl boot "$DEVICE"
         xcrun simctl bootstatus "$DEVICE" -b > build/unit-boot.log 2>&1
     - name: Run unit, artwork and regression tests
-      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && steps.unit-simulator.outcome == 'success' }}
+      if: ${{ !cancelled() && inputs.scope != 'audit-ui' && inputs.scope != 'search-ui' && inputs.scope != 'search-updates-ui' && steps.unit-simulator.outcome == 'success' }}
       run: |
         set -o pipefail
         selection=(-only-testing:AmpTests)
@@ -232,7 +243,7 @@ jobs:
       run: |
         results=()
         if [ "${{ inputs.scope }}" != "audit-units" ]; then results+=(build/InteractionResults.xcresult); fi
-        if [ "${{ inputs.scope }}" != "audit-ui" ] && [ "${{ inputs.scope }}" != "search-ui" ]; then results+=(build/TestResults.xcresult); fi
+        if [ "${{ inputs.scope }}" != "audit-ui" ] && [ "${{ inputs.scope }}" != "search-ui" ] && [ "${{ inputs.scope }}" != "search-updates-ui" ]; then results+=(build/TestResults.xcresult); fi
         python3 Tools/report_ci_tests.py "${results[@]}"
     - name: Upload test results and performance measurements
       if: always()
