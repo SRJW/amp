@@ -34,6 +34,11 @@ retry_gh() {
   return 1
 }
 
+# Reused artifacts retain their original source-pinned notes, not the republish job's notes.
+if ! git cat-file -e "$IPA_SOURCE_SHA^{commit}" 2>/dev/null; then
+  git fetch --no-tags --depth=1 origin "$IPA_SOURCE_SHA"
+fi
+
 # A republish job uses the original build's version and SHA, not its own run number.
 if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
   test "$(retry_gh gh api "repos/$GH_REPO/commits/$tag" --jq '.sha')" = "$IPA_SOURCE_SHA"
@@ -42,7 +47,10 @@ else
 fi
 
 # Resolve this exact version, even when older drafts fill the first list page.
-release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null || true)
+# gh may write a JSON error body to stdout on 404. Never interpret it as an ID.
+if ! release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null); then
+  release_id=""
+fi
 if [ -z "$release_id" ]; then
   python3 - "$temporary/release.json" <<'PY'
 import json, os, subprocess, sys

@@ -21,7 +21,9 @@ if '/git/ref/tags/' in route:
 elif '/commits/' in route:
     print(os.environ['IPA_SOURCE_SHA'])
 elif '/releases/tags/' in route:
-    if os.environ.get('EXISTING') != 'true': sys.exit(1)
+    if os.environ.get('EXISTING') != 'true':
+        print(json.dumps(dict(message='Not Found', status='404')))
+        sys.exit(1)
     print('123')
 elif route.endswith('/releases') and method == 'POST':
     data = json.loads(pathlib.Path(args[args.index('--input') + 1]).read_text())

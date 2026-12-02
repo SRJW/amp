@@ -206,6 +206,9 @@ jobs:
         set -euo pipefail
         [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
         gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN_ID" > source-run.json
+        if [ "$REUSE_ARTIFACT" = 'true' ]; then
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN_ID/jobs?filter=latest&per_page=100" > source-jobs.json
+        fi
         python3 - <<'PYRESOLVE'
         import json, os, re
         source = json.load(open('source-run.json'))
@@ -213,7 +216,8 @@ jobs:
         assert source['path'] == '.github/workflows/ios.yml'
         assert re.fullmatch('[0-9a-f]{40}', source['head_sha'])
         if os.environ['REUSE_ARTIFACT'] == 'true':
-            assert source['conclusion'] == 'success', 'Only successful device builds can be published'
+            jobs = json.load(open('source-jobs.json'))['jobs']
+            assert any(job['name'] == 'build' and job['conclusion'] == 'success' for job in jobs), 'Only successful device build jobs can be published'
         with open(os.environ['GITHUB_ENV'], 'a') as output:
             output.write('IPA_SOURCE_RUN=' + str(source['id']) + '\n')
             output.write('IPA_BUILD_NUMBER=' + str(source['run_number']) + '\n')
