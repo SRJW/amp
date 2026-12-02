@@ -74,7 +74,11 @@ final class LibraryInteractionTests: XCTestCase {
 
     @MainActor func testSolidColorCanBeSelectedAlongsideExistingBackgroundStyles() {
         let app = launch("background-settings")
-        let solid = app.buttons["settingsPlayerGradientStyle.solidColor"]
+        // The SettingsGroup identifier is inherited by its native rows. Select
+        // by the visible title so the test exercises the same choice as the user.
+        let solid = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Solid color")).firstMatch
+        let classic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Classic")).firstMatch
+        let frosted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Frosted artwork")).firstMatch
         XCTAssertTrue(solid.waitForExistence(timeout: 20))
         for _ in 0..<3 {
             if solid.isHittable { break }
@@ -82,11 +86,15 @@ final class LibraryInteractionTests: XCTestCase {
         }
         solid.tap()
         XCTAssertTrue(solid.isSelected)
-        XCTAssertTrue(app.buttons["settingsPlayerGradientStyle.classic"].exists)
-        XCTAssertTrue(app.buttons["settingsPlayerGradientStyle.frostedArtwork"].exists)
+        XCTAssertTrue(classic.exists)
+        XCTAssertTrue(frosted.exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Solid color selected in Blur style"; shot.lifetime = .keepAlways; add(shot)
-        app.buttons["settingsPlayerGradientStyle.classic"].tap()
+        for _ in 0..<3 {
+            if classic.isHittable { break }
+            app.scrollViews.firstMatch.swipeDown()
+        }
+        classic.tap()
     }
 
     @MainActor func testWhatsNewIsCompactAndOnlyShowsThisVersionsChanges() {

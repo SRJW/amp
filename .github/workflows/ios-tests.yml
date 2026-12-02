@@ -7,6 +7,11 @@ on:
         type: choice
         default: full
         options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates, search-updates-ui]
+      ui_focus:
+        description: Rerun only the background style selector when the remaining UI checks already passed.
+        type: choice
+        default: all
+        options: [all, solid-color]
       runner:
         description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
         type: choice
@@ -128,6 +133,9 @@ jobs:
             wait "$record_pid" || true
           }
           trap stop_recording EXIT
+        fi
+        if [ "${{ inputs.ui_focus }}" = "solid-color" ]; then
+          selection=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testSolidColorCanBeSelectedAlongsideExistingBackgroundStyles)
         fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
