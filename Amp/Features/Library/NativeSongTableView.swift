@@ -128,7 +128,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     init(header: Header, accessibilityIdentifier: String) {
         self.headerHost = UIHostingController(rootView: NativeHostedHeader(content: header))
         self.tableAccessibilityID = accessibilityIdentifier
-        super.init(style: .plain)
+        // .grouped keeps the A–Z headers scrolling with the list instead of pinning a band under the nav bar.
+        super.init(style: .grouped)
     }
 
     @available(*, unavailable)
@@ -147,6 +148,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         tableView.estimatedSectionHeaderHeight = 0
         tableView.estimatedSectionFooterHeight = 0
         tableView.sectionHeaderTopPadding = 0
+        tableView.sectionFooterHeight = 0
+        tableView.estimatedSectionFooterHeight = 0
         tableView.contentInsetAdjustmentBehavior = .automatic
         let bottomClearance = AppNavigationMetrics.reservedHeight + 16
         tableView.contentInset.bottom = bottomClearance
@@ -417,6 +420,12 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         guard section >= 0, section < sections.count else { return 0 }
         return sections[section].count
     }
+
+    override func tableView(_ tableView: UITableView, heightForFooterInSection section: Int) -> CGFloat {
+        .leastNormalMagnitude
+    }
+
+    override func tableView(_ tableView: UITableView, viewForFooterInSection section: Int) -> UIView? { nil }
 
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
         guard showsSectionHeaders, section >= 0, section < sections.count, !sections[section].letter.isEmpty else {
