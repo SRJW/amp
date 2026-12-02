@@ -176,7 +176,9 @@ final class ReleaseChecker {
 
     nonisolated static func result(_ releases: [AppRelease], installed: String, animated: Bool) -> ReleaseCheckState {
         guard let current = ReleaseVersion(installed) else { return .failed("This build has no valid release version.") }
-        let compatible = releases.filter { !$0.draft && AppRelease.official($0.html_url) && $0.download(animated: animated) != nil && ReleaseVersion($0.tag_name) != nil }
+        let valid = releases.filter { !$0.draft && AppRelease.official($0.html_url) && $0.download(animated: animated) != nil && ReleaseVersion($0.tag_name) != nil }
+        let stable = valid.filter { !$0.prerelease }
+        let compatible = stable.isEmpty ? valid : stable
         guard !compatible.isEmpty else { return .failed("No published IPA for this artwork variant was found.") }
         if let newest = compatible.max(by: { ReleaseVersion($0.tag_name)! < ReleaseVersion($1.tag_name)! }),
            ReleaseVersion(newest.tag_name)! > current { return .available(newest) }

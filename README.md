@@ -6,8 +6,8 @@ Tu música, en tu iPhone. **amp** es un reproductor de audio local para iOS 17 o
 
 ## Descargar e instalar
 
-1. Abre **[Releases](https://github.com/SRJW/amp/releases)** y elige la publicación más reciente de amp. Las compilaciones de desarrollo se identifican como *Pre-release*.
-2. En **Assets**, descarga la IPA **`amp-v<versión>.ipa`** (o **`amp.ipa`**, según la publicación) directamente. No necesitas abrir la página de artefactos de GitHub Actions.
+1. Abre **[Releases](https://github.com/SRJW/amp/releases)** y elige la publicación **Latest** más reciente de amp (o instala y actualiza directamente desde el repositorio de FlareStore al final de esta página).
+2. En **Assets**, descarga la IPA **`amp-v<versión>.ipa`** directamente. No necesitas abrir la página de artefactos de GitHub Actions.
 3. Firma e instala la IPA con [SideStore](https://sidestore.io/) o [AltStore Classic](https://altstore.io/), usando tu cuenta de Apple.
 4. Añade música con **+**, desde **Archivos → En mi iPhone → amp**, o mediante la transferencia por Wi-Fi.
 

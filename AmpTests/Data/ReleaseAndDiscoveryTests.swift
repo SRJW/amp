@@ -242,6 +242,16 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         XCTAssertEqual(ReleaseChecker.result([update], installed: "v0.1.0-amp.24", animated: false), .available(update))
         XCTAssertEqual(ReleaseChecker.result([update], installed: tag, animated: false), .current)
         XCTAssertFalse(AppRelease.official(URL(string: "https://github.com/another/repo/releases/download/v1/amp.ipa")!))
+        let stable = AppRelease(id: 296, tag_name: "v1.1.296", name: "amp v1.1.296", body: nil,
+                                html_url: URL(string: "https://github.com/SRJW/amp/releases/tag/v1.1.296")!,
+                                draft: false, prerelease: false,
+                                assets: [.init(name: "amp-v1.1.296.ipa", browser_download_url: URL(string: "https://github.com/SRJW/amp/releases/download/v1.1.296/amp-v1.1.296.ipa")!)])
+        let preview = AppRelease(id: 297, tag_name: "v1.1.297", name: "amp v1.1.297", body: nil,
+                                 html_url: URL(string: "https://github.com/SRJW/amp/releases/tag/v1.1.297")!,
+                                 draft: false, prerelease: true,
+                                 assets: [.init(name: "amp-v1.1.297.ipa", browser_download_url: URL(string: "https://github.com/SRJW/amp/releases/download/v1.1.297/amp-v1.1.297.ipa")!)])
+        XCTAssertEqual(ReleaseChecker.result([preview, stable], installed: "v1.1.291", animated: false), .available(stable))
+        XCTAssertEqual(ReleaseChecker.result([preview, stable], installed: "v1.1.296", animated: false), .current)
     }
 
     private func release(_ tag: String, draft: Bool = false) -> AppRelease {
