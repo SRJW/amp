@@ -100,8 +100,6 @@ struct EntityCategoryView: View {
                         AlphabetIndexView(anchors: effectiveAnchors, reversed: sort == LibrarySort.titleDescending.rawValue, scrollHandle: scrollHandle) { idx in
                             scrollHandle.scrollToGridItem?(idx, false)
                         }
-                        .padding(.top, max(scrollHandle.visibleHeaderBottom, 8))
-                        .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                     }
                 }
             } else {
@@ -126,11 +124,9 @@ struct EntityCategoryView: View {
                     .padding(.trailing, showsAlphabetIndex ? SongAlphabetMetrics.width : 0)
                     .overlay(alignment: .bottomTrailing) {
                         if showsAlphabetIndex {
-                            AlphabetIndexView(anchors: anchors, reversed: sort == LibrarySort.titleDescending.rawValue) { id in
+                            AlphabetIndexView(anchors: anchors, reversed: sort == LibrarySort.titleDescending.rawValue, topClearance: SongAlphabetMetrics.topClearance) { id in
                                 proxy.scrollTo(id, anchor: .top)
                             }
-                            .padding(.top, SongAlphabetMetrics.topClearance)
-                            .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                         }
                     }
                 }

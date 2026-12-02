@@ -10,6 +10,7 @@ import UIKit
 final class NativeScrollHandle {
     @ObservationIgnored var scrollToRow: ((Int, UITableView.ScrollPosition, Bool) -> Void)?
     @ObservationIgnored var scrollToGridItem: ((Int, Bool) -> Void)?
+    /// Window coordinates, shared by UIKit and the SwiftUI rail geometry.
     var visibleHeaderBottom: CGFloat = SongAlphabetMetrics.topClearance
     @ObservationIgnored private var isScrubbing = false
     @ObservationIgnored private var pendingHeaderBottom: CGFloat?
@@ -116,8 +117,8 @@ enum SongAlphabetMetrics {
     static let maximumHeight: CGFloat = 385
     /// Clears the CategoryHeader (Title + Search + Play/Shuffle buttons) so the rail starts alongside the list rows.
     static let topClearance: CGFloat = 216
-    /// Clears the floating MiniPlayer + bottom TabBar so the rail ends cleanly above them like Apple Music.
-    static let bottomPadding: CGFloat = AppNavigationMetrics.reservedHeight + 8
+    /// RootView already reserves the MiniPlayer + TabBar through its safe-area inset.
+    static let bottomPadding: CGFloat = 8
     static let letterSize: CGFloat = 10.5
     static let bubbleSize: CGFloat = 64
     static let bubbleTextSize: CGFloat = 38
@@ -148,6 +149,7 @@ struct AlphabetIndexView<ID: Hashable>: View {
     let anchors: [String: ID]
     var reversed: Bool = false
     var scrollHandle: NativeScrollHandle? = nil
+    var topClearance: CGFloat = 0
     let scrollTo: (ID) -> Void
     @AppStorage(SongAlphabetPreferences.hapticsKey) private var hapticsEnabled = SongAlphabetPreferences.defaultHaptics
     @State private var active: String?
@@ -162,12 +164,14 @@ struct AlphabetIndexView<ID: Hashable>: View {
         Group {
             if displayed.count > 1 {
                 GeometryReader { outer in
+                    let top = scrollHandle.map {
+                        max($0.visibleHeaderBottom - outer.frame(in: .global).minY, 0)
+                    } ?? topClearance
                     let naturalHeight = CGFloat(displayed.count) * SongAlphabetMetrics.rowHeight
-                    let railHeight = min(naturalHeight, max(outer.size.height, 84), SongAlphabetMetrics.maximumHeight)
+                    let availableHeight = max(outer.size.height - top - SongAlphabetMetrics.bottomPadding, 0)
+                    let railHeight = min(naturalHeight, availableHeight, SongAlphabetMetrics.maximumHeight)
                     index(letters: displayed, anchors: anchors, railHeight: railHeight)
                         .frame(width: SongAlphabetMetrics.width, height: railHeight)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                        .padding(.trailing, SongAlphabetMetrics.trailingInset)
                         .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(SongAlphabetMetrics.accessibilityLabel)
@@ -179,6 +183,9 @@ struct AlphabetIndexView<ID: Hashable>: View {
                             active = displayed[index]
                             if let id = anchors[displayed[index]] { scrollTo(id) }
                         }
+                        .frame(height: availableHeight)
+                        .padding(.top, top)
+                        .padding(.trailing, SongAlphabetMetrics.trailingInset)
                 }
                 .frame(width: SongAlphabetMetrics.width + SongAlphabetMetrics.trailingInset)
             }
@@ -197,6 +204,7 @@ struct AlphabetIndexView<ID: Hashable>: View {
                 let isActive = scrubbing && active == letter
                 Text(letter)
                     .font(.system(size: SongAlphabetMetrics.letterSize, weight: isActive ? .heavy : .bold))
+                    .fixedSize()
                     .foregroundStyle(isActive
                         ? (colorScheme == .dark ? Color.white : palette.onSurface)
                         : palette.primary)

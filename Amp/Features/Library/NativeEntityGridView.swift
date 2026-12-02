@@ -137,7 +137,8 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         guard let handle = boundScrollHandle else { return }
         let safeTop = view.safeAreaInsets.top
         let headerScreenMaxY = cachedHeaderHeight - collectionView.contentOffset.y
-        handle.updateHeaderBottom(max(headerScreenMaxY, safeTop + 4))
+        let viewportTop = view.convert(view.bounds.origin, to: nil).y
+        handle.updateHeaderBottom(viewportTop + max(headerScreenMaxY, safeTop + 4))
     }
 
     private func configureEmptyStateView() {
