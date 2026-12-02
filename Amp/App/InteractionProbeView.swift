@@ -289,6 +289,10 @@ private struct SongsInteractionProbe: View {
                     failure = "Incomplete songs fixture after scan: \(library.songs.count) songs"
                     return
                 }
+                if denseAlphabet, let song = library.songs.first(where: { $0.title == "ZZZ offscreen song" }) {
+                    player.playSongs([song])
+                    player.pause()
+                }
                 router.select(.library)
                 if showArtist, let artist = library.artists.first(where: { $0.name == "Fixture artist" }) {
                     let image = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 700)).image { ctx in
