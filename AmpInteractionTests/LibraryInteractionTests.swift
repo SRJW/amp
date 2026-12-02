@@ -2,6 +2,27 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testFullAlphabetRailHasReadableSpacingAndClearsPlayerInBothThemes() {
+        for page in ["songs-alphabet", "songs-alphabet-light"] {
+            let app = launch(page)
+            let rail = app.descendants(matching: .any).matching(identifier: "songAlphabetIndex").firstMatch
+            XCTAssertTrue(rail.waitForExistence(timeout: 30))
+            let mini = app.buttons["openNowPlaying"]
+            XCTAssertTrue(mini.waitForExistence(timeout: 10))
+            XCTAssertGreaterThanOrEqual(rail.frame.height, 27 * 12.5, "A–Z and # must have readable, non-overlapping rows")
+            XCTAssertLessThanOrEqual(rail.frame.maxY, mini.frame.minY, "The index clears the floating player")
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "Readable full alphabet - \(page)"; shot.lifetime = .keepAlways; add(shot)
+            rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05))
+                .press(forDuration: 0.05, thenDragTo: rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+            XCTAssertEqual(rail.value as? String, "#")
+            let numeric = app.tables["songsPage"].buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "0 alphabet fixture")).firstMatch
+            XCTAssertTrue(numeric.waitForExistence(timeout: 5))
+            XCTAssertTrue(numeric.isHittable)
+            app.terminate()
+        }
+    }
+
     @MainActor func testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates() {
         let app = launch("updates-library")
         let notice = app.staticTexts["An update is available"]

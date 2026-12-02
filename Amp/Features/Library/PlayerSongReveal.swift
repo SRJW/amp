@@ -46,11 +46,9 @@ struct PlayerSongReveal<Content: View>: View {
                 .padding(.trailing, showsAlphabetIndex ? SongAlphabetMetrics.width : 0)
                 .overlay(alignment: .bottomTrailing) {
                     if showsAlphabetIndex {
-                        AlphabetIndexView(anchors: cachedAnchors) { id in
+                        AlphabetIndexView(anchors: cachedAnchors, topClearance: SongAlphabetMetrics.topClearance) { id in
                             proxy.scrollTo(Self.anchor(id), anchor: .top)
                         }
-                        .padding(.top, SongAlphabetMetrics.topClearance)
-                        .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                     }
                 }
                 .onAppear {

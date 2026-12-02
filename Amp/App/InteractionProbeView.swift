@@ -29,8 +29,8 @@ struct InteractionProbeView: View {
             } else if page == "player" || page == "player-reduced-motion" || page == "player-artwork" || page == "player-light" || page == "player-dark" {
                 PlayerInteractionProbe(reduceMotion: page == "player-reduced-motion", withArtwork: page == "player-artwork",
                                        forcedTheme: page == "player-light" ? .light : page == "player-dark" ? .dark : nil)
-            } else if page == "songs" || page == "songs-reveal" || page == "artist" {
-                SongsInteractionProbe(showArtist: page == "artist")
+            } else if page == "songs" || page == "songs-reveal" || page == "artist" || page.hasPrefix("songs-alphabet") {
+                SongsInteractionProbe(showArtist: page == "artist", denseAlphabet: page.hasPrefix("songs-alphabet"), lightMode: page == "songs-alphabet-light")
             } else if page == "search" {
                 Button("Open search") { router.showsSearch = true }
                     .accessibilityIdentifier("openSearchProbe")
@@ -196,6 +196,8 @@ private struct PlayerInteractionProbe: View {
 /// A real, owned-file library fixture for search persistence, selection and confirmed deletion.
 private struct SongsInteractionProbe: View {
     var showArtist = false
+    var denseAlphabet = false
+    var lightMode = false
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(AppRouter.self) private var router
@@ -212,7 +214,7 @@ private struct SongsInteractionProbe: View {
         .task {
             guard !ready else { return }
             settings.introductionCompleted = true
-            settings.theme = .dark
+            settings.theme = lightMode ? .light : .dark
             for _ in 0..<100 {
                 if player.restoreFinished { break }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -247,6 +249,17 @@ private struct SongsInteractionProbe: View {
                 }
                 // All library tests share one complete fixture; no launch mode deletes
                 // another case's offscreen targets while the library is being scanned.
+                if denseAlphabet {
+                    for prefix in Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["0"] {
+                        let title = prefix + " alphabet fixture"
+                        let url = folder.appendingPathComponent(title + ".m4a")
+                        if !FileManager.default.fileExists(atPath: url.path) {
+                            try FileManager.default.copyItem(at: folder.appendingPathComponent("History fixture two.m4a"), to: url)
+                            var tags = TagWriteRequest(); tags.title = title
+                            try TagWriter.write(tags, to: url)
+                        }
+                    }
+                }
                 do {
                     for index in 0..<32 {
                         let url = folder.appendingPathComponent(String(format: "Y scroll fixture %02d.m4a", index))

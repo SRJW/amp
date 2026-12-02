@@ -6,7 +6,7 @@ on:
         description: Audit verifies the changed flows and all units except deferred tempo analysis; full runs everything.
         type: choice
         default: full
-        options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates, search-updates-ui]
+        options: [full, audit, audit-units, audit-ui, search-ui, updates, search-updates, search-updates-ui, alphabet]
       ui_focus:
         description: Rerun only the background style selector when the remaining UI checks already passed.
         type: choice
@@ -137,6 +137,9 @@ jobs:
         if [ "${{ inputs.ui_focus }}" = "solid-color" ]; then
           selection=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testSolidColorCanBeSelectedAlongsideExistingBackgroundStyles)
         fi
+        if [ "${{ inputs.scope }}" = "alphabet" ]; then
+          selection=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testFullAlphabetRailHasReadableSpacingAndClearsPlayerInBothThemes)
+        fi
         if ! xcodebuild test-without-building -project Amp.xcodeproj -scheme Amp -configuration Debug \
           -derivedDataPath build/DerivedData -clonedSourcePackagesDirPath build/SourcePackages \
           -destination "id=$UI_SIMULATOR_ID" -resultBundlePath build/InteractionResults.xcresult \
@@ -148,6 +151,9 @@ jobs:
     - name: Report native interaction status
       if: always()
       run: python3 Tools/report_native_interactions.py build/ui-tests.log
+    - name: Export alphabet screenshots
+      if: ${{ always() && inputs.scope == 'alphabet' && steps.simulator-build.outcome == 'success' }}
+      run: xcrun xcresulttool export attachments --path build/InteractionResults.xcresult --output-path build/alphabet-screenshots
     - name: Upload interaction evidence before starting a second simulator
       if: ${{ always() && steps.simulator-build.outcome == 'success' && inputs.scope != 'audit-units' }}
       uses: actions/upload-artifact@v4
@@ -157,6 +163,7 @@ jobs:
           build/InteractionResults.xcresult
           build/ui-tests.log
           build/search-interactions.mp4
+          build/alphabet-screenshots
         retention-days: 3
         if-no-files-found: warn
     - name: Boot a clean simulator for the complete unit suite
@@ -173,6 +180,9 @@ jobs:
       run: |
         set -o pipefail
         selection=(-only-testing:AmpTests)
+        if [ "${{ inputs.scope }}" = "alphabet" ]; then
+          selection=(-only-testing:AmpTests/LibraryCategoryTests -only-testing:AmpTests/LibraryBrowseTests)
+        fi
         if [ "${{ inputs.scope }}" != "full" ]; then
           # BPM inference is untouched: AutoMix work was explicitly deferred.
           selection+=(-skip-testing:AmpTests/TempoTests)

@@ -194,7 +194,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         guard let handle = boundScrollHandle else { return }
         let safeTop = view.safeAreaInsets.top
         let headerScreenMaxY = lastHeaderHeight - tableView.contentOffset.y
-        handle.updateHeaderBottom(max(headerScreenMaxY, safeTop + 4))
+        let viewportTop = view.convert(view.bounds.origin, to: nil).y
+        handle.updateHeaderBottom(viewportTop + max(headerScreenMaxY, safeTop + 4))
     }
 
     private func configureEmptyStateView() {
