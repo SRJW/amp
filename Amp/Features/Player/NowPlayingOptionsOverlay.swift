@@ -220,7 +220,7 @@ struct NowPlayingOptionsOverlay: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .glassSurface(cornerRadius: 26, enabled: settings.glassEnabled, interactive: false)
+        .glassSurface(cornerRadius: 30, enabled: settings.glassEnabled, interactive: false)
         .shadow(color: .black.opacity(colorScheme == .light ? 0.14 : 0.34), radius: 28, y: 12)
     }
 
