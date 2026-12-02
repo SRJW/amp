@@ -3,6 +3,7 @@ import Foundation
 enum PlayerGradientStyle: String, CaseIterable, Codable, Identifiable {
     case classic
     case frostedArtwork
+    case solidColor
 
     var id: String { rawValue }
 
@@ -10,6 +11,7 @@ enum PlayerGradientStyle: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .classic: "Classic"
         case .frostedArtwork: "Frosted artwork"
+        case .solidColor: "Solid color"
         }
     }
 
@@ -17,6 +19,7 @@ enum PlayerGradientStyle: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .classic: "Rich color-sampled matte backdrop with a soft halo fade under the cover."
         case .frostedArtwork: "Progressive variable blur that mirrors and melts the lower cover across the controls."
+        case .solidColor: "A single cover-derived color behind the controls, without blur or background texture."
         }
     }
 
@@ -26,6 +29,8 @@ enum PlayerGradientStyle: String, CaseIterable, Codable, Identifiable {
         switch raw {
         case "frostedArtwork":
             self = .frostedArtwork
+        case "solidColor":
+            self = .solidColor
         default:
             // Both "classic" and legacy "deepChromatic" map to the unified Classic style.
             self = .classic

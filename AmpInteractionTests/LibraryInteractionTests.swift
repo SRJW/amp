@@ -72,6 +72,23 @@ final class LibraryInteractionTests: XCTestCase {
         XCTAssertTrue(second.waitForExistence(timeout: 10), "Only explicit clear should restore unfiltered songs")
     }
 
+    @MainActor func testSolidColorCanBeSelectedAlongsideExistingBackgroundStyles() {
+        let app = launch("background-settings")
+        let solid = app.buttons["settingsPlayerGradientStyle.solidColor"]
+        XCTAssertTrue(solid.waitForExistence(timeout: 20))
+        for _ in 0..<3 {
+            if solid.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        solid.tap()
+        XCTAssertTrue(solid.isSelected)
+        XCTAssertTrue(app.buttons["settingsPlayerGradientStyle.classic"].exists)
+        XCTAssertTrue(app.buttons["settingsPlayerGradientStyle.frostedArtwork"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Solid color selected in Blur style"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["settingsPlayerGradientStyle.classic"].tap()
+    }
+
     @MainActor func testWhatsNewIsCompactAndOnlyShowsThisVersionsChanges() {
         let app = launch("whats-new")
         let title = app.staticTexts["What's new in amp"]

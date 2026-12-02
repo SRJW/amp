@@ -259,8 +259,8 @@ struct AllSongsView: View {
             let initialURLs = updated.1.prefix(20).map(\.thumbnailURL)
             ArtworkLoader.shared.prefetch(urls: initialURLs, maxPixels: 144)
         }
-        .task(id: showsFilters) {
-            guard showsFilters else { return }
+        .task(id: showsFilters || hasFilters) {
+            guard showsFilters || hasFilters else { return }
             let songs = scopedSongs
             let computed = await Task.detached(priority: .utility) {
                 (LibraryBrowse.genres(in: songs), LibraryBrowse.formats(in: songs))

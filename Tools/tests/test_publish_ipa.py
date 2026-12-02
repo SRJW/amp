@@ -38,6 +38,7 @@ elif method == 'PATCH':
 else:
     raise SystemExit('Unexpected request: ' + repr(args))
 '''
+FAKE_GIT = '\x23!/usr/bin/env python3\nimport json\nprint(json.dumps({"new": [], "fixes": [{"symbol": "checkmark", "text": "Only this version changes."}]}))\n'
 FAKE_CURL = '''#!/usr/bin/env python3
 import os
 print(os.environ['ASSET'])
@@ -48,7 +49,7 @@ class PublishIPATests(unittest.TestCase):
     def run_publication(self, **overrides):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, source in (("gh", FAKE_GH), ("curl", FAKE_CURL)):
+            for name, source in (("gh", FAKE_GH), ("curl", FAKE_CURL), ("git", FAKE_GIT)):
                 tool = root / name
                 tool.write_text(source)
                 tool.chmod(0o755)
@@ -74,6 +75,7 @@ class PublishIPATests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(created["draft"])
         self.assertFalse(created["prerelease"])
+        self.assertIn("Only this version changes.", created["body"])
         self.assertIn("draft=false", calls[-1])
         self.assertIn("prerelease=false", calls[-1])
         self.assertIn("make_latest=true", calls[-1])

@@ -643,7 +643,8 @@ private struct PlayerBackgroundSettingsView: View {
 
     var body: some View {
         let appearance = settings.playerBackground
-        let blurActive = appearance.gradientStyle == .frostedArtwork || appearance.details > 0
+        let isSolid = appearance.gradientStyle == .solidColor
+        let blurActive = !isSolid && (appearance.gradientStyle == .frostedArtwork || appearance.details > 0)
         VStack(spacing: 0) {
             pinnedPreviewHeader(appearance: appearance)
             Rectangle()
@@ -709,7 +710,7 @@ private struct PlayerBackgroundSettingsView: View {
                             L(PlayerBackgroundControls.blur),
                             description: blurActive
                                 ? L(PlayerBackgroundControls.blurDescription)
-                                : L("Increase Background details above 0% or use Frosted artwork to adjust blur."),
+                                : L(isSolid ? "Solid color does not use blur or background texture." : "Increase Background details above 0% or use Frosted artwork to adjust blur."),
                             key: \.blur,
                             range: PlayerBackgroundControls.blurRange,
                             percent: false
@@ -723,6 +724,8 @@ private struct PlayerBackgroundSettingsView: View {
                             key: \.details,
                             range: PlayerBackgroundControls.unitRange
                         )
+                        .opacity(isSolid ? 0.48 : 1)
+                        .disabled(isSolid)
                         Divider().padding(.leading, Spacing.lg)
                         sliderRow(
                             L(PlayerBackgroundControls.intensity),
@@ -749,6 +752,8 @@ private struct PlayerBackgroundSettingsView: View {
                             ColorPicker(L(PlayerBackgroundControls.gradientColor), selection: gradientColor, supportsOpacity: false)
                         }
                         .padding(Spacing.lg)
+                        .opacity(isSolid ? 0.48 : 1)
+                        .disabled(isSolid)
                     }
 
 
@@ -870,6 +875,10 @@ private struct PlayerBackgroundStyleSwatch: View {
             let stops = PlayerBackdropPalette.deepStops(for: dominant)
             Circle()
                 .fill(LinearGradient(colors: [dominant, stops.mid, stops.bottom], startPoint: .top, endPoint: .bottom))
+                .overlay(Circle().strokeBorder(.white.opacity(0.20), lineWidth: 1))
+        case .solidColor:
+            Circle()
+                .fill(PlayerBackdropPalette.solidColor(for: dominant))
                 .overlay(Circle().strokeBorder(.white.opacity(0.20), lineWidth: 1))
         case .frostedArtwork:
             Circle()

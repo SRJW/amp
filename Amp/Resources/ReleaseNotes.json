@@ -1,5 +1,10 @@
 {
-  "new": [],
+  "new": [
+    {
+      "symbol": "circle.fill",
+      "text": "Solid color is now available in Player artwork & background → Blur style."
+    }
+  ],
   "fixes": [
     {
       "symbol": "magnifyingglass",

@@ -45,12 +45,24 @@ fi
 release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null || true)
 if [ -z "$release_id" ]; then
   python3 - "$temporary/release.json" <<'PY'
-import json, os, sys
+import json, os, subprocess, sys
 number = os.environ['IPA_BUILD_NUMBER']
 source = os.environ['IPA_SOURCE_SHA']
-body = ('AMP v1.1.' + number + ' (iPhone build ' + number + ').\n\n'
-        'Re-sign before installing, preserving the same authorized App Group for the app and widget. '
-        'Signing requests do not grant provisioning permissions.\n\nSource: ' + source + '.')
+body = 'amp v1.1.' + number + '\n'
+try:
+    payload = subprocess.check_output(['git', 'show', source + ':Amp/Resources/ReleaseNotes.json'],
+                                      stderr=subprocess.DEVNULL, text=True)
+except subprocess.CalledProcessError:
+    # Older artifacts predate the version-specific notes resource.
+    payload = None
+if payload is not None:
+    notes = json.loads(payload)
+    for key, title in [('new', 'Novedades'), ('fixes', 'Correcciones')]:
+        entries = notes[key]
+        if entries:
+            body += '\n**' + title + '**\n\n' + '\n'.join('- ' + entry['text'] for entry in entries) + '\n'
+body += ('\nRe-sign before installing, preserving the same authorized App Group for the app and widget. '
+         'Signing requests do not grant provisioning permissions.\n\nSource: ' + source + '.')
 if os.environ.get('NATIVE_CHECKS_RESULT') == 'success':
     body += '\nNative player interaction and rendered blend verification passed.'
 else:

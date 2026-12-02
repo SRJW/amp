@@ -18,7 +18,9 @@ struct InteractionProbeView: View {
     var body: some View {
         @Bindable var router = router
         Group {
-            if page == "whats-new" {
+            if page == "background-settings" {
+                NavigationStack { SettingsDestinationView(page: .playerBackground) }
+            } else if page == "whats-new" {
                 WhatsNewInteractionProbe()
             } else if page == "updates-library" {
                 UpdateLibraryInteractionProbe()
