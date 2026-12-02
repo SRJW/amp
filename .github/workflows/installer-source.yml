@@ -20,6 +20,10 @@ jobs:
     timeout-minutes: 10
     steps:
     - uses: actions/checkout@v5
+      with:
+        # Release tags can predate the distribution tooling; inspect the IPA,
+        # but always use the reviewed publisher from the main branch.
+        ref: without-animated-art
     - name: Test source metadata and publication guards
       run: python3 -m unittest discover -s Tools/tests -p 'test_*.py'
     - name: Read the published release and download its single IPA
