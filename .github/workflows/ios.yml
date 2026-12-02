@@ -230,7 +230,7 @@ jobs:
         run-id: ${{ env.IPA_SOURCE_RUN }}
         github-token: ${{ github.token }}
     - name: Verify release publication safeguards
-      run: python3 -m unittest discover -s Tools/tests -p 'test_publish_ipa.py'
+      run: python3 -m unittest discover -s Tools/tests -p 'test_*.py'
     - name: Publish a direct IPA download
       env:
         GH_TOKEN: ${{ github.token }}
@@ -238,6 +238,14 @@ jobs:
         NATIVE_CHECKS_RESULT: separate-workflow
         IPA_KEEP_DRAFT: ${{ inputs.validation_scope == 'navigation-alignment-only' }}
       run: bash Tools/publish_ipa.sh dist/amp.ipa
+    - name: Update the installer repository for the published IPA
+      if: ${{ inputs.validation_scope != 'navigation-alignment-only' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        gh api "repos/$GH_REPO/releases/tags/v1.1.$IPA_BUILD_NUMBER" > published-release.json
+        python3 Tools/install_source.py --ipa dist/amp.ipa --release published-release.json --publish
 'on':
   push:
     branches:
@@ -253,6 +261,8 @@ jobs:
     - Tools/report_app_size.py
     - Tools/publish_ipa.sh
     - Tools/tests/test_publish_ipa.py
+    - Tools/install_source.py
+    - Tools/tests/test_install_source.py
     - Tools/restore_source_timestamps.py
     - Tools/patch_ipa_for_flarestore.sh
     - Tools/verify_flarestore_patch.py

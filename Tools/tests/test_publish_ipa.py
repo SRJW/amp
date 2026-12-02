@@ -25,6 +25,8 @@ elif '/releases/tags/' in route:
         print(json.dumps(dict(message='Not Found', status='404')))
         sys.exit(1)
     print('123')
+elif '/releases?per_page=100' in route:
+    print('123' if os.environ.get('EXISTING_DRAFT') == 'true' else '')
 elif route.endswith('/releases') and method == 'POST':
     data = json.loads(pathlib.Path(args[args.index('--input') + 1]).read_text())
     pathlib.Path(os.environ['CREATED']).write_text(json.dumps(data))
@@ -105,6 +107,12 @@ class PublishIPATests(unittest.TestCase):
         self.assertTrue(any("repos/SRJW/amp/releases/tags/v1.1.999" in call for call in calls))
         self.assertFalse(any("per_page" in argument for call in calls for argument in call))
         self.assertIn("prerelease=false", calls[-1])
+
+    def test_draft_hidden_by_tag_lookup_is_reused_from_paginated_list(self):
+        result, calls, created, _ = self.run_publication(EXISTING_DRAFT="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIsNone(created)
+        self.assertTrue(any("--paginate" in call for call in calls))
 
     def test_bad_asset_digest_blocks_publication(self):
         result, calls, _, summary = self.run_publication(

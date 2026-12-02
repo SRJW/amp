@@ -49,7 +49,10 @@ fi
 # Resolve this exact version, even when older drafts fill the first list page.
 # gh may write a JSON error body to stdout on 404. Never interpret it as an ID.
 if ! release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null); then
-  release_id=""
+  # GitHub can omit drafts from the single-tag endpoint. Search every list page
+  # before creating a release, so retrying a held candidate cannot duplicate it.
+  release_id=$(retry_gh gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
+    --jq ".[] | select(.tag_name == \"$tag\") | .id")
 fi
 if [ -z "$release_id" ]; then
   python3 - "$temporary/release.json" <<'PY'
