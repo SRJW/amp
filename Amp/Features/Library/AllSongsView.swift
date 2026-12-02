@@ -9,6 +9,7 @@ struct AllSongsView: View {
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -17,13 +18,13 @@ struct AllSongsView: View {
     @State private var selected = Set<Int64>()
     @State private var pendingDeletion: [Song] = []
     @State private var confirmsDeletion = false
-    @State private var query = ""
-    @State private var showsSearch = false
-    @State private var showsFilters = false
-    @State private var added = SongAddedPeriod.any
-    @State private var genre = ""
-    @State private var mood = LibraryMood.all
-    @State private var format = ""
+    @AppStorage private var query: String
+    @AppStorage private var showsSearch: Bool
+    @AppStorage private var showsFilters: Bool
+    @AppStorage private var added: SongAddedPeriod
+    @AppStorage private var genre: String
+    @AppStorage private var mood: LibraryMood
+    @AppStorage private var format: String
     @State private var results: [Song]?
     @State private var rows: [NativeSongRow] = []
     @State private var indexAnchors: [String: Int] = [:]
@@ -37,6 +38,17 @@ struct AllSongsView: View {
         self.category = category
         let key = category == .songs ? "library.songs.sort" : "library.\(category.rawValue).sort"
         _sort = AppStorage(wrappedValue: category.defaultSort.rawValue, key)
+        // Filters belong to a collection, not to a temporary navigation view.
+        // Folder keys are isolated so a filter cannot silently affect another folder.
+        let scope = folderPath.map { "folder." + Data($0.utf8).base64EncodedString() } ?? category.rawValue
+        let prefix = "library.\(scope).filters."
+        _query = AppStorage(wrappedValue: "", prefix + "query")
+        _showsSearch = AppStorage(wrappedValue: false, prefix + "showsSearch")
+        _showsFilters = AppStorage(wrappedValue: false, prefix + "showsFilters")
+        _added = AppStorage(wrappedValue: .any, prefix + "added")
+        _genre = AppStorage(wrappedValue: "", prefix + "genre")
+        _mood = AppStorage(wrappedValue: .all, prefix + "mood")
+        _format = AppStorage(wrappedValue: "", prefix + "format")
     }
 
     private var destination: Route {
@@ -141,6 +153,7 @@ struct AllSongsView: View {
                 emptyMessage: scopedSongs.isEmpty ? L("No songs found.") : L("No songs match these filters."),
                 emptyIcon: "music.note",
                 isLoading: effectiveSongs == nil,
+                searchPresented: showsSearch,
                 palette: palette,
                 colorScheme: colorScheme,
                 artworkChangeVersion: artworkVersion,
@@ -194,6 +207,7 @@ struct AllSongsView: View {
         }
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)
         .onChange(of: router.showsNowPlaying) { _, shown in if shown { dismissSearchKeyboard() } }
         .task(id: browseTaskKey) {
             let sortMode = LibrarySort(rawValue: sort) ?? .title
@@ -245,8 +259,8 @@ struct AllSongsView: View {
             let initialURLs = updated.1.prefix(20).map(\.thumbnailURL)
             ArtworkLoader.shared.prefetch(urls: initialURLs, maxPixels: 144)
         }
-        .task(id: showsFilters) {
-            guard showsFilters else { return }
+        .task(id: showsFilters || hasFilters) {
+            guard showsFilters || hasFilters else { return }
             let songs = scopedSongs
             let computed = await Task.detached(priority: .utility) {
                 (LibraryBrowse.genres(in: songs), LibraryBrowse.formats(in: songs))
@@ -308,7 +322,7 @@ struct AllSongsView: View {
             selecting: selecting,
             shuffle: { dismissSearchKeyboard(); actions.playShuffled(results ?? [], source: playbackSource) },
             play: { dismissSearchKeyboard(); actions.playInOrder(results ?? [], source: playbackSource) },
-            search: { showsSearch = true; searchFocused = true },
+            search: openSearch,
             select: { selecting.toggle(); if !selecting { selected.removeAll() } },
             options: {
                 Picker(L("Sort by"), selection: $sort) {
@@ -318,20 +332,22 @@ struct AllSongsView: View {
                 Button(showsFilters ? L("Hide filters") : L("Show filters"), systemImage: "line.3.horizontal.decrease") {
                     showsFilters.toggle()
                 }
+                .accessibilityIdentifier("songsShowFilters")
                 if hasFilters {
                     Button(L("Clear filters"), systemImage: "xmark.circle", role: .destructive) {
                         added = .any; genre = ""; mood = .all; format = ""
                     }
+                    .accessibilityIdentifier("songsClearFilters")
                 }
                 Divider()
                 Button(L("Import music"), systemImage: "plus") { router.showsImporter = true }
             },
             isSearching: showsSearch,
             filtersActive: showsFilters || hasFilters,
-            searchContent: {
+            searchContent: { namespace in
                 VStack(spacing: Spacing.sm) {
                     GlassSearchField(text: $query, prompt: L("Search songs"), focused: $searchFocused,
-                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs")
+                                     close: closeSearch, identifier: "sectionSearchField", historyScope: "songs", morphNamespace: namespace)
                     if query.trimmed.isEmpty {
                         RecentSearchesView(scope: "songs") { query = $0; searchFocused = true }
                     }
@@ -389,6 +405,7 @@ struct AllSongsView: View {
                             ForEach(genres, id: \.self) { Text($0).tag(SectionSearch.key($0)) }
                         }
                     } label: { SongsFilterLabel(title: genreTitle, symbol: "guitars", active: !genre.isEmpty) }
+                    .accessibilityIdentifier("songsGenreFilter")
                     Menu {
                         Picker(L("Mood"), selection: $mood) {
                             ForEach(LibraryMood.allCases, id: \.rawValue) { Text($0 == .all ? L("All moods") : $0.label).tag($0) }
@@ -449,5 +466,14 @@ struct AllSongsView: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
-    private func closeSearch() { dismissSearchKeyboard(); query = ""; showsSearch = false }
+    private func openSearch() {
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = true }
+        searchFocused = true
+    }
+
+    private func closeSearch() {
+        dismissSearchKeyboard()
+        query = ""
+        withAnimation(SearchPresentation.animation(reduceMotion: reduceMotion)) { showsSearch = false }
+    }
 }

@@ -1,0 +1,48 @@
+name: Update installer repository
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Public stable release tag; leave empty to use Latest
+        required: false
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: amp-installer-source
+  cancel-in-progress: false
+jobs:
+  update:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        # Release tags can predate the distribution tooling; inspect the IPA,
+        # but always use the reviewed publisher from the main branch.
+        ref: without-animated-art
+    - name: Test source metadata and publication guards
+      run: python3 -m unittest discover -s Tools/tests -p 'test_*.py'
+    - name: Read the published release and download its single IPA
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        REQUESTED_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      run: |
+        set -euo pipefail
+        if [ -z "$REQUESTED_TAG" ]; then
+          gh api "repos/$GH_REPO/releases/latest" > published-release.json
+        else
+          [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/tags/$REQUESTED_TAG" > published-release.json
+        fi
+        tag=$(python3 -c 'import json; print(json.load(open("published-release.json"))["tag_name"])')
+        gh release download "$tag" --repo "$GH_REPO" --pattern 'amp-*.ipa' --dir dist
+        test "$(find dist -name '*.ipa' | wc -l)" -eq 1
+    - name: Verify and publish the installer source
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 Tools/install_source.py --ipa dist/*.ipa --release published-release.json --publish

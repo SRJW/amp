@@ -7,6 +7,52 @@ import XCTest
 /// Render the production containers, rather than accepting a mathematically correct frame
 /// while its pixels are clipped, covered by a sibling, or collapsed to a tiny ideal size.
 final class PlayerRenderingTests: XCTestCase {
+    @MainActor func testSolidColorBackdropHasNoTextureOrVerticalGradient() throws {
+        var appearance = PlayerBackgroundSettings()
+        appearance.gradientStyle = .solidColor
+        // Existing fine-tuning values must not introduce blur, artwork texture or a wash.
+        appearance.details = 1; appearance.blur = 60; appearance.gradient = 1
+        appearance.gradientColor = 0xFF00FF00
+        let content = PlayerFullBleedBackground(dominant: .blue, appearance: appearance,
+                                                 showsStatusProtection: false, artworkHeightFraction: 0.4) {
+            HStack(spacing: 0) { Color.red; Color.yellow }
+        }
+        let image = try pixels(content, size: CGSize(width: 200, height: 500))
+        let reference = image.color(x: 50, y: 300)
+        for point in [(150, 300), (50, 400), (150, 480)] {
+            let color = image.color(x: point.0, y: point.1)
+            for channel in 0..<3 { XCTAssertEqual(color[channel], reference[channel], accuracy: 0.01) }
+        }
+        XCTAssertGreaterThan(reference[2], reference[0], "The background must retain the cover's hue")
+        XCTAssertGreaterThan(image.color(x: 50, y: 30)[0], 0.9, "The main artwork stays sharp and visible")
+    }
+
+    @MainActor func testSolidColorRemainsUniformDuringTrackPaletteTransition() throws {
+        var appearance = PlayerBackgroundSettings(); appearance.gradientStyle = .solidColor
+        let view = PlayerFullBleedBackground(dominant: .red, secondaryDominant: .blue,
+                                             blend: 0.5, appearance: appearance, showsStatusProtection: false) { Color.clear }
+        let image = try pixels(view, size: CGSize(width: 200, height: 500))
+        let upper = image.color(x: 100, y: 300)
+        let lower = image.color(x: 100, y: 480)
+        for channel in 0..<3 { XCTAssertEqual(upper[channel], lower[channel], accuracy: 0.01) }
+        XCTAssertGreaterThan(upper[0], 0.05)
+        XCTAssertGreaterThan(upper[2], 0.05)
+    }
+
+    @MainActor func testSolidColorProvidesContrastForWhitePlayerText() {
+        for sample in [Color.white, .black, .yellow, .cyan, .red, .purple, .gray] {
+            let color = UIColor(PlayerBackdropPalette.solidColor(for: sample))
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, alpha: CGFloat = 0
+            XCTAssertTrue(color.getRed(&r, green: &g, blue: &b, alpha: &alpha))
+            func linear(_ component: CGFloat) -> Double {
+                let value = Double(component)
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            let luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+            XCTAssertGreaterThanOrEqual(1.05 / (luminance + 0.05), 4.5)
+        }
+    }
+
     @MainActor func testArtistPullDownExtendsPortraitBehindTopWithoutClippingOrMovingContent() throws {
         let size = CGSize(width: 200, height: 300)
         func frame(_ scrollOffset: CGFloat) throws -> Pixels {

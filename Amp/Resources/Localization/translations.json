@@ -1160,7 +1160,15 @@
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp reproduce tu música local con portadas a pantalla completa, listas, letras sincronizadas, ecualizador, Transition Studio y widgets de inicio.",
     "amp update": "Actualización de amp",
     "and enter the code": "e ingresa el código",
-    "is available": "está disponible"
+    "is available": "está disponible",
+    "Search opens and closes with a smooth header transition.": "La búsqueda se abre y se cierra con una transición fluida del encabezado.",
+    "Songs keeps your filters when you change screens.": "Songs conserva tus filtros al cambiar de pantalla.",
+    "Release downloads and automatic update notices in Library are restored.": "Se restauran las descargas de versiones y los avisos automáticos en Library.",
+    "This card is smaller and shows only changes in this version.": "Esta tarjeta es más pequeña y muestra solo los cambios de esta versión.",
+    "Solid color": "Color sólido",
+    "A single cover-derived color behind the controls, without blur or background texture.": "Un único tono de la carátula detrás de los controles, sin difuminado ni textura de fondo.",
+    "Solid color does not use blur or background texture.": "Color sólido no utiliza difuminado ni textura de fondo.",
+    "Solid color is now available in Player artwork & background → Blur style.": "Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado."
   },
   "fr": {
     "%d matches": "%d résultats",

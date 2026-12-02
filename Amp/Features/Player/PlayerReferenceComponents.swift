@@ -57,6 +57,17 @@ enum PlayerBackdropPalette {
         )
     }
 
+    /// Keep a single artwork-derived hue dark enough for the player's white text.
+    /// This reuses the cached palette and never decodes or blurs a second image.
+    static func solidColor(for color: Color) -> Color {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return Color(white: 0.22)
+        }
+        return Color(uiColor: UIColor(hue: hue, saturation: min(saturation * 0.65, 0.65),
+                                      brightness: min(max(brightness * 0.60, 0.16), 0.42), alpha: 1))
+    }
+
     struct ControlColors: Equatable {
         /// Fill for transport button circles and time pills.
         let buttonFill: Color
@@ -198,12 +209,15 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
         case .frostedArtwork:
             Color(uiColor: muted(color)).opacity(0.70)
                 .background(Color(red: 0.08, green: 0.07, blue: 0.08))
+        case .solidColor:
+            PlayerBackdropPalette.solidColor(for: color)
         }
     }
 
     var body: some View {
         GeometryReader { geometry in
             let isFrosted = appearance.gradientStyle == .frostedArtwork
+            let isSolid = appearance.gradientStyle == .solidColor
             let effectiveFadeStart = appearance.fadeStart.clamped(0, 0.96)
             let fadeSpan = 1 - effectiveFadeStart
             let coverHeight = artworkHeightFraction.map { geometry.size.height * $0 }
@@ -218,14 +232,18 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                         let phase = min(max(blend, 0), 1)
                         // Introduce the next palette near the cover first, then let
                         // it flow into the controls. Both ends settle to one colour.
-                        let spread = 0.22 * sin(.pi * phase)
-                        backdropLayer(for: secondaryDominant)
-                            .mask {
-                                LinearGradient(colors: [
-                                    .white.opacity(min(phase + spread, 1)),
-                                    .white.opacity(max(phase - spread, 0))
-                                ], startPoint: .top, endPoint: .bottom)
-                            }
+                        if isSolid {
+                            backdropLayer(for: secondaryDominant).opacity(phase)
+                        } else {
+                            let spread = 0.22 * sin(.pi * phase)
+                            backdropLayer(for: secondaryDominant)
+                                .mask {
+                                    LinearGradient(colors: [
+                                        .white.opacity(min(phase + spread, 1)),
+                                        .white.opacity(max(phase - spread, 0))
+                                    ], startPoint: .top, endPoint: .bottom)
+                                }
+                        }
                     }
 
                     if isFrosted {
@@ -281,7 +299,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                    } else {
+                    } else if !isSolid {
                         // STYLE 1 (image.png — Color-sampled matte backdrop with soft lower-cover halo):
                         // When `details == 0` (the default), project a soft, localized blurred halo of the
                         // cover's bottom edge just into the title/subtitle zone (`50% -> 69%`) while keeping
@@ -314,8 +332,10 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                         }
                     }
 
-                    LinearGradient(colors: [.clear, Color(argb: appearance.gradientColor)], startPoint: .top, endPoint: .bottom)
-                        .opacity(appearance.gradient)
+                    if !isSolid {
+                        LinearGradient(colors: [.clear, Color(argb: appearance.gradientColor)], startPoint: .top, endPoint: .bottom)
+                            .opacity(appearance.gradient)
+                    }
                     Color.black.opacity(1 - appearance.intensity)
                 }.saturation(appearance.saturation)
 

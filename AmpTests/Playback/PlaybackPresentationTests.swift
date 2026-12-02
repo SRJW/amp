@@ -2,6 +2,17 @@ import XCTest
 @testable import Amp
 
 final class PlaybackPresentationTests: XCTestCase {
+    func testSolidColorBackgroundRoundTripsWithoutChangingOlderDefaults() throws {
+        XCTAssertEqual(PlayerBackgroundSettings().gradientStyle, .classic)
+        let legacy = try JSONDecoder().decode(PlayerBackgroundSettings.self, from: Data("{}".utf8))
+        XCTAssertEqual(legacy.gradientStyle, .classic)
+        var selected = PlayerBackgroundSettings()
+        selected.gradientStyle = .solidColor
+        let restored = try JSONDecoder().decode(PlayerBackgroundSettings.self, from: JSONEncoder().encode(selected))
+        XCTAssertEqual(restored, selected)
+        XCTAssertTrue(PlayerGradientStyle.allCases.contains(.solidColor))
+    }
+
     func testDisplayInterpolatesWithinTheAudioBufferAndClampsAtTheEnd() {
         XCTAssertEqual(PlaybackVisualPosition.interpolated(10_000, elapsed: 0.016, duration: 60_000), 10_016)
         XCTAssertEqual(PlaybackVisualPosition.interpolated(10_000, elapsed: 0.033, duration: 60_000), 10_033)

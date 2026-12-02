@@ -2,6 +2,114 @@ import XCTest
 import UIKit
 
 final class LibraryInteractionTests: XCTestCase {
+    @MainActor func testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates() {
+        let app = launch("updates-library")
+        let notice = app.staticTexts["An update is available"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 30), "Library must offer a new release without navigating to Settings or Updates")
+        XCTAssertTrue(app.staticTexts["Library update fixture"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Automatic update notice from Library"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Skip for now"].tap()
+        XCTAssertTrue(app.staticTexts["Library"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.library"].tap()
+        XCTAssertFalse(notice.exists, "Dismissing the update must suppress further prompts in this session")
+    }
+
+    @MainActor func testCategorySearchCollapsesHeaderAndRestoresIt() {
+        let app = launch("songs")
+        let title = app.staticTexts["sectionBrowseTitle"]
+        let search = app.buttons["sectionSearchButton"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 30))
+        XCTAssertTrue(title.exists)
+        let navigation = app.buttons["appSection.library"].frame
+        search.tap()
+        let field = app.textFields["sectionSearchField"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        dismissKeyboardIntroduction(in: app)
+        let collapsed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [collapsed], timeout: 5), .completed)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Back to Library"].exists, "Search must retire the navigation bar, not leave an empty back-button row")
+        let active = XCTAttachment(screenshot: app.screenshot())
+        active.name = "Search replaces the category header"; active.lifetime = .keepAlways; add(active)
+        app.buttons["searchCloseButton"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(search.isHittable)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midY, navigation.midY, accuracy: 0.5)
+        XCTAssertEqual(app.buttons["appSection.library"].frame.midX, navigation.midX, accuracy: 0.5)
+    }
+
+
+    @MainActor func testSongsFiltersSurviveNavigationUntilExplicitlyCleared() {
+        let app = launch("songs")
+        let more = app.buttons["sectionMoreOptions"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        more.tap()
+        let show = app.buttons["songsShowFilters"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        show.tap()
+        let genre = app.buttons["songsGenreFilter"]
+        XCTAssertTrue(genre.waitForExistence(timeout: 5))
+        genre.tap()
+        app.buttons["Jazz"].tap()
+        let page = app.tables["songsPage"]
+        let first = page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "History fixture one")).firstMatch
+        let second = page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "History fixture two")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertFalse(second.exists)
+        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.library"].tap()
+        app.buttons["libraryCategory.songs"].tap()
+        XCTAssertTrue(genre.waitForExistence(timeout: 10))
+        XCTAssertTrue(genre.label.contains("Jazz"))
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertFalse(second.exists, "Returning to Songs must preserve its saved genre filter")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Songs retains Jazz after leaving and reopening"; shot.lifetime = .keepAlways; add(shot)
+        more.tap()
+        app.buttons["songsClearFilters"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 10), "Only explicit clear should restore unfiltered songs")
+    }
+
+    @MainActor func testSolidColorCanBeSelectedAlongsideExistingBackgroundStyles() {
+        let app = launch("background-settings")
+        // The SettingsGroup identifier is inherited by its native rows. Select
+        // by the visible title so the test exercises the same choice as the user.
+        let solid = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Solid color")).firstMatch
+        let classic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Classic")).firstMatch
+        let frosted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Frosted artwork")).firstMatch
+        XCTAssertTrue(solid.waitForExistence(timeout: 20))
+        for _ in 0..<3 {
+            if solid.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        solid.tap()
+        XCTAssertTrue(solid.isSelected)
+        XCTAssertTrue(classic.exists)
+        XCTAssertTrue(frosted.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Solid color selected in Blur style"; shot.lifetime = .keepAlways; add(shot)
+        for _ in 0..<3 {
+            if classic.isHittable { break }
+            app.scrollViews.firstMatch.swipeDown()
+        }
+        classic.tap()
+    }
+
+    @MainActor func testWhatsNewIsCompactAndOnlyShowsThisVersionsChanges() {
+        let app = launch("whats-new")
+        let title = app.staticTexts["What's new in amp"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertGreaterThan(title.frame.minY, app.frame.height * 0.35, "Release notes should occupy a compact bottom sheet")
+        XCTAssertTrue(app.staticTexts["Songs keeps your filters when you change screens."].exists)
+        XCTAssertFalse(app.staticTexts["Info / Tags & Artwork Fetcher now download 3000×3000 JPG covers from Apple Music and embed art from Photos, Files, or online."].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Compact version-specific changes"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["What's new dismissed"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
         let menu = app.buttons["appMenu"]

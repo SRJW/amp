@@ -2,27 +2,28 @@ import SwiftUI
 
 /// Release notes shown once after the app was updated to a new version.
 enum WhatsNewNotes {
-    struct Entry: Identifiable {
-        let id = UUID()
+    struct Entry: Codable, Identifiable {
         let symbol: String
         let text: String
+        var id: String { text }
     }
 
-    static let new: [Entry] = [
-        Entry(symbol: "ellipsis.circle", text: "Now Playing: tapping ⋯ opens a Liquid Glass track card with cover preview and quick actions."),
-        Entry(symbol: "photo.on.rectangle", text: "Info / Tags & Artwork Fetcher now download 3000×3000 JPG covers from Apple Music and embed art from Photos, Files, or online."),
-        Entry(symbol: "slider.horizontal.3", text: "Now Playing: choose the size of the waveform and the transport buttons."),
-        Entry(symbol: "sparkles", text: "Optional Liquid Glass style for the transport buttons (Settings → Now Playing)."),
-        Entry(symbol: "tag", text: "Edit WAV metadata (title, artist, album, year, genre, track, cover) and keep it embedded in the file."),
-        Entry(symbol: "magnifyingglass", text: "Smoother Search animations."),
-        Entry(symbol: "list.bullet.indent", text: "Songs now has A–Z section dividers and Now Playing has Go to Album / Go to Artist."),
-    ]
+    struct Content: Codable {
+        let new: [Entry]
+        let fixes: [Entry]
+        var isEmpty: Bool { new.isEmpty && fixes.isEmpty }
+    }
 
-    static let fixes: [Entry] = [
-        Entry(symbol: "waveform.path.ecg", text: "Audio details and Music information no longer flicker."),
-        Entry(symbol: "arrow.down.circle", text: "The update notice is back in Library and opens Updates."),
-        Entry(symbol: "square.stack", text: "Removed Featured Albums from Albums."),
-    ]
+    // This resource ships inside the binary: it describes this installed version,
+    // never the newest online release or a cumulative history of older features.
+    static let current: Content = {
+        guard let url = Bundle.main.url(forResource: "ReleaseNotes", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let notes = try? JSONDecoder().decode(Content.self, from: data) else {
+            return Content(new: [], fixes: [])
+        }
+        return notes
+    }()
 
     private static let key = "amp.whatsNew.lastSeenTag"
 
@@ -35,6 +36,11 @@ enum WhatsNewNotes {
             return nil
         }
         return seen == installed ? nil : installed
+    }
+
+    static func notes(for tag: String, installed: String?) -> Content? {
+        guard tag == installed, !current.isEmpty else { return nil }
+        return current
     }
 
     static func markSeen(_ tag: String, defaults: UserDefaults = .standard) {
@@ -52,38 +58,57 @@ struct WhatsNewSheet: View {
     let done: () -> Void
     @Environment(\.palette) private var palette
 
+    private var notes: WhatsNewNotes.Content {
+        WhatsNewNotes.notes(for: tag, installed: AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:]))
+            ?? .init(new: [], fixes: [])
+    }
+
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(L("What's new in amp"))
+                    .font(.headline).foregroundStyle(palette.onSurface)
+                Spacer()
+                Text(tag).font(.caption).foregroundStyle(palette.onSurfaceVariant)
+            }
+            .padding(.horizontal, Spacing.lg)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, Spacing.md)
+
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
-                    Text(L("What's new in amp")).font(.title.bold()).foregroundStyle(palette.onSurface)
-                    Text(tag).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
-                    section(L("New"), WhatsNewNotes.new)
-                    section(L("Fixes"), WhatsNewNotes.fixes)
+                    if !notes.new.isEmpty {
+                        section(L("New"), notes.new)
+                    }
+                    if !notes.fixes.isEmpty {
+                        section(L("Fixes"), notes.fixes)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Spacing.lg)
+                .padding(.horizontal, Spacing.lg)
             }
-            .safeAreaInset(edge: .bottom) {
-                Button(action: done) {
-                    Text(L("Continue")).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                }
-                .buttonStyle(.borderedProminent)
-                .padding(Spacing.lg)
+            .accessibilityIdentifier("whatsNewChanges")
+
+            Button(action: done) {
+                Text(L("Continue")).font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-            .background(palette.background)
+            .buttonStyle(.borderedProminent)
+            .padding(Spacing.lg)
         }
-        .interactiveDismissDisabled()
-        .presentationDetents([.large])
+        .background(palette.background)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(palette.background)
     }
 
     private func section(_ title: String, _ entries: [WhatsNewNotes.Entry]) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            Text(title).font(.title3.weight(.bold)).foregroundStyle(palette.onSurface)
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.onSurfaceVariant)
             ForEach(entries) { entry in
-                HStack(alignment: .top, spacing: Spacing.md) {
-                    Image(systemName: entry.symbol).foregroundStyle(palette.primary).frame(width: 28)
-                    Text(L(entry.text)).foregroundStyle(palette.onSurface)
+                HStack(alignment: .top, spacing: Spacing.sm) {
+                    Image(systemName: entry.symbol).foregroundStyle(palette.primary).frame(width: 22)
+                    Text(L(entry.text)).font(.subheadline).foregroundStyle(palette.onSurface)
                 }
             }
         }

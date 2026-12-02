@@ -9,6 +9,11 @@ ipa=${1:-dist/amp.ipa}
 [[ "$IPA_BUILD_NUMBER" =~ ^[0-9]+$ ]]
 [[ "$IPA_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
 test -s "$ipa"
+# Normal deliveries must appear in GitHub's Latest release endpoint. Preview
+# builds can still opt in explicitly; holding a candidate draft remains separate.
+IPA_PRERELEASE=${IPA_PRERELEASE:-false}
+[[ "$IPA_PRERELEASE" == 'true' || "$IPA_PRERELEASE" == 'false' ]]
+export IPA_PRERELEASE
 tag="v1.1.${IPA_BUILD_NUMBER}"
 asset_name="amp-${tag}.ipa"
 temporary=$(mktemp -d)
@@ -29,6 +34,11 @@ retry_gh() {
   return 1
 }
 
+# Reused artifacts retain their original source-pinned notes, not the republish job's notes.
+if ! git cat-file -e "$IPA_SOURCE_SHA^{commit}" 2>/dev/null; then
+  git fetch --no-tags --depth=1 origin "$IPA_SOURCE_SHA"
+fi
+
 # A republish job uses the original build's version and SHA, not its own run number.
 if gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
   test "$(retry_gh gh api "repos/$GH_REPO/commits/$tag" --jq '.sha')" = "$IPA_SOURCE_SHA"
@@ -36,25 +46,44 @@ else
   retry_gh gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$IPA_SOURCE_SHA" >/dev/null
 fi
 
-# Check recent releases (including drafts) without paginating 100+ old releases.
-release_id=$(retry_gh gh api "repos/$GH_REPO/releases?per_page=30" \
-  --jq ".[] | select(.tag_name == \"$tag\") | .id")
+# Resolve this exact version, even when older drafts fill the first list page.
+# gh may write a JSON error body to stdout on 404. Never interpret it as an ID.
+if ! release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/null); then
+  # GitHub can omit drafts from the single-tag endpoint. Search every list page
+  # before creating a release, so retrying a held candidate cannot duplicate it.
+  release_id=$(retry_gh gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
+    --jq ".[] | select(.tag_name == \"$tag\") | .id")
+fi
 if [ -z "$release_id" ]; then
   python3 - "$temporary/release.json" <<'PY'
-import json, os, sys
+import json, os, subprocess, sys
 number = os.environ['IPA_BUILD_NUMBER']
 source = os.environ['IPA_SOURCE_SHA']
-body = ('AMP v1.1.' + number + ' (iPhone build ' + number + ').\n\n'
-        'Re-sign before installing, preserving the same authorized App Group for the app and widget. '
-        'Signing requests do not grant provisioning permissions.\n\nSource: ' + source + '.')
+body = 'amp v1.1.' + number + '\n'
+try:
+    payload = subprocess.check_output(['git', 'show', source + ':Amp/Resources/ReleaseNotes.json'],
+                                      stderr=subprocess.DEVNULL, text=True)
+except subprocess.CalledProcessError:
+    # Older artifacts predate the version-specific notes resource.
+    payload = None
+if payload is not None:
+    notes = json.loads(payload)
+    for key, title in [('new', 'Novedades'), ('fixes', 'Correcciones')]:
+        entries = notes[key]
+        if entries:
+            body += '\n**' + title + '**\n\n' + '\n'.join('- ' + entry['text'] for entry in entries) + '\n'
+body += ('\nRe-sign before installing, preserving the same authorized App Group for the app and widget. '
+         'Signing requests do not grant provisioning permissions.\n\nSource: ' + source + '.')
 if os.environ.get('NATIVE_CHECKS_RESULT') == 'success':
     body += '\nNative player interaction and rendered blend verification passed.'
 else:
     body += '\nNative simulator validation is reported separately; this development IPA publication does not certify that those checks passed.'
 with open(sys.argv[1], 'w') as output:
-    json.dump(dict(tag_name='v1.1.' + number, target_commitish=source,
+    # The tag was already created and checked above. Supplying an old commit
+    # again can require workflow-write privileges when it changed CI files.
+    json.dump(dict(tag_name='v1.1.' + number,
                    name='amp v1.1.' + number, body=body,
-                   draft=True, prerelease=True), output)
+                   draft=True, prerelease=os.environ['IPA_PRERELEASE'] == 'true'), output)
 PY
   release_id=$(retry_gh gh api --method POST "repos/$GH_REPO/releases" --input "$temporary/release.json" --jq '.id')
 fi
@@ -88,8 +117,13 @@ assert asset['state'] == 'uploaded' and asset['size'] == ipa.stat().st_size
 if asset.get('digest'):
     assert asset['digest'] == 'sha256:' + hashlib.sha256(ipa.read_bytes()).hexdigest()
 PY
-if [ "${IPA_KEEP_DRAFT:-false}" != 'true' ] && [ "$(gh api "repos/$GH_REPO/releases/$release_id" --jq '.draft')" = 'true' ]; then
-  gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false >/dev/null
+if [ "${IPA_KEEP_DRAFT:-false}" = 'true' ]; then
+  printf 'Candidate %s remains a draft pending verification.\n' "$tag" >> "$GITHUB_STEP_SUMMARY"
+else
+  latest=false
+  if [ "$IPA_PRERELEASE" = 'false' ]; then latest=true; fi
+  gh api --method PATCH "repos/$GH_REPO/releases/$release_id" \
+    -F draft=false -F prerelease="$IPA_PRERELEASE" -f make_latest="$latest" >/dev/null
+  printf '[Download %s directly](https://github.com/%s/releases/download/%s/%s)\n' \
+    "$asset_name" "$GH_REPO" "$tag" "$asset_name" >> "$GITHUB_STEP_SUMMARY"
 fi
-printf '[Download %s directly](https://github.com/%s/releases/download/%s/%s)\n' \
-  "$asset_name" "$GH_REPO" "$tag" "$asset_name" >> "$GITHUB_STEP_SUMMARY"

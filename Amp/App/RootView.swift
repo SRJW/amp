@@ -18,22 +18,46 @@ struct RootView: View {
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var themeScheme
     @Environment(\.playerReduceMotion) private var reduceMotion
-    @State private var releases = ReleaseChecker.shared
+    @State private var releases: ReleaseChecker
     @State private var chrome = LibraryChromeState()
     @State private var playerMotion = PlayerDragState()
     @State private var visualBudget = VisualWorkBudget.current
+    init(releases: ReleaseChecker = .shared) {
+        _releases = State(initialValue: releases)
+    }
+
+    private var canPresentUpdate: Bool {
+        scenePhase == .active && settings.introductionCompleted && router.section == .library
+            && !router.showsNowPlaying && !router.showsSearch && router.presentedTool == nil
+            && !router.showsImporter && !router.showsNewPlaylist && !library.isShowingError
+            && router.songsForPlaylist == nil && router.songForDetails == nil
+            && router.songForTagEdit == nil && router.songToShare == nil
+    }
+
     var body: some View {
         routedContent
         .onAppear {
             library.startWatchingMusicFolder()
             library.scan()
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            // A short release request may finish across transient inactive states;
+            // cancelling the polling timer must not cancel discovery or lose its prompt.
             Task { await releases.checkOnOpen() }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(ReleaseChecker.foregroundInterval)) }
+                catch { return }
+                Task { await releases.checkInForeground() }
+            }
+        }
+        .task(id: canPresentUpdate) {
+            if canPresentUpdate { Task { await releases.checkInForeground() } }
         }
         .onChange(of: scenePhase) { oldPhase, phase in
             if phase == .active, oldPhase == .background {
                 library.startWatchingMusicFolder()
                 library.scan()
-                Task { await releases.checkOnOpen() }
             }
             if phase == .background {
                 library.stopWatchingMusicFolder()
@@ -178,10 +202,11 @@ struct RootView: View {
         .onChange(of: library.contentRevision) { _, _ in player.refreshLibrarySongs(library.songs) }
         .onChange(of: player.playbackError) { _, message in if let message { actions.show(message) } }
         .sheet(item: Binding(get: {
-            settings.introductionCompleted && !router.showsNowPlaying && !router.showsSearch ? releases.prompt : nil
-        }, set: { if $0 == nil { releases.dismissPrompt() } })) { release in
+            canPresentUpdate ? releases.prompt : nil
+        }, set: { if $0 == nil && canPresentUpdate { releases.dismissPrompt() } })) { release in
             AppUpdatePrompt(release: release, checker: releases)
                 .preferredColorScheme(themeScheme)
+                .onAppear { releases.promptDidAppear(release) }
         }
         .sheet(item: Binding(get: {
             settings.introductionCompleted && releases.prompt == nil && !router.showsNowPlaying ? whatsNewTag.map { WhatsNewItem(tag: $0) } : nil
@@ -241,7 +266,7 @@ struct RootView: View {
         .foregroundStyle(palette.onSurface)
         .background(palette.background.ignoresSafeArea())
         .modifier(AdaptiveNavigationBarGlass())
-        .toolbar(.visible, for: .navigationBar)
+        .modifier(DestinationNavigationVisibility(route: route))
         .safeAreaInset(edge: .bottom) { Color.clear.frame(height: router.presentedTool == nil ? chromeHeight : 0) }
     }
 
@@ -278,6 +303,21 @@ struct RootView: View {
         }
     }
 
+}
+
+/// Category lists animate their own search bar visibility. Other destinations must
+/// restore navigation chrome when they are pushed from the global Search screen.
+private struct DestinationNavigationVisibility: ViewModifier {
+    let route: Route
+
+    @ViewBuilder func body(content: Content) -> some View {
+        switch route {
+        case .allSongs, .category, .songFolder:
+            content
+        default:
+            content.toolbar(.visible, for: .navigationBar)
+        }
+    }
 }
 
 /// Only this small overlay observes the animated chrome height, not the library screen tree.

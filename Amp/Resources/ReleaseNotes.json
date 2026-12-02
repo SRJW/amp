@@ -1,0 +1,26 @@
+{
+  "new": [
+    {
+      "symbol": "circle.fill",
+      "text": "Solid color is now available in Player artwork & background → Blur style."
+    }
+  ],
+  "fixes": [
+    {
+      "symbol": "magnifyingglass",
+      "text": "Search opens and closes with a smooth header transition."
+    },
+    {
+      "symbol": "line.3.horizontal.decrease",
+      "text": "Songs keeps your filters when you change screens."
+    },
+    {
+      "symbol": "arrow.down.circle",
+      "text": "Release downloads and automatic update notices in Library are restored."
+    },
+    {
+      "symbol": "rectangle.compress.vertical",
+      "text": "This card is smaller and shows only changes in this version."
+    }
+  ]
+}

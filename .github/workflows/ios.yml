@@ -206,6 +206,9 @@ jobs:
         set -euo pipefail
         [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
         gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN_ID" > source-run.json
+        if [ "$REUSE_ARTIFACT" = 'true' ]; then
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN_ID/jobs?filter=latest&per_page=100" > source-jobs.json
+        fi
         python3 - <<'PYRESOLVE'
         import json, os, re
         source = json.load(open('source-run.json'))
@@ -213,7 +216,8 @@ jobs:
         assert source['path'] == '.github/workflows/ios.yml'
         assert re.fullmatch('[0-9a-f]{40}', source['head_sha'])
         if os.environ['REUSE_ARTIFACT'] == 'true':
-            assert source['conclusion'] == 'success', 'Only successful device builds can be published'
+            jobs = json.load(open('source-jobs.json'))['jobs']
+            assert any(job['name'] == 'build' and job['conclusion'] == 'success' for job in jobs), 'Only successful device build jobs can be published'
         with open(os.environ['GITHUB_ENV'], 'a') as output:
             output.write('IPA_SOURCE_RUN=' + str(source['id']) + '\n')
             output.write('IPA_BUILD_NUMBER=' + str(source['run_number']) + '\n')
@@ -225,6 +229,8 @@ jobs:
         path: dist
         run-id: ${{ env.IPA_SOURCE_RUN }}
         github-token: ${{ github.token }}
+    - name: Verify release publication safeguards
+      run: python3 -m unittest discover -s Tools/tests -p 'test_*.py'
     - name: Publish a direct IPA download
       env:
         GH_TOKEN: ${{ github.token }}
@@ -232,6 +238,14 @@ jobs:
         NATIVE_CHECKS_RESULT: separate-workflow
         IPA_KEEP_DRAFT: ${{ inputs.validation_scope == 'navigation-alignment-only' }}
       run: bash Tools/publish_ipa.sh dist/amp.ipa
+    - name: Update the installer repository for the published IPA
+      if: ${{ inputs.validation_scope != 'navigation-alignment-only' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        gh api "repos/$GH_REPO/releases/tags/v1.1.$IPA_BUILD_NUMBER" > published-release.json
+        python3 Tools/install_source.py --ipa dist/amp.ipa --release published-release.json --publish
 'on':
   push:
     branches:
@@ -246,6 +260,9 @@ jobs:
     - .github/actions/setup-ios/**
     - Tools/report_app_size.py
     - Tools/publish_ipa.sh
+    - Tools/tests/test_publish_ipa.py
+    - Tools/install_source.py
+    - Tools/tests/test_install_source.py
     - Tools/restore_source_timestamps.py
     - Tools/patch_ipa_for_flarestore.sh
     - Tools/verify_flarestore_patch.py

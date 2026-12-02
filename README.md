@@ -72,3 +72,11 @@ Abre un [issue](https://github.com/SRJW/amp/issues) con el modelo de iPhone, ver
 amp continúa el proyecto de [Erhu para iOS de Mohammed Azeemulla Khan / Azeem](https://github.com/MeezaUni/Erhu-iOS), con antecedentes en [erhu para Android](https://github.com/lochanpthakke/erhu) de Lochan Thakke y Kshitij Kekunnaya.
 
 El cambio de nombre no modifica las condiciones ni los avisos de los autores originales. Consulta [LICENSE](LICENSE), [licencias y permisos](docs/LICENSING-PERMISSIONS.md) y las licencias de componentes en [ThirdParty](ThirdParty/). Las versiones históricas cubiertas por GPL conservan sus condiciones correspondientes en [LICENSES](LICENSES/).
+
+### Installer repository
+
+Add this source URL to FlareStore or an installer that supports AltStore-compatible sources:
+
+https://raw.githubusercontent.com/SRJW/amp/without-animated-art/source.json
+
+The source tracks verified public releases and is updated automatically. Enable update checks and notifications in your installer. [Source format and update behavior](docs/INSTALLER_SOURCE.md).

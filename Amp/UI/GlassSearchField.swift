@@ -11,6 +11,8 @@ struct GlassSearchField: View {
     let close: () -> Void
     var identifier = "librarySearchField"
     var historyScope = "library"
+    var morphNamespace: Namespace.ID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GlassGroup(spacing: Spacing.sm, enabled: settings.glassEnabled) {
@@ -36,6 +38,7 @@ struct GlassSearchField: View {
                 .animation(.easeOut(duration: 0.15), value: text.isEmpty)
                 .padding(.horizontal, Spacing.md).frame(minHeight: 48)
                 .glassCapsule(enabled: settings.glassEnabled, interactive: true)
+                .modifier(SearchFieldMorph(namespace: reduceMotion ? nil : morphNamespace))
                 Button { SearchHistoryStore.shared.remember(text, in: historyScope); focused = false; close() } label: {
                     Image(systemName: "xmark").font(.title3).frame(width: 48, height: 48)
                         .contentShape(Circle())
@@ -52,6 +55,26 @@ struct GlassSearchField: View {
         .onDisappear { SearchHistoryStore.shared.remember(text, in: historyScope) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && focused { SearchHistoryStore.shared.remember(text, in: historyScope) }
+        }
+    }
+}
+
+/// Keep the field's frame continuous while the category header makes room for the keyboard.
+/// Text and glyphs render at their real size throughout the transition.
+enum SearchPresentation {
+    static let duration = 0.32
+    static func animation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .linear(duration: 0.12) : .smooth(duration: duration, extraBounce: 0)
+    }
+}
+
+struct SearchFieldMorph: ViewModifier {
+    var namespace: Namespace.ID?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedGeometryEffect(id: "categorySearchField", in: namespace, properties: .frame)
+        } else {
+            content
         }
     }
 }
