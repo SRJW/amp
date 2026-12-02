@@ -75,6 +75,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
     private var onRefresh: (() -> Void)?
     private var cachedHeaderHeight: CGFloat = 0
     private var lastLayoutWidth: CGFloat = 0
+    private weak var boundScrollHandle: NativeScrollHandle?
 
     init(header: Header) {
         self.headerHost = UIHostingController(rootView: NativeHostedHeader(content: header))
@@ -125,6 +126,18 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
             remeasureHeader(width: width)
             collectionViewLayout.invalidateLayout()
         }
+        syncHeaderBottomClearance()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        syncHeaderBottomClearance()
+    }
+
+    private func syncHeaderBottomClearance() {
+        guard let handle = boundScrollHandle else { return }
+        let safeTop = view.safeAreaInsets.top
+        let headerScreenMaxY = cachedHeaderHeight - collectionView.contentOffset.y
+        handle.updateHeaderBottom(max(headerScreenMaxY, safeTop + 4))
     }
 
     private func configureEmptyStateView() {
@@ -180,6 +193,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         self.onSelect = onSelect
         self.onRefresh = onRefresh
 
+        boundScrollHandle = scrollHandle
         scrollHandle.scrollToGridItem = { [weak self] index, animated in
             guard let self, index >= 0, index < self.collectionView.numberOfItems(inSection: 0) else { return }
             self.collectionView.scrollToItem(at: IndexPath(item: index, section: 0), at: .top, animated: animated)
@@ -190,6 +204,7 @@ final class NativeEntityGridController<Header: View>: UICollectionViewController
         let width = collectionView.bounds.width
         let previousHeight = cachedHeaderHeight
         if width > 0 { remeasureHeader(width: width) }
+        syncHeaderBottomClearance()
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 
         if needsReload {

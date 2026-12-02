@@ -258,6 +258,9 @@ private struct BrowseEntry<Value> {
     }
 
     private static func compare(_ a: String, _ b: String) -> Bool {
+        let aIsLetter = SongAlphabet.key(a) != "#"
+        let bIsLetter = SongAlphabet.key(b) != "#"
+        if aIsLetter != bIsLetter { return aIsLetter }
         // Numeric order places "2" before "10". A literal tie-break keeps ordering strict.
         let result = a.compare(b, options: .numeric)
         return result == .orderedSame ? a < b : result == .orderedAscending

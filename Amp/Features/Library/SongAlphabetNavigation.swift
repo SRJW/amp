@@ -1,16 +1,28 @@
+import Observation
 import SwiftUI
 import UIKit
 
 /// Direct imperative bridge to UIKit scroll containers so alphabet scrubbing jumps in O(1)
-/// without triggering any SwiftUI view-tree diffing.
+/// without triggering any SwiftUI view-tree diffing, while tracking the visible bottom edge
+/// of the header so the alphabet rail never collides with Play/Shuffle or header buttons.
 @MainActor
+@Observable
 final class NativeScrollHandle {
-    var scrollToRow: ((Int, UITableView.ScrollPosition, Bool) -> Void)?
-    var scrollToGridItem: ((Int, Bool) -> Void)?
+    @ObservationIgnored var scrollToRow: ((Int, UITableView.ScrollPosition, Bool) -> Void)?
+    @ObservationIgnored var scrollToGridItem: ((Int, Bool) -> Void)?
+    var visibleHeaderBottom: CGFloat = SongAlphabetMetrics.topClearance
+
+    func updateHeaderBottom(_ value: CGFloat) {
+        let clamped = max(value, 0)
+        if abs(visibleHeaderBottom - clamped) > 1.0 {
+            visibleHeaderBottom = clamped
+        }
+    }
 }
 
 enum SongAlphabet {
-    static let letters = ["#"] + Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init)
+    /// Apple Music order: A–Z first, with `#` (numbers & symbols) at the end.
+    static let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ").map(String.init) + ["#"]
     private static let posixLocale = Locale(identifier: "en_US_POSIX")
 
     static func key(_ title: String) -> String {
@@ -58,7 +70,7 @@ enum SongAlphabet {
         return result
     }
 
-    /// Empty letters still have a position in the index; seek to the next populated group.
+    /// Empty letters still resolve to the nearest populated group.
     static func target(for letter: String, anchors: [String: Int64]) -> Int64? {
         targetAnchor(for: letter, anchors: anchors)
     }
@@ -69,17 +81,27 @@ enum SongAlphabet {
             ?? letters[...index].last { anchors[$0] != nil }
         return resolved.flatMap { anchors[$0] }
     }
+
+    /// Populated letters ordered as in the list (A–Z then `#`, or reversed for Z–A).
+    static func visibleLetters<ID>(for anchors: [String: ID], reversed: Bool = false) -> [String] {
+        let base = reversed ? Array(letters.reversed()) : letters
+        return base.filter { anchors[$0] != nil }
+    }
 }
 
 enum SongAlphabetMetrics {
-    static let width: CGFloat = 24
-    static let rowHeight: CGFloat = 14
+    static let width: CGFloat = 18
+    static let trailingInset: CGFloat = 2
+    static let rowHeight: CGFloat = 14.5
     static let maximumHeight: CGFloat = 385
-    static let bottomPadding: CGFloat = 8
-    static let letterSize: CGFloat = 10
-    static let bubbleSize: CGFloat = 68
-    static let bubbleTextSize: CGFloat = 42
-    static let bubbleGap: CGFloat = 18
+    /// Clears the CategoryHeader (Title + Search + Play/Shuffle buttons) so the rail starts alongside the list rows.
+    static let topClearance: CGFloat = 216
+    /// Clears the floating MiniPlayer + bottom TabBar so the rail ends cleanly above them like Apple Music.
+    static let bottomPadding: CGFloat = AppNavigationMetrics.reservedHeight + 8
+    static let letterSize: CGFloat = 10.5
+    static let bubbleSize: CGFloat = 64
+    static let bubbleTextSize: CGFloat = 38
+    static let bubbleGap: CGFloat = 16
     static let scrollDuration = 0.16
     static let bubbleDuration = 0.12
     static let accessibilityLabel = "Song alphabet index"
@@ -104,6 +126,7 @@ struct SongAlphabetIndex: View {
 
 struct AlphabetIndexView<ID: Hashable>: View {
     let anchors: [String: ID]
+    var reversed: Bool = false
     let scrollTo: (ID) -> Void
     @AppStorage(SongAlphabetPreferences.hapticsKey) private var hapticsEnabled = SongAlphabetPreferences.defaultHaptics
     @State private var active: String?
@@ -114,65 +137,62 @@ struct AlphabetIndexView<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let available = SongAlphabet.letters.filter { anchors[$0] != nil }
+        let displayed = SongAlphabet.visibleLetters(for: anchors, reversed: reversed)
         Group {
-            if available.count > 1 {
-                index(anchors: anchors)
-                    .frame(width: SongAlphabetMetrics.width)
-                    .frame(maxHeight: min(CGFloat(SongAlphabet.letters.count) * SongAlphabetMetrics.rowHeight, SongAlphabetMetrics.maximumHeight))
-                    .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(SongAlphabetMetrics.accessibilityLabel)
-                    .accessibilityIdentifier("songAlphabetIndex")
-                    .accessibilityValue(active ?? available.first ?? "")
-                    .accessibilityAdjustableAction { direction in
-                        let current = available.firstIndex(of: active ?? "") ?? 0
-                        let index = min(max(current + (direction == .increment ? 1 : -1), 0), available.count - 1)
-                        active = available[index]
-                        if let id = anchors[available[index]] { scrollTo(id) }
-                    }
-                    .padding(.vertical, Spacing.sm)
+            if displayed.count > 1 {
+                GeometryReader { outer in
+                    let naturalHeight = CGFloat(displayed.count) * SongAlphabetMetrics.rowHeight
+                    let railHeight = min(naturalHeight, max(outer.size.height, 84), SongAlphabetMetrics.maximumHeight)
+                    index(letters: displayed, anchors: anchors, railHeight: railHeight)
+                        .frame(width: SongAlphabetMetrics.width, height: railHeight)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                        .padding(.trailing, SongAlphabetMetrics.trailingInset)
+                        .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(SongAlphabetMetrics.accessibilityLabel)
+                        .accessibilityIdentifier("songAlphabetIndex")
+                        .accessibilityValue(active ?? displayed.first ?? "")
+                        .accessibilityAdjustableAction { direction in
+                            let current = displayed.firstIndex(of: active ?? "") ?? 0
+                            let index = min(max(current + (direction == .increment ? 1 : -1), 0), displayed.count - 1)
+                            active = displayed[index]
+                            if let id = anchors[displayed[index]] { scrollTo(id) }
+                        }
+                }
+                .frame(width: SongAlphabetMetrics.width + SongAlphabetMetrics.trailingInset)
             }
         }
         .sensoryFeedback(.selection, trigger: active, condition: shouldPlaySelection)
     }
 
-    private func index(anchors: [String: ID]) -> some View {
-        GeometryReader { geometry in
-            let rowHeight = geometry.size.height / CGFloat(SongAlphabet.letters.count)
-            VStack(spacing: 0) {
-                ForEach(SongAlphabet.letters, id: \.self) { letter in
-                    let isActive = scrubbing && active == letter
-                    let hasTarget = anchors[letter] != nil
-                    Text(letter)
-                        .font(.system(size: isActive ? SongAlphabetMetrics.letterSize + 1.5 : SongAlphabetMetrics.letterSize,
-                                      weight: isActive ? .heavy : .semibold))
-                        .foregroundStyle(isActive
-                            ? (colorScheme == .dark ? Color.white : palette.onSurface)
-                            : palette.primary.opacity(hasTarget ? 0.90 : 0.28))
-                        .frame(width: SongAlphabetMetrics.width, height: rowHeight)
-                        .background {
-                            if isActive {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(palette.primary.opacity(0.22))
-                            }
-                        }
-                }
+    private func index(letters: [String], anchors: [String: ID], railHeight: CGFloat) -> some View {
+        let rowHeight = railHeight / CGFloat(max(letters.count, 1))
+        return VStack(spacing: 0) {
+            ForEach(letters, id: \.self) { letter in
+                let isActive = scrubbing && active == letter
+                Text(letter)
+                    .font(.system(size: SongAlphabetMetrics.letterSize, weight: isActive ? .heavy : .bold))
+                    .foregroundStyle(isActive
+                        ? (colorScheme == .dark ? Color.white : palette.onSurface)
+                        : palette.primary)
+                    .frame(width: SongAlphabetMetrics.width, height: rowHeight)
+                    .scaleEffect(isActive && !reduceMotion ? 1.15 : 1.0)
             }
-            .contentShape(Rectangle())
-            .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in move(to: value.location.y, height: geometry.size.height, anchors: anchors) }
-                .onEnded { value in
-                    move(to: value.location.y, height: geometry.size.height, anchors: anchors)
-                    scrubbing = false
-                })
-            .overlay(alignment: .topLeading) {
-                if scrubbing, let active { bubble(active) }
-            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle().inset(by: -6))
+        .highPriorityGesture(DragGesture(minimumDistance: 0)
+            .onChanged { value in move(to: value.location.y, height: railHeight, letters: letters, anchors: anchors) }
+            .onEnded { value in
+                move(to: value.location.y, height: railHeight, letters: letters, anchors: anchors)
+                scrubbing = false
+            })
+        .overlay(alignment: .topLeading) {
+            if scrubbing, let active { bubble(active, railHeight: railHeight) }
         }
     }
 
-    private func bubble(_ letter: String) -> some View {
+    private func bubble(_ letter: String, railHeight: CGFloat) -> some View {
         let fill = colorScheme == .dark ? Color(white: 0.24).opacity(0.94) : palette.surface.opacity(0.96)
         let stroke = colorScheme == .dark ? Color.white.opacity(0.12) : palette.outline.opacity(0.30)
         return Text(letter)
@@ -191,13 +211,14 @@ struct AlphabetIndexView<ID: Hashable>: View {
             .accessibilityHidden(true)
     }
 
-    private func move(to y: CGFloat, height: CGFloat, anchors: [String: ID]) {
-        let rowHeight = height / CGFloat(SongAlphabet.letters.count)
-        let index = min(max(Int(y / max(rowHeight, 1)), 0), SongAlphabet.letters.count - 1)
-        touchY = min(max(y, SongAlphabetMetrics.bubbleSize / 2), height - SongAlphabetMetrics.bubbleSize / 2)
+    private func move(to y: CGFloat, height: CGFloat, letters: [String], anchors: [String: ID]) {
+        guard !letters.isEmpty else { return }
+        let rowHeight = height / CGFloat(letters.count)
+        let index = min(max(Int(y / max(rowHeight, 1)), 0), letters.count - 1)
+        touchY = min(max(y, 8), max(height - 8, 8))
         scrubbing = true
-        let letter = SongAlphabet.letters[index]
-        if active != letter, let id = SongAlphabet.targetAnchor(for: letter, anchors: anchors) {
+        let letter = letters[index]
+        if active != letter, let id = anchors[letter] ?? SongAlphabet.targetAnchor(for: letter, anchors: anchors) {
             active = letter
             scrollTo(id)
         }

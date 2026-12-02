@@ -97,9 +97,10 @@ struct EntityCategoryView: View {
                     .ignoresSafeArea()
 
                     if showsAlphabet {
-                        AlphabetIndexView(anchors: effectiveAnchors) { idx in
+                        AlphabetIndexView(anchors: effectiveAnchors, reversed: sortRaw == LibrarySort.titleDescending.rawValue) { idx in
                             scrollHandle.scrollToGridItem?(idx, false)
                         }
+                        .padding(.top, max(scrollHandle.visibleHeaderBottom, 8))
                         .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                     }
                 }
@@ -125,9 +126,10 @@ struct EntityCategoryView: View {
                     .padding(.trailing, showsAlphabetIndex ? SongAlphabetMetrics.width : 0)
                     .overlay(alignment: .bottomTrailing) {
                         if showsAlphabetIndex {
-                            AlphabetIndexView(anchors: anchors) { id in
+                            AlphabetIndexView(anchors: anchors, reversed: sortRaw == LibrarySort.titleDescending.rawValue) { id in
                                 proxy.scrollTo(id, anchor: .top)
                             }
+                            .padding(.top, SongAlphabetMetrics.topClearance)
                             .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                         }
                     }
@@ -238,7 +240,13 @@ struct EntityCategoryView: View {
                         }
                         .map(\.0)
                 }
-                let sorted = items.sorted { name($0).localizedStandardCompare(name($1)) == .orderedAscending }
+                let sorted = items.sorted { a, b in
+                    let na = name(a), nb = name(b)
+                    let aLet = SongAlphabet.key(na) != "#"
+                    let bLet = SongAlphabet.key(nb) != "#"
+                    if aLet != bLet { return aLet }
+                    return na.localizedStandardCompare(nb) == .orderedAscending
+                }
                 return sortRaw == LibrarySort.titleDescending.rawValue ? Array(sorted.reversed()) : sorted
             }
 

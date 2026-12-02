@@ -127,6 +127,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
     private var onRefresh: (() -> Void)?
     private var lastHeaderWidth: CGFloat = 0
     private var lastHeaderHeight: CGFloat = 0
+    private weak var boundScrollHandle: NativeScrollHandle?
 
     init(header: Header, accessibilityIdentifier: String) {
         self.headerHost = UIHostingController(rootView: NativeHostedHeader(content: header))
@@ -182,6 +183,18 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             lastHeaderWidth = width
             layoutHeaderIfNeeded(force: true)
         }
+        syncHeaderBottomClearance()
+    }
+
+    override func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        syncHeaderBottomClearance()
+    }
+
+    private func syncHeaderBottomClearance() {
+        guard let handle = boundScrollHandle else { return }
+        let safeTop = view.safeAreaInsets.top
+        let headerScreenMaxY = lastHeaderHeight - tableView.contentOffset.y
+        handle.updateHeaderBottom(max(headerScreenMaxY, safeTop + 4))
     }
 
     private func configureEmptyStateView() {
@@ -271,6 +284,7 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             rebuildSections()
         }
 
+        boundScrollHandle = scrollHandle
         scrollHandle.scrollToRow = { [weak self] index, position, animated in
             guard let self, index >= 0, index < self.rowIndexPaths.count else { return }
             let ip = self.rowIndexPaths[index]
@@ -290,9 +304,11 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             UIView.animate(withDuration: SearchPresentation.duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
                 self.layoutHeaderIfNeeded(force: false)
                 self.tableView.layoutIfNeeded()
+                self.syncHeaderBottomClearance()
             }
         } else {
             layoutHeaderIfNeeded(force: false)
+            syncHeaderBottomClearance()
         }
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 

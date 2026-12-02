@@ -34,11 +34,13 @@ final class LibraryCategoryTests: XCTestCase {
 
     func testEmptyAlphabetLettersResolveToPopulatedGroupsIncludingTheEnds() {
         let anchors: [String: Int64] = ["H": 1, "Y": 2, "Z": 3]
-        XCTAssertEqual(SongAlphabet.letters.first, "#", "The numeric group must match the start of the sorted song list")
+        XCTAssertEqual(SongAlphabet.letters.first, "A", "Apple Music alphabet rail starts at A and ends at #")
+        XCTAssertEqual(SongAlphabet.letters.last, "#")
+        XCTAssertEqual(SongAlphabet.visibleLetters(for: anchors), ["H", "Y", "Z"])
         XCTAssertEqual(SongAlphabet.target(for: "A", anchors: anchors), 1)
         XCTAssertEqual(SongAlphabet.target(for: "M", anchors: anchors), 2)
         XCTAssertEqual(SongAlphabet.target(for: "Z", anchors: anchors), 3)
-        XCTAssertEqual(SongAlphabet.target(for: "#", anchors: anchors), 1)
+        XCTAssertEqual(SongAlphabet.target(for: "#", anchors: anchors), 3)
         XCTAssertNil(SongAlphabet.target(for: "A", anchors: [:]))
         XCTAssertNil(SongAlphabet.target(for: "?", anchors: anchors))
     }

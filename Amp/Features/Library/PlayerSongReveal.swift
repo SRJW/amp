@@ -49,6 +49,7 @@ struct PlayerSongReveal<Content: View>: View {
                         AlphabetIndexView(anchors: cachedAnchors) { id in
                             proxy.scrollTo(Self.anchor(id), anchor: .top)
                         }
+                        .padding(.top, SongAlphabetMetrics.topClearance)
                         .padding(.bottom, SongAlphabetMetrics.bottomPadding)
                     }
                 }
