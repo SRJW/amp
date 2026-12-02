@@ -1210,7 +1210,7 @@ private struct LibrarySettingsView: View {
             SettingsGroup(L("Your collection")) {
                 SettingsValueRow(title: L("Songs"), icon: "music.note") { Text("\(library.songs.count)").monospacedDigit() }
                 SettingsValueRow(title: L("Albums"), icon: "square.stack") { Text("\(library.albums.count)").monospacedDigit() }
-                SettingsValueRow(title: L("Artists"), icon: "person.2") { Text("\(library.artists.count)").monospacedDigit() }
+                SettingsValueRow(title: L("Artists"), icon: "music.mic") { Text("\(library.artists.count)").monospacedDigit() }
             }
         }
         .sheet(isPresented: $customizing) { LibraryCustomizationView() }

@@ -473,7 +473,7 @@ struct NowPlayingView: View {
             .opacity(song.albumId != 0 && library.album(song.albumId) != nil ? 1 : 0.4)
             .accessibilityLabel(L("Go to album"))
         case .goToArtist:
-            ToggleIcon(systemImage: "person", active: false, iconWidth: iconWidth) {
+            ToggleIcon(systemImage: "music.mic", active: false, iconWidth: iconWidth) {
                 guard song.artistId != 0, library.artist(song.artistId) != nil else { return }
                 close()
                 router.select(.library)

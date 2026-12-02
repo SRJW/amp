@@ -22,7 +22,7 @@ enum LibraryCategory: String, CaseIterable, Identifiable {
         switch self {
         case .songs: "music.note"
         case .albums: "square.stack"
-        case .artists, .albumArtists: "person.2"
+        case .artists, .albumArtists: "music.mic"
         case .playlists: "music.note.list"
         case .mostPlayed: "chart.bar"
         case .recentlyPlayed: "clock"

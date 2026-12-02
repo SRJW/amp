@@ -670,7 +670,7 @@ struct ArtistDetailView: View {
                     }
                     .frame(width: width)
                 } else {
-                    EmptyState(message: "This artist is no longer in your library.", systemImage: "person")
+                    EmptyState(message: "This artist is no longer in your library.", systemImage: "music.mic")
                         .padding(.top, 120)
                 }
             }

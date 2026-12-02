@@ -207,7 +207,7 @@ struct NowPlayingOptionsOverlay: View {
 
             // Navigation 2-column row using exact existing Go to Artist / Go to Album icons
             HStack(spacing: 12) {
-                actionItem(title: L("Go to artist"), icon: "person", action: { runAndDismiss(onArtist) })
+                actionItem(title: L("Go to artist"), icon: "music.mic", action: { runAndDismiss(onArtist) })
                 actionItem(title: L("Go to album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
             }
 

@@ -290,7 +290,7 @@ enum NowPlayingActionButton: String, CaseIterable, Codable, Identifiable, Hashab
         case .bookmarks: "bookmark.square"
         case .musicInfo: "info.circle"
         case .goToAlbum: "square.stack"
-        case .goToArtist: "person"
+        case .goToArtist: "music.mic"
         case .audioOutput: "airplayaudio"
         case .eqToggle: "slider.vertical.3"
         case .sleepTimer: "moon.zzz"

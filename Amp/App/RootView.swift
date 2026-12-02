@@ -547,9 +547,9 @@ struct SongDetailsSheet: View {
                     Button(L("Done")) { dismiss() }
                 }
             }
-            .sheet(isPresented: $editingTags) {
-                EditTagsSheet(song: current)
-                    .preferredColorScheme(themeScheme)
+            .navigationDestination(isPresented: $editingTags) {
+                // Pushed in the same sheet so one swipe down closes everything.
+                EditTagsSheet(song: current, embedded: true)
             }
         }
         .task(id: song.id) {

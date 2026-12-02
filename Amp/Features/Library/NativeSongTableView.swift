@@ -991,7 +991,7 @@ func makeAppleMusicSongMenu(song: Song, actions: SongActions) -> UIMenu {
         navActions.append(UIAction(
             title: L("Go to artist"),
             subtitle: song.artist.isBlank ? nil : song.artist,
-            image: UIImage(systemName: "person")
+            image: UIImage(systemName: "music.mic")
         ) { _ in goToArtist(song) })
     }
     if !navActions.isEmpty {

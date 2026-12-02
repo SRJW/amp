@@ -60,7 +60,7 @@ struct SongActionItems: View {
                     Button { goToArtist(song) } label: {
                         Text(L("Go to artist"))
                         if !song.artist.isBlank { Text(song.artist) }
-                        Image(systemName: "person")
+                        Image(systemName: "music.mic")
                     }
                 }
             }

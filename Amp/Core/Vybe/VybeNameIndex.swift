@@ -8,7 +8,7 @@ struct VybeNameMatch: Equatable, Sendable, Identifiable {
     let songIds: [Int64]
     var id: String { "\(kind.rawValue)|\(name)|\(detail)|\(songIds.first ?? 0)" }
     var symbol: String {
-        switch kind { case .artist: "person"; case .album: "square.stack"; case .title: "music.note" }
+        switch kind { case .artist: "music.mic"; case .album: "square.stack"; case .title: "music.note" }
     }
 }
 

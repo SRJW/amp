@@ -11,6 +11,8 @@ struct EditTagsSheet: View {
     var queueItemID: Int64? = nil
     var requestedFields: Set<MetadataField>? = nil
     var proposedRequest: TagWriteRequest? = nil
+    /// True when pushed inside another sheet's NavigationStack: uses the back button instead of Cancel.
+    var embedded = false
     @Environment(FixTagsStore.self) private var fixTags
     @Environment(ArtworkFetcherStore.self) private var artworkStore
     @Environment(LibraryStore.self) private var library
@@ -46,108 +48,118 @@ struct EditTagsSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if queueItemID == nil {
-                    artworkSection
-                }
-                Section {
-                    if editableFields.contains(.title) { TextField("Title", text: $title) }
-                    if editableFields.contains(.artist) { TextField("Artist", text: $artist) }
-                    if editableFields.contains(.album) { TextField("Album", text: $album) }
-                    if editableFields.contains(.trackNumber) { TextField("Track number", text: $trackNumber).keyboardType(.numberPad) }
-                    if editableFields.contains(.discNumber) { TextField("Disc number", text: $discNumber).keyboardType(.numberPad) }
-                    if editableFields.contains(.year) { TextField("Year or date (2019 or 2019-05-17)", text: $year).keyboardType(.numbersAndPunctuation) }
-                    if editableFields.contains(.genre) { TextField("Genre (separate several with ;)", text: $genre) }
-                    if editableFields.contains(.bpm) { TextField("BPM", text: $bpm).keyboardType(.numberPad) }
-                    if let requestedFields, editableFields != requestedFields {
-                        Button("Show all selected fields") { editableFields = requestedFields }
-                    }
-                } footer: {
-                    Text(queueItemID == nil
-                         ? "Saved into the file itself (\(song.url.pathExtension.uppercased())). Blank fields keep the file's values."
-                         : "Found online values are held for you. All selected tags must be complete before anything is saved. Blank fields stay unresolved.")
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
-                }
-                Section {
-                    Button {
-                        Task { await search() }
-                    } label: {
-                        HStack {
-                            Label("Search online", systemImage: "magnifyingglass")
-                            if searching { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(searching || title.isBlank)
-                    if let searchNote { Text(searchNote).font(.footnote).foregroundStyle(.secondary) }
-                    ForEach(candidates) { candidate in
-                        Button { use(candidate) } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(candidate.title).foregroundStyle(.primary)
-                                Text([candidate.artist, candidate.album, candidate.releaseDate].compactMap { $0?.nonBlank }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                Text("\(Int(candidate.confidenceScore * 100)) % · \(candidate.sourceName)").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Fill from an online match")
-                } footer: {
-                    Text("Sends only the title, artist, album and length. Tap a match to copy its values into the fields above, then check them before saving.")
-                }
+        if embedded {
+            content
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    /// Form plus its modifiers; pushed inside Info & tags (`embedded`) or wrapped in its own stack as a sheet.
+    @ViewBuilder
+    private var content: some View {
+        Form {
+            if queueItemID == nil {
+                artworkSection
             }
-            .navigationTitle(queueItemID == nil ? L("Edit tags") : "Enter remaining tags")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
+            Section {
+                if editableFields.contains(.title) { TextField("Title", text: $title) }
+                if editableFields.contains(.artist) { TextField("Artist", text: $artist) }
+                if editableFields.contains(.album) { TextField("Album", text: $album) }
+                if editableFields.contains(.trackNumber) { TextField("Track number", text: $trackNumber).keyboardType(.numberPad) }
+                if editableFields.contains(.discNumber) { TextField("Disc number", text: $discNumber).keyboardType(.numberPad) }
+                if editableFields.contains(.year) { TextField("Year or date (2019 or 2019-05-17)", text: $year).keyboardType(.numbersAndPunctuation) }
+                if editableFields.contains(.genre) { TextField("Genre (separate several with ;)", text: $genre) }
+                if editableFields.contains(.bpm) { TextField("BPM", text: $bpm).keyboardType(.numberPad) }
+                if let requestedFields, editableFields != requestedFields {
+                    Button("Show all selected fields") { editableFields = requestedFields }
+                }
+            } footer: {
+                Text(queueItemID == nil
+                     ? "Saved into the file itself (\(song.url.pathExtension.uppercased())). Blank fields keep the file's values."
+                     : "Found online values are held for you. All selected tags must be complete before anything is saved. Blank fields stay unresolved.")
+            }
+            if let error {
+                Section { Text(error).foregroundStyle(.red).font(.footnote) }
+            }
+            Section {
+                Button {
+                    Task { await search() }
+                } label: {
+                    HStack {
+                        Label("Search online", systemImage: "magnifyingglass")
+                        if searching { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(searching || title.isBlank)
+                if let searchNote { Text(searchNote).font(.footnote).foregroundStyle(.secondary) }
+                ForEach(candidates) { candidate in
+                    Button { use(candidate) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(candidate.title).foregroundStyle(.primary)
+                            Text([candidate.artist, candidate.album, candidate.releaseDate].compactMap { $0?.nonBlank }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text("\(Int(candidate.confidenceScore * 100)) % · \(candidate.sourceName)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("Fill from an online match")
+            } footer: {
+                Text("Sends only the title, artist, album and length. Tap a match to copy its values into the fields above, then check them before saving.")
+            }
+        }
+        .navigationTitle(queueItemID == nil ? L("Edit tags") : "Enter remaining tags")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embedded {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Save")) { Task { await save() } }.disabled(saving || request == nil)
-                }
             }
-            .task { await load() }
-            .onChange(of: selectedPhoto) { _, item in
-                guard let item else { return }
-                Task {
-                    do {
-                        if let data = try await item.loadTransferable(type: Data.self) {
-                            applyPickedArtwork(data)
-                        } else {
-                            error = L("The selected photo could not be loaded.")
-                        }
-                    } catch {
-                        self.error = error.localizedDescription
-                    }
-                    selectedPhoto = nil
-                }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L("Save")) { Task { await save() } }.disabled(saving || request == nil)
             }
-            .fileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
-                switch result {
-                case .success(let url):
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    do {
-                        let data = try Data(contentsOf: url)
+        }
+        .task { await load() }
+        .onChange(of: selectedPhoto) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    if let data = try await item.loadTransferable(type: Data.self) {
                         applyPickedArtwork(data)
-                    } catch {
-                        self.error = error.localizedDescription
+                    } else {
+                        error = L("The selected photo could not be loaded.")
                     }
-                case .failure(let err):
-                    if (err as NSError).code != NSUserCancelledError {
-                        self.error = err.localizedDescription
-                    }
+                } catch {
+                    self.error = error.localizedDescription
+                }
+                selectedPhoto = nil
+            }
+        }
+        .fileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let data = try Data(contentsOf: url)
+                    applyPickedArtwork(data)
+                } catch {
+                    self.error = error.localizedDescription
+                }
+            case .failure(let err):
+                if (err as NSError).code != NSUserCancelledError {
+                    self.error = err.localizedDescription
                 }
             }
-            .sheet(isPresented: $showsOnlineArtwork) {
-                let candidateAlbum = album.nonBlank ?? (isUsableTag(song.album) ? song.album : nil) ?? title.nonBlank ?? song.title
-                SongOnlineArtworkSheet(
-                    initialAlbum: candidateAlbum,
-                    initialArtist: artist.nonBlank ?? (isUsableTag(song.artist) ? song.artist : ""),
-                    initialYear: TagReader.year(year) ?? song.year
-                ) { data in
-                    applyPickedArtwork(data)
-                }
+        }
+        .navigationDestination(isPresented: $showsOnlineArtwork) {
+            let candidateAlbum = album.nonBlank ?? (isUsableTag(song.album) ? song.album : nil) ?? title.nonBlank ?? song.title
+            SongOnlineArtworkSheet(
+                initialAlbum: candidateAlbum,
+                initialArtist: artist.nonBlank ?? (isUsableTag(song.artist) ? song.artist : ""),
+                initialYear: TagReader.year(year) ?? song.year
+            ) { data in
+                applyPickedArtwork(data)
             }
         }
     }
@@ -367,7 +379,7 @@ struct EditTagsSheet: View {
     }
 }
 
-/// Online cover search sheet inside Edit Tags using the app's existing ArtworkSearch providers
+/// Online cover search page pushed inside Edit Tags using the app's existing ArtworkSearch providers
 /// (iTunes, MusicBrainz, Deezer and Wikimedia Commons).
 private struct SongOnlineArtworkSheet: View {
     @State var queryAlbum: String
@@ -393,7 +405,7 @@ private struct SongOnlineArtworkSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.md) {
                     VStack(spacing: Spacing.sm) {
@@ -451,11 +463,6 @@ private struct SongOnlineArtworkSheet: View {
             }
             .navigationTitle(L("Search Album Art"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Cancel")) { dismiss() }
-                }
-            }
             .task {
                 if !queryAlbum.trimmed.isEmpty {
                     await runSearch()
