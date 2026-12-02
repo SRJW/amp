@@ -76,7 +76,9 @@ if os.environ.get('NATIVE_CHECKS_RESULT') == 'success':
 else:
     body += '\nNative simulator validation is reported separately; this development IPA publication does not certify that those checks passed.'
 with open(sys.argv[1], 'w') as output:
-    json.dump(dict(tag_name='v1.1.' + number, target_commitish=source,
+    # The tag was already created and checked above. Supplying an old commit
+    # again can require workflow-write privileges when it changed CI files.
+    json.dump(dict(tag_name='v1.1.' + number,
                    name='amp v1.1.' + number, body=body,
                    draft=True, prerelease=os.environ['IPA_PRERELEASE'] == 'true'), output)
 PY

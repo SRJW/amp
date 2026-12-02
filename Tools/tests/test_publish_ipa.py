@@ -76,6 +76,7 @@ class PublishIPATests(unittest.TestCase):
         result, calls, created, summary = self.run_publication()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(created["draft"])
+        self.assertNotIn("target_commitish", created, "The release must use the previously verified tag")
         self.assertFalse(created["prerelease"])
         self.assertIn("Only this version changes.", created["body"])
         self.assertIn("draft=false", calls[-1])
