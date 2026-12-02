@@ -1,10 +1,11 @@
 import Foundation
 
-/// The transfer page served to the computer's browser (the Android app's page, with the formats
-/// iOS plays). Self-contained (inline CSS and JS, no external requests), so it works without
-/// internet. It holds no secret: the session token comes from the QR link's #fragment (never sent
-/// in the URL) or from typing the pairing code, and is kept in sessionStorage for this tab only.
-/// File names are always inserted as text, never as HTML.
+/// The transfer page served to the computer's browser, styled with amp's native Liquid Glass
+/// aesthetic, app palettes (light & dark), and prismatic brand mark.
+/// Self-contained (inline CSS, SVG and JS, zero external requests), so it works offline under
+/// strict Content-Security-Policy. It holds no secret: the session token comes from the QR link's
+/// #fragment (never sent in the URL) or from typing the pairing code, and is kept in
+/// sessionStorage for this tab only. File names are always inserted as text, never as HTML.
 enum TransferPage {
     static let html = Data(source.utf8)
 
@@ -14,67 +15,512 @@ enum TransferPage {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>amp Wi-Fi Transfer</title>
+<meta name="description" content="Send music directly from your computer to amp on your iPhone over local Wi-Fi.">
+<title>amp · Wi-Fi Transfer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23101216'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='-apple-system,system-ui,sans-serif' font-weight='900' font-size='23' fill='%23F8F9FA'%3Eamp%3C/text%3E%3C/svg%3E">
 <style>
-:root { color-scheme: light dark; --bg:#f6f6f8; --card:#ffffff; --text:#17171c; --muted:#666a75; --accent:#d23c78; --ok:#2e7d32; --warn:#a15c00; --err:#c62828; --line:#e3e3ea; }
-@media (prefers-color-scheme: dark) { :root { --bg:#111116; --card:#1c1c24; --text:#ececf2; --muted:#a0a3ad; --line:#2c2c37; --ok:#7bc47f; --warn:#e0a24a; --err:#ef7b7b; } }
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f8;
+  --bg-accent-1: rgba(0, 178, 255, 0.08);
+  --bg-accent-2: rgba(255, 45, 118, 0.07);
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-strong: rgba(255, 255, 255, 0.94);
+  --surface-subtle: rgba(18, 19, 22, 0.045);
+  --surface-hover: rgba(18, 19, 22, 0.075);
+  --text: #121316;
+  --muted: #5b606b;
+  --subtle: #888e9b;
+  --primary: #121316;
+  --on-primary: #ffffff;
+  --line: rgba(18, 19, 22, 0.09);
+  --line-strong: rgba(18, 19, 22, 0.16);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --shadow: 0 24px 60px rgba(16, 18, 22, 0.07), 0 2px 10px rgba(16, 18, 22, 0.04);
+  --ok: #1b873f;
+  --ok-bg: rgba(27, 135, 63, 0.10);
+  --warn: #9a5b00;
+  --warn-bg: rgba(154, 91, 0, 0.10);
+  --err: #c92a2a;
+  --err-bg: rgba(201, 42, 42, 0.10);
+  --logo-bg: #ffffff;
+  --logo-fg: #101216;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0e12;
+    --bg-accent-1: rgba(0, 186, 255, 0.11);
+    --bg-accent-2: rgba(255, 42, 122, 0.09);
+    --surface: rgba(24, 27, 34, 0.72);
+    --surface-strong: rgba(30, 34, 43, 0.92);
+    --surface-subtle: rgba(248, 249, 250, 0.055);
+    --surface-hover: rgba(248, 249, 250, 0.10);
+    --text: #f8f9fa;
+    --muted: #9aa0ae;
+    --subtle: #6c7280;
+    --primary: #f8f9fa;
+    --on-primary: #101216;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.18);
+    --glass-highlight: rgba(255, 255, 255, 0.11);
+    --shadow: 0 28px 70px rgba(0, 0, 0, 0.48), 0 2px 12px rgba(0, 0, 0, 0.30);
+    --ok: #5dd382;
+    --ok-bg: rgba(93, 211, 130, 0.14);
+    --warn: #f0b156;
+    --warn-bg: rgba(240, 177, 86, 0.14);
+    --err: #ff7676;
+    --err-bg: rgba(255, 118, 118, 0.14);
+    --logo-bg: #12141a;
+    --logo-fg: #f8f9fa;
+  }
+}
 * { box-sizing: border-box; }
-body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
-main { max-width:880px; margin:0 auto; padding:28px 20px 60px; }
-h1 { font-size:22px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 20px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin-bottom:16px; }
-.drop { border:2px dashed var(--line); border-radius:14px; padding:28px; text-align:center; color:var(--muted); }
-.drop.over { border-color:var(--accent); color:var(--text); }
-button { font:inherit; border:0; border-radius:999px; padding:9px 18px; cursor:pointer; background:var(--line); color:var(--text); }
-button.primary { background:var(--accent); color:#fff; } button:disabled { opacity:.45; cursor:default; }
-.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; margin-top:12px; }
-table { width:100%; border-collapse:collapse; font-size:14px; }
-td { padding:8px 6px; border-top:1px solid var(--line); vertical-align:middle; }
-td.name { word-break:break-all; } td.size { white-space:nowrap; color:var(--muted); width:90px; text-align:right; }
-td.state { width:230px; } td.act { width:40px; text-align:right; }
-.bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:4px; } .bar i { display:block; height:100%; width:0; background:var(--accent); }
-.ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); } .muted { color:var(--muted); }
-input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; text-align:center; padding:8px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
-.hidden { display:none; } .summary { display:flex; gap:18px; flex-wrap:wrap; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(640px 420px at 18% -6%, var(--bg-accent-1), transparent 70%),
+    radial-gradient(620px 420px at 84% 4%, var(--bg-accent-2), transparent 70%);
+  background-attachment: fixed;
+  color: var(--text);
+}
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 52px 20px 72px;
+}
+header.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 30px;
+}
+.brand-squircle {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 18px;
+  background: var(--logo-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.14),
+    inset 0 0 0 1px var(--line-strong);
+  overflow: hidden;
+}
+.brand-squircle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  background:
+    radial-gradient(36px 22px at 82% 14%, rgba(255, 34, 112, 0.62), rgba(0, 196, 255, 0.36) 58%, transparent 100%),
+    radial-gradient(36px 22px at 18% 88%, rgba(0, 174, 255, 0.62), rgba(255, 42, 122, 0.36) 58%, transparent 100%);
+  pointer-events: none;
+}
+.brand-squircle::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 16px;
+  border: 1px solid var(--glass-highlight);
+  pointer-events: none;
+}
+.brand-word {
+  position: relative;
+  z-index: 1;
+  font-weight: 900;
+  font-size: 23px;
+  letter-spacing: -0.045em;
+  color: var(--logo-fg);
+  line-height: 1;
+  user-select: none;
+}
+h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  margin: 0 0 6px;
+}
+.sub {
+  color: var(--muted);
+  font-size: 15px;
+  max-width: 480px;
+  margin: 0;
+}
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.status-chip .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--subtle);
+}
+.status-chip.live {
+  color: var(--ok);
+  background: var(--ok-bg);
+  border-color: transparent;
+}
+.status-chip.live .dot { background: var(--ok); }
+
+.card {
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow), inset 0 1px 0 var(--glass-highlight);
+  border-radius: 26px;
+  padding: 26px;
+  margin-bottom: 18px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+/* Pairing Card */
+.pair-wrap {
+  text-align: center;
+  padding: 6px 0 2px;
+}
+.pair-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.pair-hint {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin: 0 0 20px;
+}
+.pair-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+input#code {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  padding: 11px 14px 11px calc(14px + 0.32em);
+  width: 224px;
+  text-align: center;
+  border-radius: 16px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface-strong);
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+input#code::placeholder {
+  color: var(--subtle);
+  opacity: 0.45;
+  font-weight: 500;
+}
+input#code:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--surface-subtle);
+}
+
+/* Buttons */
+button {
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 11px 20px;
+  cursor: pointer;
+  background: var(--surface-subtle);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+button:hover:not(:disabled) { background: var(--surface-hover); }
+button:active:not(:disabled) { transform: scale(0.97); }
+button.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  padding: 12px 24px;
+}
+button.primary:hover:not(:disabled) { opacity: 0.90; background: var(--primary); }
+button:disabled { opacity: 0.38; cursor: default; }
+
+/* Drop Zone */
+.drop {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 20px;
+  padding: 36px 24px;
+  text-align: center;
+  background: var(--surface-subtle);
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+.drop.over {
+  border-color: var(--primary);
+  background: var(--surface-hover);
+  transform: scale(1.008);
+}
+.drop-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  color: var(--text);
+}
+.drop-title {
+  font-size: 16.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-bottom: 4px;
+}
+.formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: center;
+  margin: 12px 0 18px;
+}
+.formats span {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--surface-strong);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Queue / Transfer List */
+.list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.summary {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 600;
+}
+.summary span:not(:empty) {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+}
+.summary span.ok:not(:empty) { background: var(--ok-bg); color: var(--ok); }
+.summary span.warn:not(:empty) { background: var(--warn-bg); color: var(--warn); }
+.summary span.err:not(:empty) { background: var(--err-bg); color: var(--err); }
+
+.bar {
+  height: 6px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.bar.overall {
+  height: 7px;
+  margin: 0 0 16px;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.18s ease;
+}
+
+.actions-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+td {
+  padding: 11px 6px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+td.name {
+  word-break: break-word;
+  font-weight: 500;
+  padding-left: 2px;
+}
+td.size {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  width: 88px;
+  text-align: right;
+  font-size: 12.5px;
+}
+td.state {
+  width: 210px;
+  padding-left: 14px;
+}
+td.state > div:first-child {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+td.act {
+  width: 38px;
+  text-align: right;
+  padding-right: 0;
+}
+td.act button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
+}
+td.act button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.err { color: var(--err); }
+.muted { color: var(--muted); }
+.msg-err {
+  margin: 14px 0 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--err);
+  text-align: center;
+}
+.msg-err:empty { display: none; }
+footer.foot {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--subtle);
+  margin-top: 22px;
+}
+.hidden { display: none !important; }
+
+@media (max-width: 560px) {
+  main { padding: 32px 14px 48px; }
+  .card { padding: 20px 16px; border-radius: 22px; }
+  td.state { width: 135px; padding-left: 10px; }
+  td.size { display: none; }
+}
 </style>
 </head>
 <body>
 <main>
-<h1>amp Wi-Fi Transfer</h1>
-<p class="sub">Send music from this computer straight to your phone over your Wi-Fi. Nothing goes through the internet.</p>
+  <header class="hero">
+    <div class="brand-squircle" aria-hidden="true"><span class="brand-word">amp</span></div>
+    <h1>Wi-Fi Transfer</h1>
+    <p class="sub">Send music from this computer straight to your iPhone over local Wi-Fi. Nothing goes through the internet.</p>
+    <div id="connBadge" class="status-chip"><span class="dot"></span><span id="connText">Pairing required</span></div>
+  </header>
 
-<section id="pairCard" class="card hidden">
-  <p>Enter the 6-digit code shown on the phone.</p>
-  <div class="row"><input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="off"><button id="pairBtn" class="primary">Connect</button></div>
-  <p id="pairMsg" class="row err"></p>
-</section>
-
-<section id="pickCard" class="card hidden">
-  <div id="drop" class="drop">
-    <div><b>Drop music files or folders here</b></div>
-    <div class="muted">MP3, FLAC, M4A, AAC, WAV and AIFF</div>
-    <div class="row">
-      <button id="pickFiles">Choose files</button>
-      <button id="pickFolder" class="hidden">Choose a folder</button>
+  <section id="pairCard" class="card hidden">
+    <div class="pair-wrap">
+      <p class="pair-title">Enter the 6-digit code shown in amp</p>
+      <p class="pair-hint">Open Settings → Wi-Fi Transfer on your iPhone to see your session code.</p>
+      <div class="pair-controls">
+        <input id="code" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off" aria-label="6-digit pairing code">
+        <button id="pairBtn" class="primary">Connect</button>
+      </div>
+      <p id="pairMsg" class="msg-err"></p>
     </div>
-  </div>
-  <input id="fileInput" type="file" multiple accept=".mp3,.flac,.m4a,.aac,.wav,.aif,.aiff,.ogg,.oga,.opus,audio/*" class="hidden">
-  <input id="folderInput" type="file" multiple class="hidden">
-</section>
+  </section>
 
-<section id="listCard" class="card hidden">
-  <div class="summary">
-    <span id="sumTotal"></span><span id="sumOk" class="ok"></span><span id="sumDup" class="warn"></span><span id="sumErr" class="err"></span>
-  </div>
-  <div class="bar"><i id="overall"></i></div>
-  <div class="row">
-    <button id="startBtn" class="primary">Send to phone</button>
-    <button id="cancelAll">Cancel</button>
-    <button id="clearBtn">Clear list</button>
-  </div>
-  <table><tbody id="rows"></tbody></table>
-</section>
-<p id="fatal" class="err"></p>
+  <section id="pickCard" class="card hidden">
+    <div id="drop" class="drop">
+      <div class="drop-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+      </div>
+      <div class="drop-title">Drop music files or folders here</div>
+      <div class="muted">Saved directly to Files › On My iPhone › amp</div>
+      <div class="formats" aria-label="Supported formats">
+        <span>FLAC</span><span>ALAC / M4A</span><span>WAV</span><span>AIFF</span><span>MP3</span><span>AAC</span><span>OGG / OPUS</span>
+      </div>
+      <div class="row">
+        <button id="pickFiles" class="primary">Choose files</button>
+        <button id="pickFolder" class="hidden">Choose a folder</button>
+      </div>
+    </div>
+    <input id="fileInput" type="file" multiple accept=".mp3,.flac,.m4a,.aac,.wav,.aif,.aiff,.ogg,.oga,.opus,audio/*" class="hidden">
+    <input id="folderInput" type="file" multiple class="hidden">
+  </section>
+
+  <section id="listCard" class="card hidden">
+    <div class="list-head">
+      <div class="summary">
+        <span id="sumTotal"></span><span id="sumOk" class="ok"></span><span id="sumDup" class="warn"></span><span id="sumErr" class="err"></span>
+      </div>
+    </div>
+    <div class="bar overall"><i id="overall"></i></div>
+    <div class="actions-bar">
+      <button id="startBtn" class="primary">Send to iPhone</button>
+      <button id="cancelAll">Cancel</button>
+      <button id="clearBtn">Clear list</button>
+    </div>
+    <table><tbody id="rows"></tbody></table>
+  </section>
+
+  <p id="fatal" class="msg-err"></p>
+  <footer class="foot">Keep amp open on your iPhone until the transfer completes.</footer>
 </main>
 <script>
 (function () {
@@ -102,10 +548,19 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
     }
   }
 
-  function setPaired(on) { show("pairCard", !on); show("pickCard", on); show("listCard", on && items.length > 0); }
+  function setPaired(on) {
+    show("pairCard", !on);
+    show("pickCard", on);
+    show("listCard", on && items.length > 0);
+    var badge = el("connBadge");
+    badge.classList.toggle("live", on);
+    el("connText").textContent = on ? "Connected to iPhone" : "Pairing required";
+    if (!on) { setTimeout(function () { try { el("code").focus(); } catch (e) {} }, 40); }
+  }
 
   function pair() {
-    var code = el("code").value.trim();
+    var code = el("code").value.replace(/\s+/g, "");
+    if (!code) { el("pairMsg").textContent = "Enter the 6-digit code shown on your iPhone."; return; }
     var xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/pair");
     headers(xhr);
@@ -116,6 +571,7 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
         token = r.token;
         try { sessionStorage.setItem("ampToken", token); } catch (e) {}
         el("pairMsg").textContent = "";
+        el("fatal").textContent = "";
         setPaired(true);
       } else {
         el("pairMsg").textContent = r.message || "Could not connect";
@@ -156,14 +612,14 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
     paint(item);
   }
 
-  var LABELS = { queued: ["Waiting", "muted"], checking: ["Checking", "muted"], sending: ["Sending", ""], saving: ["Saving on phone", ""],
-    saved: ["Saved", "ok"], duplicate: ["Already on phone", "warn"], skipped: ["Skipped", "warn"], failed: ["Failed", "err"], cancelled: ["Cancelled", "muted"] };
+  var LABELS = { queued: ["Waiting", "muted"], checking: ["Checking", "muted"], sending: ["Sending", ""], saving: ["Saving on iPhone", ""],
+    saved: ["Saved", "ok"], duplicate: ["Already on iPhone", "warn"], skipped: ["Skipped", "warn"], failed: ["Failed", "err"], cancelled: ["Cancelled", "muted"] };
 
   function paint(item) {
     var l = LABELS[item.state];
     var text = l[0];
     if (item.state === "sending") text += " " + Math.floor(100 * item.sent / Math.max(1, item.size)) + "%";
-    if (item.msg && (item.state === "failed" || item.state === "skipped" || item.state === "duplicate")) text += " - " + item.msg;
+    if (item.msg && (item.state === "failed" || item.state === "skipped" || item.state === "duplicate")) text += " · " + item.msg;
     item.ui.label.textContent = text;
     item.ui.label.className = l[1];
     var pct = item.state === "saved" || item.state === "saving" ? 100 : Math.floor(100 * item.sent / Math.max(1, item.size));
@@ -181,14 +637,14 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
     });
     el("sumTotal").textContent = items.length + " file" + (items.length === 1 ? "" : "s");
     el("sumOk").textContent = ok ? ok + " saved" : "";
-    el("sumDup").textContent = dup ? dup + " already on phone" : "";
+    el("sumDup").textContent = dup ? dup + " already on iPhone" : "";
     el("sumErr").textContent = err ? err + " not sent" : "";
     el("overall").style.width = (total ? Math.floor(100 * sent / total) : 0) + "%";
     var pending = items.some(function (it) { return it.state === "queued"; });
     el("startBtn").disabled = sending || !pending;
     el("cancelAll").disabled = !sending;
     el("clearBtn").disabled = sending;
-    show("listCard", items.length > 0);
+    show("listCard", !!token && items.length > 0);
   }
 
   function start() { sending = true; pump(); refresh(); }
@@ -267,6 +723,7 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
     sending = false;
     token = null;
     try { sessionStorage.removeItem("ampToken"); } catch (e) {}
+    setPaired(false);
     el("fatal").textContent = message || "This transfer session has ended. Start Wi-Fi Transfer on the phone again.";
   }
 
@@ -288,6 +745,10 @@ input[type=text] { font:inherit; font-size:22px; letter-spacing:6px; width:9em; 
     readToken();
     setPaired(!!token);
     el("pairBtn").onclick = pair;
+    el("code").addEventListener("input", function () {
+      var digits = this.value.replace(/\D+/g, "").slice(0, 6);
+      if (this.value !== digits) this.value = digits;
+    });
     el("code").addEventListener("keydown", function (e) { if (e.key === "Enter") pair(); });
     el("pickFiles").onclick = function () { el("fileInput").click(); };
     el("fileInput").onchange = function () { add(this.files); this.value = ""; };
