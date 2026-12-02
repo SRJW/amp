@@ -1,0 +1,60 @@
+{
+  "name": "amp",
+  "identifier": "com.amp.source",
+  "subtitle": "Actualizaciones de amp",
+  "description": "Repositorio de instalación y actualizaciones de amp.",
+  "iconURL": "https://raw.githubusercontent.com/SRJW/amp/without-animated-art/Amp/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "website": "https://github.com/SRJW/amp",
+  "tintColor": "9C684E",
+  "sourceURL": "https://raw.githubusercontent.com/SRJW/amp/without-animated-art/source.json",
+  "apps": [
+    {
+      "name": "amp",
+      "bundleIdentifier": "com.amp",
+      "developerName": "amp contributors",
+      "subtitle": "Tu música. Tu espacio.",
+      "localizedDescription": "Tu biblioteca musical local, con reproducción sin conexión, carátulas inmersivas, widgets y controles personalizables.",
+      "iconURL": "https://raw.githubusercontent.com/SRJW/amp/without-animated-art/Amp/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "9C684E",
+      "category": "music",
+      "versions": [
+        {
+          "version": "1.1.291",
+          "buildVersion": "291",
+          "minOSVersion": "17.0",
+          "size": 13288448,
+          "sha256": "352ca657ded5dec0a58ef7fe718dca90bdf2bf6c76a0e0d98b2cc0497d249e47",
+          "date": "2026-12-02T16:58:19Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.291/amp-v1.1.291.ipa",
+          "localizedDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión."
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "com.apple.security.application-groups"
+        ],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
+        }
+      },
+      "version": "1.1.291",
+      "versionDate": "2026-12-02T16:58:19Z",
+      "versionDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión.",
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.291/amp-v1.1.291.ipa",
+      "size": 13288448,
+      "minOSVersion": "17.0"
+    }
+  ],
+  "news": [
+    {
+      "title": "amp 1.1.291",
+      "identifier": "amp-v1.1.291",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-02T16:58:19Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.291",
+      "appID": "com.amp",
+      "notify": true
+    }
+  ]
+}
