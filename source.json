@@ -19,6 +19,16 @@
       "category": "music",
       "versions": [
         {
+          "version": "1.1.298",
+          "buildVersion": "298",
+          "minOSVersion": "17.0",
+          "size": 13290908,
+          "sha256": "62a70caac29562e7367b1849a2e339f99e05d803aba06e1f161dd8dbc41ba4b5",
+          "date": "2026-12-02T20:43:38Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.298/amp-v1.1.298.ipa",
+          "localizedDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión."
+        },
+        {
           "version": "1.1.297",
           "buildVersion": "297",
           "minOSVersion": "17.0",
@@ -57,15 +67,25 @@
           "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
         }
       },
-      "version": "1.1.297",
-      "versionDate": "2026-12-02T20:20:32Z",
+      "version": "1.1.298",
+      "versionDate": "2026-12-02T20:43:38Z",
       "versionDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión.",
-      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.297/amp-v1.1.297.ipa",
-      "size": 13286486,
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.298/amp-v1.1.298.ipa",
+      "size": 13290908,
       "minOSVersion": "17.0"
     }
   ],
   "news": [
+    {
+      "title": "amp 1.1.298",
+      "identifier": "amp-v1.1.298",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-02T20:43:38Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.298",
+      "appID": "com.amp",
+      "notify": true
+    },
     {
       "title": "amp 1.1.297",
       "identifier": "amp-v1.1.297",
