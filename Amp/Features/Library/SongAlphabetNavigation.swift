@@ -11,9 +11,29 @@ final class NativeScrollHandle {
     @ObservationIgnored var scrollToRow: ((Int, UITableView.ScrollPosition, Bool) -> Void)?
     @ObservationIgnored var scrollToGridItem: ((Int, Bool) -> Void)?
     var visibleHeaderBottom: CGFloat = SongAlphabetMetrics.topClearance
+    @ObservationIgnored private var isScrubbing = false
+    @ObservationIgnored private var pendingHeaderBottom: CGFloat?
+
+    func beginScrubbing() {
+        isScrubbing = true
+    }
+
+    func endScrubbing() {
+        isScrubbing = false
+        if let pending = pendingHeaderBottom {
+            pendingHeaderBottom = nil
+            updateHeaderBottom(pending)
+        }
+    }
 
     func updateHeaderBottom(_ value: CGFloat) {
         let clamped = max(value, 0)
+        // A jump scrolls the header out of view. Keep the rail under the finger
+        // until the gesture ends, then apply the most recent clearance.
+        if isScrubbing {
+            pendingHeaderBottom = clamped
+            return
+        }
         if abs(visibleHeaderBottom - clamped) > 1.0 {
             visibleHeaderBottom = clamped
         }
@@ -82,9 +102,9 @@ enum SongAlphabet {
         return resolved.flatMap { anchors[$0] }
     }
 
-    /// Populated letters ordered as in the list (A–Z then `#`, or reversed for Z–A).
+    /// Numbers and symbols remain last in either alphabetical direction.
     static func visibleLetters<ID>(for anchors: [String: ID], reversed: Bool = false) -> [String] {
-        let base = reversed ? Array(letters.reversed()) : letters
+        let base = reversed ? Array(letters.dropLast().reversed()) + ["#"] : letters
         return base.filter { anchors[$0] != nil }
     }
 }
@@ -127,10 +147,11 @@ struct SongAlphabetIndex: View {
 struct AlphabetIndexView<ID: Hashable>: View {
     let anchors: [String: ID]
     var reversed: Bool = false
+    var scrollHandle: NativeScrollHandle? = nil
     let scrollTo: (ID) -> Void
     @AppStorage(SongAlphabetPreferences.hapticsKey) private var hapticsEnabled = SongAlphabetPreferences.defaultHaptics
     @State private var active: String?
-    @State private var scrubbing = false
+    @GestureState private var scrubbing = false
     @State private var touchY: CGFloat = 0
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
@@ -163,6 +184,10 @@ struct AlphabetIndexView<ID: Hashable>: View {
             }
         }
         .sensoryFeedback(.selection, trigger: active, condition: shouldPlaySelection)
+        .onChange(of: scrubbing) { _, dragging in
+            if !dragging { scrollHandle?.endScrubbing() }
+        }
+        .onDisappear { scrollHandle?.endScrubbing() }
     }
 
     private func index(letters: [String], anchors: [String: ID], railHeight: CGFloat) -> some View {
@@ -179,13 +204,13 @@ struct AlphabetIndexView<ID: Hashable>: View {
                     .scaleEffect(isActive && !reduceMotion ? 1.15 : 1.0)
             }
         }
-        .padding(.vertical, 4)
         .contentShape(Rectangle().inset(by: -6))
         .highPriorityGesture(DragGesture(minimumDistance: 0)
+            .updating($scrubbing) { _, dragging, _ in dragging = true }
             .onChanged { value in move(to: value.location.y, height: railHeight, letters: letters, anchors: anchors) }
             .onEnded { value in
                 move(to: value.location.y, height: railHeight, letters: letters, anchors: anchors)
-                scrubbing = false
+                scrollHandle?.endScrubbing()
             })
         .overlay(alignment: .topLeading) {
             if scrubbing, let active { bubble(active, railHeight: railHeight) }
@@ -216,7 +241,7 @@ struct AlphabetIndexView<ID: Hashable>: View {
         let rowHeight = height / CGFloat(letters.count)
         let index = min(max(Int(y / max(rowHeight, 1)), 0), letters.count - 1)
         touchY = min(max(y, 8), max(height - 8, 8))
-        scrubbing = true
+        scrollHandle?.beginScrubbing()
         let letter = letters[index]
         if active != letter, let id = anchors[letter] ?? SongAlphabet.targetAnchor(for: letter, anchors: anchors) {
             active = letter

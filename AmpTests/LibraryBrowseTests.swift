@@ -13,7 +13,7 @@ final class LibraryBrowseTests: XCTestCase {
         let facts: [Int64: LibraryBrowseFact] = [1: .init(addedAt: 30, lastPlayedAt: 10, plays: 2),
                                                2: .init(addedAt: 20, lastPlayedAt: 40, plays: 1)]
         var request = SongBrowseRequest(songs: songs, facts: facts, query: "", sort: .title)
-        XCTAssertEqual(request.results().map(\.id), [2, 1, 3])
+        XCTAssertEqual(request.results().map(\.id), [3, 2, 1], "Numeric titles follow letters, using natural number order within #")
         request.sort = .titleDescending
         XCTAssertEqual(request.results().map(\.id), [3, 1, 2])
         request.sort = .recentlyAdded

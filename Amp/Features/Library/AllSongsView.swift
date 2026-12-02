@@ -199,7 +199,7 @@ struct AllSongsView: View {
             .ignoresSafeArea()
 
             if showsAlphabet {
-                AlphabetIndexView(anchors: effectiveAnchors, reversed: sortMode == .titleDescending) { rowIndex in
+                AlphabetIndexView(anchors: effectiveAnchors, reversed: sortMode == .titleDescending, scrollHandle: scrollHandle) { rowIndex in
                     scrollHandle.scrollToRow?(rowIndex, .top, false)
                 }
                 .padding(.top, max(scrollHandle.visibleHeaderBottom, 8))

@@ -57,6 +57,37 @@ final class LibraryCategoryTests: XCTestCase {
         XCTAssertEqual(artists.albumArtists.map(\.id), [9])
     }
 
+    func testAlphabetAndSongsKeepNumericGroupLastInBothDirections() {
+        let titles = ["10 Miles", "Zebra", "2 Steps", "Álbum", "Bravo"]
+        let songs = titles.enumerated().map { index, title in
+            Song(id: Int64(index + 1), title: title, artist: "Artist", album: "Album", durationMs: 1, path: "\(index).m4a")
+        }
+        let ascending = SongBrowseRequest(songs: songs, facts: [:], query: "", sort: .title).results()
+        let descending = SongBrowseRequest(songs: songs, facts: [:], query: "", sort: .titleDescending).results()
+        XCTAssertEqual(ascending.map(\.title), ["Álbum", "Bravo", "Zebra", "2 Steps", "10 Miles"])
+        XCTAssertEqual(descending.map(\.title), ["Zebra", "Bravo", "Álbum", "10 Miles", "2 Steps"])
+        let anchors = SongAlphabet.indexAnchors(ascending, title: \.title)
+        XCTAssertEqual(SongAlphabet.visibleLetters(for: anchors), ["A", "B", "Z", "#"])
+        XCTAssertEqual(SongAlphabet.visibleLetters(for: anchors, reversed: true), ["Z", "B", "A", "#"])
+        XCTAssertEqual(anchors["#"], 3)
+    }
+
+    @MainActor func testAlphabetRailStaysUnderFingerUntilScrubbingEnds() {
+        let handle = NativeScrollHandle()
+        handle.updateHeaderBottom(240)
+        handle.beginScrubbing()
+        // Jumping to a letter hides the header; subsequent updates must not move the rail.
+        handle.updateHeaderBottom(60)
+        handle.updateHeaderBottom(40)
+        XCTAssertEqual(handle.visibleHeaderBottom, 240)
+        handle.endScrubbing()
+        XCTAssertEqual(handle.visibleHeaderBottom, 40)
+        handle.updateHeaderBottom(120)
+        XCTAssertEqual(handle.visibleHeaderBottom, 120)
+        handle.endScrubbing()
+        XCTAssertEqual(handle.visibleHeaderBottom, 120)
+    }
+
     func testAlbumArtistsComeFromTheirRelationshipNotTheTrackCredit() throws {
         let database = try LibraryDatabase.inMemory()
         try database.db.execute("INSERT INTO album_artist_cross_ref (album_id, artist_id, position) VALUES (10, 9, 0), (11, 9, 0), (12, 8, 0)")
