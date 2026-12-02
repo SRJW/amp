@@ -70,7 +70,7 @@ struct AlbumDetailView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var songs: [Song] = []
-    @State private var artworkTarget: ArtworkTarget?
+    @State private var showsAlbumInfo = false
     @State private var pendingAlbumDeletion = false
 
     var body: some View {
@@ -114,11 +114,10 @@ struct AlbumDetailView: View {
                 Button { songs.forEach { actions.addToQueue($0) } } label: { Label(L("Add to queue"), systemImage: "text.badge.plus") }
                 if radioAvailable { Button { router.open(.radio(.album(albumId))) } label: { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right") } }
                 Button { router.songsForPlaylist = songs } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
-                Button { actions.fixTags(songs) } label: {
-                    Label(L("Fix tags online"), systemImage: "wand.and.stars")
-                }
-                if let album = library.album(albumId) {
-                    Button { artworkTarget = .album(album) } label: { Label(L("Find a cover"), systemImage: "photo") }
+                if library.album(albumId) != nil {
+                    Button { showsAlbumInfo = true } label: {
+                        Label(L("Info & tags"), systemImage: "info.circle")
+                    }
                 }
                 if !songs.isEmpty {
                     Divider()
@@ -127,6 +126,7 @@ struct AlbumDetailView: View {
                     }
                 }
             } label: { Image(systemName: "ellipsis") }
+            .tint(.primary)
             .accessibilityLabel("Album options")
         }
         .confirmationDialog(
@@ -146,7 +146,11 @@ struct AlbumDetailView: View {
             let albumTitle = library.album(albumId).map { CollectionDisplayTitle.normalized($0.title) } ?? ""
             Text(L("Permanently delete %d songs from “%@” from amp's folder in Files, the library and playlists? This cannot be undone.", songs.count, albumTitle))
         }
-        .sheet(item: $artworkTarget) { ArtworkPickerSheet(target: $0) }
+        .sheet(isPresented: $showsAlbumInfo) {
+            if let album = library.album(albumId) {
+                AlbumInfoSheet(album: album, songs: songs)
+            }
+        }
         .task(id: library.songs) { songs = (try? library.database.songsOfAlbum(albumId)) ?? [] }
         .background { AlbumPageBackground() }
         .collectionArtworkTheme(.track(library.albumCoverSong[albumId]?.url), alwaysFollowArtwork: true)
@@ -685,13 +689,7 @@ struct ArtistDetailView: View {
         .modifier(CollectionTopEdgeEffect())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if let shareSong = sections.topSongs.first ?? allSongs.first {
-                    Button { router.share(shareSong, actions: actions) } label: {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    .accessibilityLabel(L("Share"))
-                }
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button { actions.playShuffled(allSongs, source: .artist(artistId)) } label: {
                         Label(L("Shuffle"), systemImage: "shuffle")
@@ -705,9 +703,8 @@ struct ArtistDetailView: View {
                         Label(L("Add to queue"), systemImage: "text.badge.plus")
                     }
                     .disabled(allSongs.isEmpty)
-                    Divider()
-                    Button { actions.fixTags(primary + featured + unverified) } label: {
-                        Label(L("Fix tags online"), systemImage: "wand.and.stars")
+                    if radioAvailable || library.artist(artistId) != nil {
+                        Divider()
                     }
                     if radioAvailable {
                         Button { router.open(.radio(.artist(artistId))) } label: {
@@ -724,10 +721,15 @@ struct ArtistDetailView: View {
                             }
                         }
                     }
-                } label: { Image(systemName: "ellipsis") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
+                }
+                .tint(.white)
                 .accessibilityLabel("Artist options")
             }
         }
+        .tint(.white)
         .sheet(item: $artworkTarget) { ArtworkPickerSheet(target: $0).preferredColorScheme(themeScheme) }
         .sheet(isPresented: $showsInfoSheet) {
             if let artist = library.artist(artistId) {
@@ -740,10 +742,6 @@ struct ArtistDetailView: View {
                     onFindPhoto: {
                         showsInfoSheet = false
                         artworkTarget = .artist(artist)
-                    },
-                    onFixTags: {
-                        showsInfoSheet = false
-                        actions.fixTags(primary + featured + unverified)
                     },
                     onBrowseRadio: {
                         showsInfoSheet = false
@@ -935,7 +933,6 @@ private struct ArtistInfoSheet: View {
     let facts: [Int64: LibraryBrowseFact]
     let radioAvailable: Bool
     let onFindPhoto: () -> Void
-    let onFixTags: () -> Void
     let onBrowseRadio: () -> Void
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -969,7 +966,6 @@ private struct ArtistInfoSheet: View {
                 }.toolSectionAppearance()
                 Section {
                     Button(action: onFindPhoto) { Label(L("Find a photo"), systemImage: "person.crop.square").foregroundStyle(palette.primary) }
-                    Button(action: onFixTags) { Label(L("Fix tags online"), systemImage: "wand.and.stars").foregroundStyle(palette.primary) }
                     if radioAvailable {
                         Button(action: onBrowseRadio) { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right").foregroundStyle(palette.primary) }
                     }
@@ -979,12 +975,238 @@ private struct ArtistInfoSheet: View {
             .navigationTitle(L("Artist info"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button(L("Done")) { dismiss() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+/// Unified "Info & tags" sheet for an album: summary, cover size/weight, Change Album Art,
+/// Edit Album Tags (batch write across all tracks), and Fix tags online — all pushed in one sheet.
+private struct AlbumInfoSheet: View {
+    let album: Album
+    let songs: [Song]
+    @Environment(LibraryStore.self) private var library
+    @Environment(LibraryActions.self) private var actions
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    @State private var coverSummary: String?
+    @State private var editingAlbumTags = false
+    @State private var pickingCover = false
+
+    private var liveAlbum: Album {
+        library.album(album.id) ?? album
+    }
+
+    var body: some View {
+        let current = liveAlbum
+        let totalBytes = songs.reduce(Int64(0)) { $0 + max($1.fileSize, 0) }
+        let codecs = Array(Set(songs.compactMap { ($0.codec ?? $0.url.pathExtension).nonBlank?.uppercased() })).sorted()
+        let genres = Array(Set(songs.compactMap { $0.genre?.nonBlank })).sorted()
+        let resolvedYear = (1900...2099).contains(current.year)
+            ? current.year
+            : songs.map(\.year).first(where: { (1900...2099).contains($0) })
+
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: Spacing.md) {
+                        AlbumArtworkView(albumId: current.id, maxPixels: 300)
+                            .frame(width: 80, height: 80)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(CollectionDisplayTitle.normalized(current.title))
+                                .font(.headline)
+                                .foregroundStyle(palette.onSurface)
+                            if !current.artist.isBlank {
+                                Text(current.artist)
+                                    .foregroundStyle(palette.onSurfaceVariant)
+                            }
+                            Text(collectionFacts(year: resolvedYear, songs: songs))
+                                .font(.caption)
+                                .foregroundStyle(palette.onSurfaceVariant)
+                        }
+                    }
+                    Button {
+                        pickingCover = true
+                    } label: {
+                        Label(L("Album Art"), systemImage: "photo")
+                            .foregroundStyle(palette.primary)
+                    }
+                    Button {
+                        editingAlbumTags = true
+                    } label: {
+                        Label(L("Edit tags"), systemImage: "pencil")
+                            .foregroundStyle(palette.primary)
+                    }
+                    if !songs.isEmpty {
+                        Button {
+                            dismiss()
+                            actions.fixTags(songs)
+                        } label: {
+                            Label(L("Fix tags online"), systemImage: "wand.and.stars")
+                                .foregroundStyle(palette.primary)
+                        }
+                    }
+                }.toolSectionAppearance()
+
+                Section(L("Tags")) {
+                    row(L("Album"), CollectionDisplayTitle.normalized(current.title))
+                    row(L("Artist"), current.artist)
+                    row(L("Year"), resolvedYear.map(String.init))
+                    row(L("Genre"), genres.joined(separator: ", "))
+                    row(L("Current cover"), coverSummary)
+                }.toolSectionAppearance()
+
+                Section(L("Files")) {
+                    row(L("Songs"), "\(songs.count)")
+                    row(L("Format"), codecs.joined(separator: ", "))
+                    if totalBytes > 0 {
+                        row(L("Size"), ByteCountFormatter.string(fromByteCount: totalBytes, countStyle: .file))
+                    }
+                }.toolSectionAppearance()
+            }
+            .modifier(ToolPageAppearance())
+            .navigationTitle(L("Info & tags"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { dismiss() }
+                }
+            }
+            .navigationDestination(isPresented: $pickingCover) {
+                ArtworkPickerSheet(target: .album(current), embedded: true)
+            }
+            .navigationDestination(isPresented: $editingAlbumTags) {
+                AlbumBatchEditTagsView(album: current, songs: songs)
+            }
+        }
+        .task(id: "\(current.id)-\(library.contentRevision)") {
+            let coverURL = library.albumCoverSong[current.id]?.url ?? songs.first?.url
+            guard let coverURL else { return }
+            let info = await Task.detached(priority: .utility) { () -> String? in
+                guard let data = TagReader.artwork(coverURL),
+                      let facts = ArtworkImageFacts.inspect(data) else { return nil }
+                let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+                return "\(facts.resolution) · \(size)"
+            }.value
+            if !Task.isCancelled { coverSummary = info }
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ label: String, _ value: String?) -> some View {
+        if let value, !value.isBlank {
+            LabeledContent(label) {
+                Text(value)
+                    .foregroundStyle(palette.onSurfaceVariant)
+                    .multilineTextAlignment(.trailing)
+                    .textSelection(.enabled)
+            }
+        }
+    }
+}
+
+private struct AlbumBatchEditTagsView: View {
+    let album: Album
+    let songs: [Song]
+    @Environment(LibraryStore.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var albumTitle: String
+    @State private var artistName: String
+    @State private var yearText: String
+    @State private var genreText: String
+    @State private var saving = false
+    @State private var errorMessage: String?
+
+    init(album: Album, songs: [Song]) {
+        self.album = album
+        self.songs = songs
+        let resolvedYear = (1900...2099).contains(album.year)
+            ? album.year
+            : songs.map(\.year).first(where: { (1900...2099).contains($0) })
+        let initialGenre = songs.compactMap { $0.genre?.nonBlank }.first ?? ""
+        _albumTitle = State(initialValue: CollectionDisplayTitle.normalized(album.title))
+        _artistName = State(initialValue: album.artist)
+        _yearText = State(initialValue: resolvedYear.map(String.init) ?? "")
+        _genreText = State(initialValue: initialGenre)
+    }
+
+    private var hasChanges: Bool {
+        !songs.isEmpty && (
+            albumTitle.trimmed != CollectionDisplayTitle.normalized(album.title)
+            || artistName.trimmed != album.artist
+            || !yearText.trimmed.isEmpty
+            || !genreText.trimmed.isEmpty
+        )
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(L("Album"), text: $albumTitle)
+                TextField(L("Artist"), text: $artistName)
+                TextField(L("Year or date (2019 or 2019-05-17)"), text: $yearText)
+                    .keyboardType(.numbersAndPunctuation)
+                TextField(L("Genre (separate several with ;)"), text: $genreText)
+            } footer: {
+                Text("Applies these album tags across all \(songs.count) tracks. Track titles and track numbers stay untouched.")
+            }
+            if let errorMessage {
+                Section {
+                    Text(errorMessage).foregroundStyle(.red).font(.footnote)
+                }
+            }
+        }
+        .navigationTitle(L("Edit tags"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button(saving ? L("Saving…") : L("Save")) {
+                    Task { await saveAll() }
+                }
+                .disabled(saving || !hasChanges)
+            }
+        }
+    }
+
+    private func saveAll() async {
+        guard !saving else { return }
+        saving = true
+        errorMessage = nil
+        var request = TagWriteRequest()
+        if let titleVal = albumTitle.nonBlank { request.album = titleVal }
+        if let artistVal = artistName.nonBlank { request.artist = artistVal }
+        if let parsedYear = TagReader.year(yearText) {
+            request.year = parsedYear
+            request.releaseDate = yearText.trimmed
+        }
+        if let g = genreText.nonBlank { request.genre = g }
+        guard request.hasChanges else { saving = false; return }
+
+        let targets = songs
+        let failures = await Task.detached(priority: .userInitiated) { () -> [String] in
+            var errs: [String] = []
+            for song in targets {
+                do {
+                    try TagWriter.write(request, to: song.url)
+                } catch {
+                    errs.append("\(song.title): \(error.localizedDescription)")
+                }
+            }
+            return errs
+        }.value
+
+        library.scan()
+        saving = false
+        if failures.isEmpty {
+            dismiss()
+        } else {
+            errorMessage = failures.first
+        }
     }
 }
 

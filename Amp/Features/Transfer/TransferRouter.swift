@@ -107,6 +107,12 @@ final class TransferRouter: @unchecked Sendable {
         case "/":
             return request.method == "GET" || request.method == "HEAD"
                 ? HttpResponse(status: HttpStatus.ok, contentType: "text/html; charset=utf-8", body: request.method == "HEAD" ? Data() : page) : methodNotAllowed()
+        case "/logo-light.png":
+            return request.method == "GET" || request.method == "HEAD"
+                ? HttpResponse(status: HttpStatus.ok, contentType: "image/png", body: request.method == "HEAD" ? Data() : TransferBrandLogo.light) : methodNotAllowed()
+        case "/logo-dark.png":
+            return request.method == "GET" || request.method == "HEAD"
+                ? HttpResponse(status: HttpStatus.ok, contentType: "image/png", body: request.method == "HEAD" ? Data() : TransferBrandLogo.dark) : methodNotAllowed()
         case "/api/pair", "/api/check", "/api/upload":
             return await api(request, body)
         default:

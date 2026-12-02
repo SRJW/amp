@@ -141,6 +141,7 @@ enum ArtworkTarget: Identifiable, Codable, Sendable {
 /// Search never writes tags. Every online/custom image gets a full preview and explicit Apply.
 struct ArtworkPickerSheet: View {
     let target: ArtworkTarget
+    var embedded = false
     @Environment(ArtworkFetcherStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
@@ -154,90 +155,103 @@ struct ArtworkPickerSheet: View {
     @State private var preparingPreview = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.md) {
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Choose from Photos", systemImage: "photo.on.rectangle")
-                    }
-                    Button {
-                        importingFile = true
-                    } label: {
-                        Label("Import from Files", systemImage: "folder")
-                    }
-                    Link(destination: webSearchURL) { Label("Search images in browser", systemImage: "magnifyingglass") }
-                    Text("Web results have their own usage rights. Choose a permitted image and import it from Photos or Files.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if loading {
-                        HStack { ProgressView(); Text("Searching iTunes, MusicBrainz, Deezer and Wikimedia…") }.font(.footnote)
-                    } else if candidates.isEmpty {
-                        Text("Nothing found online.").foregroundStyle(.secondary)
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Spacing.sm)], spacing: Spacing.sm) {
-                        ForEach(candidates) { candidate in
-                            ArtworkCandidateTile(candidate: candidate) { Task { await preparePreview(candidate) } }
-                        }
-                    }
+        if embedded {
+            pickerContent
+        } else {
+            NavigationStack { pickerContent }
+        }
+    }
+
+    @ViewBuilder
+    private var pickerContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label("Choose from Photos", systemImage: "photo.on.rectangle")
                 }
-                .padding(Spacing.lg)
-            }
-            .disabled(saving || preparingPreview)
-            .overlay {
-                if saving || preparingPreview {
-                    ProgressView(saving ? "Saving…" : "Loading preview…")
-                        .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.md)
-                        .glassSurface(cornerRadius: 18, enabled: settings.glassEnabled)
+                Button {
+                    importingFile = true
+                } label: {
+                    Label("Import from Files", systemImage: "folder")
                 }
-            }
-            .alert("Couldn’t save artwork", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
-                Button("OK") { saveError = nil }
-            } message: { Text(saveError ?? "") }
-            .navigationTitle(target.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-            .task { await load() }
-            .sheet(item: $preview) { item in
-                ArtworkPreviewView(preview: item, saving: saving) {
-                    Task {
-                        if let candidate = item.candidate { await apply(candidate, image: item.data) }
-                        else { await apply(item.data) }
-                        preview = nil
+                Link(destination: webSearchURL) { Label("Search images in browser", systemImage: "magnifyingglass") }
+                Text("Web results have their own usage rights. Choose a permitted image and import it from Photos or Files.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if loading {
+                    HStack { ProgressView(); Text("Searching iTunes, MusicBrainz, Deezer and Wikimedia…") }.font(.footnote)
+                } else if candidates.isEmpty {
+                    Text("Nothing found online.").foregroundStyle(.secondary)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Spacing.sm)], spacing: Spacing.sm) {
+                    ForEach(candidates) { candidate in
+                        ArtworkCandidateTile(candidate: candidate) { Task { await preparePreview(candidate) } }
                     }
                 }
             }
-            .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
-                switch result {
-                case .success(let url):
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    do {
-                        let data = try Data(contentsOf: url)
-                        guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {
-                            saveError = "The selected image could not be decoded."
-                            return
-                        }
-                        preview = ArtworkPreview(candidate: nil, data: data)
-                    } catch { saveError = error.localizedDescription }
-                case .failure(let error):
-                    if (error as NSError).code != NSUserCancelledError { saveError = error.localizedDescription }
+            .padding(Spacing.lg)
+        }
+        .disabled(saving || preparingPreview)
+        .overlay {
+            if saving || preparingPreview {
+                ProgressView(saving ? "Saving…" : "Loading preview…")
+                    .padding(.horizontal, Spacing.lg).padding(.vertical, Spacing.md)
+                    .glassSurface(cornerRadius: 18, enabled: settings.glassEnabled)
+            }
+        }
+        .alert("Couldn’t save artwork", isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("OK") { saveError = nil }
+        } message: { Text(saveError ?? "") }
+        .navigationTitle(target.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !embedded {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { dismiss() }
                 }
             }
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
+        }
+        .task { await load() }
+        .sheet(item: $preview) { item in
+            ArtworkPreviewView(preview: item, saving: saving) {
                 Task {
-                    do {
-                        guard let data = try await item.loadTransferable(type: Data.self) else {
-                            saveError = "The selected photo could not be loaded."
-                            return
-                        }
-                        guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {
-                            saveError = "The selected photo could not be decoded."
-                            return
-                        }
-                        preview = ArtworkPreview(candidate: nil, data: data)
-                    } catch { saveError = error.localizedDescription }
-                    photo = nil
+                    if let candidate = item.candidate { await apply(candidate, image: item.data) }
+                    else { await apply(item.data) }
+                    preview = nil
                 }
+            }
+        }
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
+            switch result {
+            case .success(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let data = try Data(contentsOf: url)
+                    guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {
+                        saveError = "The selected image could not be decoded."
+                        return
+                    }
+                    preview = ArtworkPreview(candidate: nil, data: data)
+                } catch { saveError = error.localizedDescription }
+            case .failure(let error):
+                if (error as NSError).code != NSUserCancelledError { saveError = error.localizedDescription }
+            }
+        }
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task {
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        saveError = "The selected photo could not be loaded."
+                        return
+                    }
+                    guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {
+                        saveError = "The selected photo could not be decoded."
+                        return
+                    }
+                    preview = ArtworkPreview(candidate: nil, data: data)
+                } catch { saveError = error.localizedDescription }
+                photo = nil
             }
         }
     }

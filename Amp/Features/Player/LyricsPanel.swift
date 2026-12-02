@@ -443,7 +443,11 @@ struct LyricsSearchSheet: View {
             }
             .navigationTitle(L("Search lyrics online"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button(L("Close")) { onDismiss() } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L("Done")) { onDismiss() }
+                }
+            }
         }
         .presentationDetents([.medium, .large])
     }

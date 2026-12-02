@@ -1,7 +1,27 @@
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
+
+/// Renders the exact official `AmpLogo` asset (light and dark variants) as PNG bytes for the local transfer page.
+enum TransferBrandLogo {
+    static let light: Data = load(dark: false)
+    static let dark: Data = load(dark: true)
+
+    private static func load(dark: Bool) -> Data {
+        #if canImport(UIKit)
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        if let image = UIImage(named: "AmpLogo", in: .main, compatibleWith: traits),
+           let png = image.pngData() {
+            return png
+        }
+        #endif
+        return Data()
+    }
+}
 
 /// The transfer page served to the computer's browser, styled with amp's native Liquid Glass
-/// aesthetic, app palettes (light & dark), and prismatic brand mark.
+/// aesthetic, app palettes (light & dark), and exact bundled brand icon.
 /// Self-contained (inline CSS, SVG and JS, zero external requests), so it works offline under
 /// strict Content-Security-Policy. It holds no secret: the session token comes from the QR link's
 /// #fragment (never sent in the URL) or from typing the pairing code, and is kept in
@@ -17,7 +37,8 @@ enum TransferPage {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Send music directly from your computer to amp on your iPhone over local Wi-Fi.">
 <title>amp · Wi-Fi Transfer</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%23101216'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='-apple-system,system-ui,sans-serif' font-weight='900' font-size='23' fill='%23F8F9FA'%3Eamp%3C/text%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="/logo-light.png" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/png" href="/logo-dark.png" media="(prefers-color-scheme: dark)">
 <style>
 :root {
   color-scheme: light dark;
@@ -43,8 +64,6 @@ enum TransferPage {
   --warn-bg: rgba(154, 91, 0, 0.10);
   --err: #c92a2a;
   --err-bg: rgba(201, 42, 42, 0.10);
-  --logo-bg: #ffffff;
-  --logo-fg: #101216;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -70,8 +89,6 @@ enum TransferPage {
     --warn-bg: rgba(240, 177, 86, 0.14);
     --err: #ff7676;
     --err-bg: rgba(255, 118, 118, 0.14);
-    --logo-bg: #12141a;
-    --logo-fg: #f8f9fa;
   }
 }
 * { box-sizing: border-box; }
@@ -99,48 +116,15 @@ header.hero {
   text-align: center;
   margin-bottom: 30px;
 }
-.brand-squircle {
-  position: relative;
-  width: 68px;
-  height: 68px;
-  border-radius: 18px;
-  background: var(--logo-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.brand-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border-radius: 17px;
   margin-bottom: 16px;
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.14),
-    inset 0 0 0 1px var(--line-strong);
-  overflow: hidden;
-}
-.brand-squircle::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 18px;
-  background:
-    radial-gradient(36px 22px at 82% 14%, rgba(255, 34, 112, 0.62), rgba(0, 196, 255, 0.36) 58%, transparent 100%),
-    radial-gradient(36px 22px at 18% 88%, rgba(0, 174, 255, 0.62), rgba(255, 42, 122, 0.36) 58%, transparent 100%);
-  pointer-events: none;
-}
-.brand-squircle::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: 16px;
-  border: 1px solid var(--glass-highlight);
-  pointer-events: none;
-}
-.brand-word {
-  position: relative;
-  z-index: 1;
-  font-weight: 900;
-  font-size: 23px;
-  letter-spacing: -0.045em;
-  color: var(--logo-fg);
-  line-height: 1;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
   user-select: none;
+  -webkit-user-drag: none;
 }
 h1 {
   font-size: 28px;
@@ -463,7 +447,10 @@ footer.foot {
 <body>
 <main>
   <header class="hero">
-    <div class="brand-squircle" aria-hidden="true"><span class="brand-word">amp</span></div>
+    <picture>
+      <source srcset="/logo-dark.png" media="(prefers-color-scheme: dark)">
+      <img class="brand-logo" src="/logo-light.png" alt="amp" width="72" height="72">
+    </picture>
     <h1>Wi-Fi Transfer</h1>
     <p class="sub">Send music from this computer straight to your iPhone over local Wi-Fi. Nothing goes through the internet.</p>
     <div id="connBadge" class="status-chip"><span class="dot"></span><span id="connText">Pairing required</span></div>
