@@ -249,7 +249,7 @@ private struct BrowseEntry<Value> {
         case .album:
             if a.album != b.album { return compare(a.album, b.album) }
             if a.artist != b.artist { return compare(a.artist, b.artist) }
-        case .titleDescending: if a.title != b.title { return compare(b.title, a.title) }
+        case .titleDescending: if a.title != b.title { return compare(a.title, b.title, descending: true) }
         case .title: break
         }
         if a.title != b.title { return compare(a.title, b.title) }
@@ -257,13 +257,14 @@ private struct BrowseEntry<Value> {
         return a.id < b.id
     }
 
-    private static func compare(_ a: String, _ b: String) -> Bool {
+    private static func compare(_ a: String, _ b: String, descending: Bool = false) -> Bool {
         let aIsLetter = SongAlphabet.key(a) != "#"
         let bIsLetter = SongAlphabet.key(b) != "#"
         if aIsLetter != bIsLetter { return aIsLetter }
         // Numeric order places "2" before "10". A literal tie-break keeps ordering strict.
         let result = a.compare(b, options: .numeric)
-        return result == .orderedSame ? a < b : result == .orderedAscending
+        if result == .orderedSame { return descending ? a > b : a < b }
+        return result == (descending ? .orderedDescending : .orderedAscending)
     }
 }
 

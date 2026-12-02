@@ -97,7 +97,7 @@ struct EntityCategoryView: View {
                     .ignoresSafeArea()
 
                     if showsAlphabet {
-                        AlphabetIndexView(anchors: effectiveAnchors, reversed: sortRaw == LibrarySort.titleDescending.rawValue) { idx in
+                        AlphabetIndexView(anchors: effectiveAnchors, reversed: sort == LibrarySort.titleDescending.rawValue, scrollHandle: scrollHandle) { idx in
                             scrollHandle.scrollToGridItem?(idx, false)
                         }
                         .padding(.top, max(scrollHandle.visibleHeaderBottom, 8))
@@ -126,7 +126,7 @@ struct EntityCategoryView: View {
                     .padding(.trailing, showsAlphabetIndex ? SongAlphabetMetrics.width : 0)
                     .overlay(alignment: .bottomTrailing) {
                         if showsAlphabetIndex {
-                            AlphabetIndexView(anchors: anchors, reversed: sortRaw == LibrarySort.titleDescending.rawValue) { id in
+                            AlphabetIndexView(anchors: anchors, reversed: sort == LibrarySort.titleDescending.rawValue) { id in
                                 proxy.scrollTo(id, anchor: .top)
                             }
                             .padding(.top, SongAlphabetMetrics.topClearance)
@@ -245,9 +245,11 @@ struct EntityCategoryView: View {
                     let aLet = SongAlphabet.key(na) != "#"
                     let bLet = SongAlphabet.key(nb) != "#"
                     if aLet != bLet { return aLet }
-                    return na.localizedStandardCompare(nb) == .orderedAscending
+                    let order = na.localizedStandardCompare(nb)
+                    return sortRaw == LibrarySort.titleDescending.rawValue
+                        ? order == .orderedDescending : order == .orderedAscending
                 }
-                return sortRaw == LibrarySort.titleDescending.rawValue ? Array(sorted.reversed()) : sorted
+                return sorted
             }
 
             switch category {
