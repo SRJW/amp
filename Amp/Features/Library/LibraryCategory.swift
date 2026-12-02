@@ -217,6 +217,7 @@ struct CategoryHeader<Options: View, SearchContent: View>: View {
             }
             .menuStyle(.button)
             .accessibilityLabel(L("More options"))
+            .accessibilityIdentifier("sectionMoreOptions")
         }
         .padding(.horizontal, 4)
         .frame(height: 40)

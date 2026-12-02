@@ -18,7 +18,9 @@ struct InteractionProbeView: View {
     var body: some View {
         @Bindable var router = router
         Group {
-            if page == "updates-library" {
+            if page == "whats-new" {
+                WhatsNewInteractionProbe()
+            } else if page == "updates-library" {
                 UpdateLibraryInteractionProbe()
             } else if page == "introduction" {
                 IntroductionInteractionProbe()
@@ -52,6 +54,17 @@ struct InteractionProbeView: View {
                 #endif
             } else {
                 NavigationStack { TransitionStudioRow(collection: .album(42)) }
+            }
+        }
+    }
+}
+
+private struct WhatsNewInteractionProbe: View {
+    @State private var presented = true
+    var body: some View {
+        Text("What's new dismissed").sheet(isPresented: $presented) {
+            WhatsNewSheet(tag: AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:]) ?? "v1.1.0") {
+                presented = false
             }
         }
     }
@@ -227,6 +240,7 @@ private struct SongsInteractionProbe: View {
                     }
                     var tags = TagWriteRequest()
                     tags.title = name; tags.artist = "Fixture artist"; tags.album = "Fixture album"
+                    tags.genre = name == "History fixture one" ? "Jazz" : "Rock"
                     try TagWriter.write(tags, to: url)
                 }
                 // All library tests share one complete fixture; no launch mode deletes

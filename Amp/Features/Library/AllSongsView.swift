@@ -18,13 +18,13 @@ struct AllSongsView: View {
     @State private var selected = Set<Int64>()
     @State private var pendingDeletion: [Song] = []
     @State private var confirmsDeletion = false
-    @State private var query = ""
-    @State private var showsSearch = false
-    @State private var showsFilters = false
-    @State private var added = SongAddedPeriod.any
-    @State private var genre = ""
-    @State private var mood = LibraryMood.all
-    @State private var format = ""
+    @AppStorage private var query: String
+    @AppStorage private var showsSearch: Bool
+    @AppStorage private var showsFilters: Bool
+    @AppStorage private var added: SongAddedPeriod
+    @AppStorage private var genre: String
+    @AppStorage private var mood: LibraryMood
+    @AppStorage private var format: String
     @State private var results: [Song]?
     @State private var rows: [NativeSongRow] = []
     @State private var indexAnchors: [String: Int] = [:]
@@ -38,6 +38,17 @@ struct AllSongsView: View {
         self.category = category
         let key = category == .songs ? "library.songs.sort" : "library.\(category.rawValue).sort"
         _sort = AppStorage(wrappedValue: category.defaultSort.rawValue, key)
+        // Filters belong to a collection, not to a temporary navigation view.
+        // Folder keys are isolated so a filter cannot silently affect another folder.
+        let scope = folderPath.map { "folder." + Data($0.utf8).base64EncodedString() } ?? category.rawValue
+        let prefix = "library.\(scope).filters."
+        _query = AppStorage(wrappedValue: "", prefix + "query")
+        _showsSearch = AppStorage(wrappedValue: false, prefix + "showsSearch")
+        _showsFilters = AppStorage(wrappedValue: false, prefix + "showsFilters")
+        _added = AppStorage(wrappedValue: .any, prefix + "added")
+        _genre = AppStorage(wrappedValue: "", prefix + "genre")
+        _mood = AppStorage(wrappedValue: .all, prefix + "mood")
+        _format = AppStorage(wrappedValue: "", prefix + "format")
     }
 
     private var destination: Route {
@@ -321,10 +332,12 @@ struct AllSongsView: View {
                 Button(showsFilters ? L("Hide filters") : L("Show filters"), systemImage: "line.3.horizontal.decrease") {
                     showsFilters.toggle()
                 }
+                .accessibilityIdentifier("songsShowFilters")
                 if hasFilters {
                     Button(L("Clear filters"), systemImage: "xmark.circle", role: .destructive) {
                         added = .any; genre = ""; mood = .all; format = ""
                     }
+                    .accessibilityIdentifier("songsClearFilters")
                 }
                 Divider()
                 Button(L("Import music"), systemImage: "plus") { router.showsImporter = true }
@@ -392,6 +405,7 @@ struct AllSongsView: View {
                             ForEach(genres, id: \.self) { Text($0).tag(SectionSearch.key($0)) }
                         }
                     } label: { SongsFilterLabel(title: genreTitle, symbol: "guitars", active: !genre.isEmpty) }
+                    .accessibilityIdentifier("songsGenreFilter")
                     Menu {
                         Picker(L("Mood"), selection: $mood) {
                             ForEach(LibraryMood.allCases, id: \.rawValue) { Text($0 == .all ? L("All moods") : $0.label).tag($0) }

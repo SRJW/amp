@@ -41,6 +41,50 @@ final class LibraryInteractionTests: XCTestCase {
     }
 
 
+    @MainActor func testSongsFiltersSurviveNavigationUntilExplicitlyCleared() {
+        let app = launch("songs")
+        let more = app.buttons["sectionMoreOptions"]
+        XCTAssertTrue(more.waitForExistence(timeout: 30))
+        more.tap()
+        let show = app.buttons["songsShowFilters"]
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        show.tap()
+        let genre = app.buttons["songsGenreFilter"]
+        XCTAssertTrue(genre.waitForExistence(timeout: 5))
+        genre.tap()
+        app.buttons["Jazz"].tap()
+        let page = app.tables["songsPage"]
+        let first = page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "History fixture one")).firstMatch
+        let second = page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "History fixture two")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertFalse(second.exists)
+        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.library"].tap()
+        app.buttons["libraryCategory.songs"].tap()
+        XCTAssertTrue(genre.waitForExistence(timeout: 10))
+        XCTAssertTrue(genre.label.contains("Jazz"))
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertFalse(second.exists, "Returning to Songs must preserve its saved genre filter")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Songs retains Jazz after leaving and reopening"; shot.lifetime = .keepAlways; add(shot)
+        more.tap()
+        app.buttons["songsClearFilters"].tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 10), "Only explicit clear should restore unfiltered songs")
+    }
+
+    @MainActor func testWhatsNewIsCompactAndOnlyShowsThisVersionsChanges() {
+        let app = launch("whats-new")
+        let title = app.staticTexts["What's new in amp"]
+        XCTAssertTrue(title.waitForExistence(timeout: 20))
+        XCTAssertGreaterThan(title.frame.minY, app.frame.height * 0.35, "Release notes should occupy a compact bottom sheet")
+        XCTAssertTrue(app.staticTexts["Songs keeps your filters when you change screens."].exists)
+        XCTAssertFalse(app.staticTexts["Info / Tags & Artwork Fetcher now download 3000×3000 JPG covers from Apple Music and embed art from Photos, Files, or online."].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Compact version-specific changes"; shot.lifetime = .keepAlways; add(shot)
+        app.buttons["Continue"].tap()
+        XCTAssertTrue(app.staticTexts["What's new dismissed"].waitForExistence(timeout: 5))
+    }
+
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
         let menu = app.buttons["appMenu"]

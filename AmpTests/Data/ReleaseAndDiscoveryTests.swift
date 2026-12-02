@@ -3,6 +3,25 @@ import XCTest
 @testable import Amp
 
 final class ReleaseAndDiscoveryTests: XCTestCase {
+    func testWhatsNewBelongsToTheInstalledBinaryAndNeverAnotherVersion() throws {
+        let installed = try XCTUnwrap(AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:]))
+        let notes = try XCTUnwrap(WhatsNewNotes.notes(for: installed, installed: installed))
+        XCTAssertFalse(notes.isEmpty)
+        XCTAssertNil(WhatsNewNotes.notes(for: "v999.0.0", installed: installed))
+        XCTAssertNil(WhatsNewNotes.notes(for: installed, installed: nil))
+        XCTAssertTrue(notes.fixes.contains { $0.text.contains("Songs keeps your filters") })
+    }
+
+    func testWhatsNewIsShownOncePerInstalledVersion() {
+        let name = "amp.whats-new-test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertNil(WhatsNewNotes.pending(installed: "v1.1.1", defaults: defaults))
+        XCTAssertEqual(WhatsNewNotes.pending(installed: "v1.1.2", defaults: defaults), "v1.1.2")
+        WhatsNewNotes.markSeen("v1.1.2", defaults: defaults)
+        XCTAssertNil(WhatsNewNotes.pending(installed: "v1.1.2", defaults: defaults))
+    }
+
     func testNumericVersionsAndBetaOrdering() throws {
         XCTAssertLessThan(try XCTUnwrap(ReleaseVersion("v1.0-beta.2")), try XCTUnwrap(ReleaseVersion("v1.0-beta.10")))
         XCTAssertLessThan(try XCTUnwrap(ReleaseVersion("v1.0-beta")), try XCTUnwrap(ReleaseVersion("1.0.0")))

@@ -107,7 +107,11 @@ jobs:
             -only-testing:AmpInteractionTests/LibraryInteractionTests/testSearchClearAndCloseAreTappableWithKeyboardVisible
           )
           if [ "${{ inputs.scope }}" = "search-updates" ]; then
-            selection+=(-only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates)
+            selection+=(
+              -only-testing:AmpInteractionTests/LibraryInteractionTests/testLibraryOffersUpdateAutomaticallyWithoutOpeningUpdates
+              -only-testing:AmpInteractionTests/LibraryInteractionTests/testSongsFiltersSurviveNavigationUntilExplicitlyCleared
+              -only-testing:AmpInteractionTests/LibraryInteractionTests/testWhatsNewIsCompactAndOnlyShowsThisVersionsChanges
+            )
           fi
           xcrun simctl io "$UI_SIMULATOR_ID" recordVideo --codec=h264 build/search-interactions.mp4 > build/search-recording.log 2>&1 &
           record_pid=$!
