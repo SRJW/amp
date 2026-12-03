@@ -7,6 +7,7 @@ enum VisualizerMode: String, CaseIterable, Codable {
     case vectorscope = "VECTORSCOPE"
     case vuMeter = "VU_METER"
     case oscilloscope = "OSCILLOSCOPE"
+    case particles = "PARTICLES"
 
     var label: String {
         switch self {
@@ -14,6 +15,7 @@ enum VisualizerMode: String, CaseIterable, Codable {
         case .vectorscope: "Vectorscope"
         case .vuMeter: "VU Meter"
         case .oscilloscope: "Waveform"
+        case .particles: "Particles"
         }
     }
 
@@ -65,9 +67,24 @@ enum VisualizerStatus {
 /// producing a smoothed logarithmic FFT spectrum, stereo peak/LUFS levels, ballistic VU needle,
 /// stereo phase correlation, and goniometer (L/R) points via Accelerate (`vDSP`).
 final class VisualizerEngine {
+    struct AudioParticle {
+        /// Normalized position in the analyzer card (0..1, 0..1)
+        var x: CGFloat
+        var y: CGFloat
+        var size: CGFloat
+        var alpha: Double
+        /// Polar angle in radians (fanning downward/outward from top-center emitter)
+        var angle: Float
+        /// Normalized radial distance from emitter (0..1)
+        var radius: Float
+        var speed: Float
+        var band: Int
+    }
+
     static let defaultBands = 72
     static let wavePoints = 256
     static let vectorscopeCount = 240
+    static let particleCount = 420
     private static let waveWindow = 1024
     private static let waveStep = waveWindow / wavePoints
     private static let waveRestFactor: Float = 0.85
@@ -89,9 +106,11 @@ final class VisualizerEngine {
     private var lastTime: TimeInterval = 0
     private var waitingSince: TimeInterval = 0
     private var vuLinear: Float = 0
+    private var bassEnergy: Float = 0
 
     private(set) var waveform = [Float](repeating: 0, count: VisualizerEngine.wavePoints)
     private(set) var vectorscopePoints = [CGPoint](repeating: .zero, count: VisualizerEngine.vectorscopeCount)
+    private(set) var particles: [AudioParticle] = []
     private(set) var leftLevelDb: Float = VisualizerEngine.floorDb
     private(set) var rightLevelDb: Float = VisualizerEngine.floorDb
     private(set) var leftPeakHoldDb: Float = VisualizerEngine.floorDb
@@ -114,6 +133,30 @@ final class VisualizerEngine {
         self.bandCount = bandCount
         smoother = LevelSmoother(size: bandCount)
         target = Array(repeating: 0, count: bandCount)
+        particles = Self.makeInitialParticles(count: Self.particleCount, bands: bandCount)
+    }
+
+    private static func makeInitialParticles(count: Int, bands: Int) -> [AudioParticle] {
+        var result: [AudioParticle] = []
+        result.reserveCapacity(count)
+        for i in 0..<count {
+            // Deterministic golden-ratio distribution across a downward dome (-165° .. -15° in screen space -> +15° .. +165°)
+            let t = Float((Double(i) * 0.61803398875).truncatingRemainder(dividingBy: 1.0))
+            let spread = Float.pi * (0.08 + 0.84 * t)
+            let phase = Float((Double(i) * 0.38196601125).truncatingRemainder(dividingBy: 1.0))
+            let size = CGFloat(1.6 + 1.8 * Float((i * 17) % 10) / 9.0)
+            result.append(AudioParticle(
+                x: 0.5,
+                y: 0.22,
+                size: size,
+                alpha: 0.65,
+                angle: spread,
+                radius: phase * 0.35,
+                speed: 0.28 + 0.52 * Float((i * 31) % 100) / 100.0,
+                band: i % max(bands, 1)
+            ))
+        }
+        return result
     }
 
     func apply(_ settings: VisualizerSettings) {
@@ -150,12 +193,49 @@ final class VisualizerEngine {
             decayStudioMeters(elapsed: elapsed)
         }
         smoother.update(target, elapsedSeconds: elapsed)
+        updateParticles(elapsed: elapsed, isActive: heard)
+    }
+
+    private func updateParticles(elapsed: Float, isActive: Bool) {
+        let dt = min(max(elapsed, 1.0 / 120.0), 0.05)
+        let spec = smoother.values
+        let bassCount = max(min(10, spec.count), 1)
+        var bassSum: Float = 0
+        for i in 0..<bassCount { bassSum += spec[i] }
+        let rawBass = bassSum / Float(bassCount)
+        bassEnergy += (rawBass - bassEnergy) * min(1, dt * 14)
+
+        let emitterX: CGFloat = 0.5
+        let emitterY: CGFloat = 0.22
+        let maxReach: Float = isActive ? (0.14 + bassEnergy * 0.72) : 0.09
+
+        for i in particles.indices {
+            var p = particles[i]
+            let bandLevel = p.band < spec.count ? spec[p.band] : bassEnergy
+            let drive = isActive ? (0.35 * bassEnergy + 0.65 * bandLevel) : 0.04
+
+            p.radius += p.speed * (0.25 + drive * 1.45) * dt
+            if p.radius > maxReach {
+                // Respawn near the top-center core so particles continuously erupt on beats
+                p.radius = Float((i * 13) % 19) / 220.0
+            }
+
+            let r = CGFloat(p.radius)
+            let dx = CGFloat(cosf(p.angle)) * r * 0.62
+            let dy = CGFloat(sinf(p.angle)) * r * 0.78
+            p.x = (emitterX + dx).clamped(0.03, 0.97)
+            p.y = (emitterY + dy).clamped(0.06, 0.94)
+            let fade = max(0, 1.0 - Double(p.radius / max(maxReach, 0.12)))
+            p.alpha = isActive ? (0.35 + 0.65 * Double(drive)) * (0.35 + 0.65 * fade) : 0.22 * fade
+            particles[i] = p
+        }
     }
 
     func reset() {
         smoother.clear()
         for i in waveform.indices { waveform[i] = 0 }
         for i in vectorscopePoints.indices { vectorscopePoints[i] = .zero }
+        particles = Self.makeInitialParticles(count: Self.particleCount, bands: bandCount)
         waveGain.reset()
         analyzer?.reset()
         leftLevelDb = Self.floorDb
@@ -165,6 +245,7 @@ final class VisualizerEngine {
         momentaryLufs = Self.floorDb
         vuLinear = 0
         vuDb = -20
+        bassEnergy = 0
         stereoCorrelation = 1.0
         lastTime = 0
         waitingSince = 0

@@ -166,12 +166,13 @@ struct VisualizerView: View {
                     }
                 } label: {
                     Text(L(mode.label))
-                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
                         .foregroundStyle(selected ? palette.onFilledButton : palette.onSurface.opacity(0.78))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.72)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
+                        .padding(.horizontal, 2)
                         .background {
                             if selected {
                                 Capsule().fill(palette.filledButton)
@@ -241,6 +242,7 @@ struct VisualizerView: View {
         case .vectorscope: "Stereo vectorscope of the music playing"
         case .vuMeter: "Analog VU meter of the music playing"
         case .oscilloscope: "Waveform of the music playing"
+        case .particles: "Audio-reactive particle fountain of the music playing"
         }
     }
 
@@ -263,6 +265,8 @@ struct VisualizerView: View {
             drawVUMeter(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
         case .oscilloscope:
             drawWaveform(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
+        case .particles:
+            drawParticles(engine, in: &context, size: size, accent: accent, ink: ink)
         }
     }
 
@@ -533,6 +537,34 @@ struct VisualizerView: View {
         context.stroke(path, with: .color(accent.opacity(0.30)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
         context.stroke(path, with: .color(accent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
         drawLufsBadge(engine.momentaryLufs, in: &context, at: CGPoint(x: size.width / 2, y: 22), ink: ink)
+    }
+
+    private func drawParticles(
+        _ engine: VisualizerEngine,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        accent: Color,
+        ink: Color
+    ) {
+        // Soft top-center core glow matching the fountain origin
+        let core = CGPoint(x: size.width * 0.5, y: size.height * 0.22)
+        let coreRect = CGRect(x: core.x - 18, y: core.y - 18, width: 36, height: 36)
+        context.fill(
+            Path(ellipseIn: coreRect),
+            with: .radialGradient(
+                Gradient(colors: [accent.opacity(0.35), accent.opacity(0)]),
+                center: core,
+                startRadius: 0,
+                endRadius: 22
+            )
+        )
+
+        for p in engine.particles {
+            let px = p.x * size.width
+            let py = p.y * size.height
+            let dotRect = CGRect(x: px - p.size, y: py - p.size, width: p.size * 2, height: p.size * 2)
+            context.fill(Path(ellipseIn: dotRect), with: .color(accent.opacity(p.alpha)))
+        }
     }
 
     private func drawLufsBadge(_ lufs: Float, in context: inout GraphicsContext, at point: CGPoint, ink: Color) {
