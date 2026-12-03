@@ -30,6 +30,7 @@ struct NowPlayingView: View {
     @State private var showsAudioDetails = false
     @State private var showsSleepTimer = false
     @State private var showsOptionsCard = false
+    @AppStorage("player.technicalBadgeMode") private var technicalBadgeMode = 0
     @State private var optionsSourceFrame: CGRect = .zero
     @GestureState private var artworkGestureActive = false
 
@@ -79,26 +80,11 @@ struct NowPlayingView: View {
                     ProgressSection(song: song, screenWidth: width, marksRevision: marksRevision, controlColors: artworkControls) { controls(state, width: width) }
                         .frame(width: width - 20, height: waveformHeight)
                         .position(x: width / 2, y: waveformCentreY)
-                    Button { showsAudioDetails = true } label: {
-                        if let blendStatus = player.smartBlendStatus {
-                            HStack(spacing: 4) {
-                                Image(systemName: blendStatus.phase == .mixing ? "waveform" : "sparkles")
-                                    .font(.system(size: 9.5, weight: .bold))
-                                Text(blendStatus.badgeText.uppercased())
-                                    .font(.system(size: 10.5 * PlayerLayoutMetrics.technicalTextScale, weight: .bold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
-                            .foregroundStyle(artworkControls?.accentInk.opacity(0.92) ?? playerInk)
-                        } else {
-                            Text(audioSummary(song)).font(.system(size: 10.5 * PlayerLayoutMetrics.technicalTextScale, weight: .bold))
-                                .foregroundStyle(artworkControls?.accentInk.opacity(0.80) ?? playerInk)
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                        }
-                    }
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: player.smartBlendStatus)
-                    .frame(width: width - 24)
-                    .position(x: width / 2, y: bitrateCentreY)
+                    technicalBadge(song: song, state: state)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: player.smartBlendStatus)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: technicalBadgeMode)
+                        .frame(width: width - 24)
+                        .position(x: width / 2, y: bitrateCentreY)
                     if !sharedNavigation {
                         referenceNavigation(width: width)
                             .position(x: width / 2, y: navCentreY)
@@ -609,6 +595,64 @@ struct NowPlayingView: View {
     private func referenceNavigation(width: CGFloat) -> some View {
         AppNavigationButtons(width: max(width - 2 * AppNavigationMetrics.horizontalInset, 0), inPlayer: true)
             .frame(width: width, height: AppNavigationMetrics.buttonsHeight)
+    }
+
+    @ViewBuilder
+    private func technicalBadge(song: Song, state: PlaybackState) -> some View {
+        let content: (icon: String?, text: String, highlight: Bool) = {
+            if let blendStatus = player.smartBlendStatus {
+                return (blendStatus.phase == .mixing ? "waveform" : "sparkles", blendStatus.badgeText.uppercased(), true)
+            }
+            switch technicalBadgeMode % 5 {
+            case 1:
+                let out = OutputDiagnostics.current()
+                let rateText = out.sampleRateHz.map { MediaFormats.sampleRateText($0).uppercased() } ?? "48 KHZ"
+                let portText = out.route.first?.typeName.uppercased() ?? "SYSTEM"
+                let prefix = player.engine.bitPerfectEnabled ? "BIT-PERFECT" : "CORE AUDIO 32-BIT"
+                return ("hifispeaker", "\(prefix) · \(rateText) · \(portText)", false)
+            case 2:
+                let total = state.queue.count
+                let pos = total > 0 && state.currentIndex >= 0 ? "\(state.currentIndex + 1) / \(total)" : "1 / 1"
+                let sourceText = state.currentCollection.map { $0.kind == .album ? song.album : L("Playlist") } ?? L("Songs")
+                return ("list.number", "\(sourceText.uppercased()) · \(pos)", false)
+            case 3:
+                let folder = song.url.deletingLastPathComponent().lastPathComponent
+                let file = song.url.lastPathComponent
+                let pathText = folder.isEmpty ? file : "\(folder) / \(file)"
+                return ("folder", pathText.uppercased(), false)
+            case 4:
+                if let nextSong = state.nextSong {
+                    let label = nextSong.artist.isBlank ? nextSong.title : "\(nextSong.title) — \(nextSong.artist)"
+                    return ("forward.end", "\(L("NEXT").uppercased()): \(label.uppercased())", false)
+                }
+                return ("forward.end", L("LIST FINISHED").uppercased(), false)
+            default:
+                return (nil, audioSummary(song), false)
+            }
+        }()
+
+        HStack(spacing: 5) {
+            if let icon = content.icon {
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .bold))
+            }
+            Text(content.text)
+                .font(.system(size: 10.5 * PlayerLayoutMetrics.technicalTextScale, weight: .bold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .minimumScaleFactor(0.75)
+        }
+        .foregroundStyle(artworkControls?.accentInk.opacity(content.highlight ? 0.92 : 0.80) ?? playerInk)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.4)
+            technicalBadgeMode = (technicalBadgeMode + 1) % 5
+        }
+        .onLongPressGesture {
+            showsAudioDetails = true
+        }
     }
 
     private func audioSummary(_ song: Song) -> String {
