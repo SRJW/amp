@@ -1276,7 +1276,7 @@ private struct AboutSettingsView: View {
                 LabeledContent(L("Version"), value: AppBuildVersion.version(in: Bundle.main.infoDictionary ?? [:])).padding(Spacing.lg)
                 LabeledContent(L("Build"), value: AppBuildVersion.build(in: Bundle.main.infoDictionary ?? [:])).padding(Spacing.lg)
                 LabeledContent(L("Release"), value: AppBuildVersion.release(in: Bundle.main.infoDictionary ?? [:]) ?? L("Development")).padding(Spacing.lg)
-                Text(L("amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets."))
+                Text(L("amp plays your local music with Bit-Perfect output, full-screen artwork, studio visualizers, synced lyrics, an 8-band equalizer, Transition Studio, tag & cover editing, Wi-Fi Transfer and Home Screen widgets."))
                     .font(.footnote).foregroundStyle(.secondary).padding([.horizontal, .bottom], Spacing.lg)
             }
             SettingsGroup(L("Privacy")) {

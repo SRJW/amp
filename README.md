@@ -1,35 +1,34 @@
 <h1><img src="Amp/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="amp" width="64"> amp</h1>
 
-Tu música, en tu iPhone. **amp** es un reproductor de audio local para iOS 17 o posterior, con una biblioteca propia, un reproductor a pantalla completa y carátulas estáticas.
+Tu música, en tu iPhone. **amp** es un reproductor de audio local para iOS 17 o posterior con interfaz nativa Liquid Glass, reproducción **Bit-Perfect**, visualizadores de estudio, letras sincronizadas, editor de etiquetas/carátulas y transferencia por Wi-Fi.
 
-[Descargar amp · Releases](https://github.com/SRJW/amp/releases) · [Compilaciones](https://github.com/SRJW/amp/actions/workflows/ios.yml) · [Reportar un problema](https://github.com/SRJW/amp/issues)
+[Descargar amp · Releases](https://github.com/SRJW/amp/releases) · [Fuente FlareStore / AltStore](https://raw.githubusercontent.com/SRJW/amp/without-animated-art/source.json) · [Compilaciones](https://github.com/SRJW/amp/actions/workflows/ios.yml) · [Reportar un problema](https://github.com/SRJW/amp/issues)
 
 ## Descargar e instalar
 
 1. Abre **[Releases](https://github.com/SRJW/amp/releases)** y elige la publicación **Latest** más reciente de amp (o instala y actualiza directamente desde el repositorio de FlareStore al final de esta página).
 2. En **Assets**, descarga la IPA **`amp-v<versión>.ipa`** directamente. No necesitas abrir la página de artefactos de GitHub Actions.
-3. Firma e instala la IPA con [SideStore](https://sidestore.io/) o [AltStore Classic](https://altstore.io/), usando tu cuenta de Apple.
+3. Firma e instala la IPA con [FlareStore](https://github.com/SRJW/amp/raw/without-animated-art/source.json), [SideStore](https://sidestore.io/) o [AltStore Classic](https://altstore.io/), usando tu cuenta de Apple.
 4. Añade música con **+**, desde **Archivos → En mi iPhone → amp**, o mediante la transferencia por Wi-Fi.
 
 Las IPAs publicadas son compilaciones de desarrollo **sin firma**; no se instalan directamente desde Safari. Con una cuenta gratuita de Apple normalmente debes renovar la firma cada siete días. Para conservar tu biblioteca al actualizar, instala la nueva versión sobre la anterior con la misma identidad de firma e identificador de aplicación.
 
-Esta rama, **`without-animated-art`**, publica la versión con carátulas estáticas. Cada compilación correcta crea una publicación propia en Releases con su IPA y revisión de origen. La versión anterior recuperada también está disponible allí.
+Esta rama, **`without-animated-art`**, publica las entregas estables (`Latest`) sincronizadas entre GitHub Releases, el avisador interno de la app y `source.json` para FlareStore.
 
 ## Funciones
 
-- Biblioteca de canciones, álbumes, artistas, favoritos y playlists, con pestañas reordenables.
-- Reproductor con portada de borde a borde, mezcla de colores entre canciones, cambios de pista deslizando la portada, waveform y controles de reproducción.
-- Cola, reproducción aleatoria, repetición, búsqueda dentro de la pista, marcadores y bucles A–B.
-- Letras sincronizadas, archivos LRC y búsqueda de letras en línea.
-- Ecualizador, visualizador y Transition Studio para configurar transiciones entre canciones.
-- Edición y reparación de etiquetas, gestión de carátulas y transferencia de archivos por Wi-Fi.
-- Temas claros y oscuros, minirreproductor de cristal e iconos de amp para ambas apariencias.
-- Widget **amp Player** para la pantalla de inicio.
-- Comprobación de actualizaciones desde las publicaciones de este repositorio.
+- **Biblioteca estilo Apple Music**: canciones, álbumes, artistas, álbumes de artistas, favoritos y playlists, con pestañas reordenables, barra alfabética lateral (`A–Z` y `#`), filtros persistentes y búsqueda instantánea.
+- **Reproductor Liquid Glass**: portada de borde a borde, mezcla de colores entre canciones, cambios de pista deslizando la portada, tarjeta flotante de opciones (`⋯`), waveform interactivo y tamaños de controles ajustables.
+- **Audio fiel y Modo Bit-Perfect**: decodificación nativa sin alteraciones (`32-bit float` / Core Audio + Xiph Ogg/Opus), cambio automático de frecuencia de muestreo para DACs USB-C/Lightning y panel **Audio Details** en tiempo real.
+- **Suite de visualizadores de estudio**: **Spectrum** (curva FFT logarítmica + barras estéreo L/R y LUFS), **Vectorscope** (goniómetro L/R + correlación estéreo), **VU Meter** analógico, **Waveform** y **Particles** reactivo al ritmo.
+- **Cola y reproducción**: reproducción continua (*gapless*), aleatoria, repetición, marcadores, bucles A–B y **Transition Studio** para configurar transiciones personalizadas.
+- **Letras y ecualizador**: letras sincronizadas, archivos LRC, búsqueda de letras en línea y ecualizador paramétrico de 8 bandas.
+- **Editor de metadatos y carátulas**: edición e incrustación atómica en MP3 (ID3v2.4), M4A/MP4, FLAC y WAV, con búsqueda de carátulas en hasta `3000×3000` JPG desde Apple Music, MusicBrainz, Deezer y Wikimedia, o importación desde Fotos/Archivos comparando resolución y peso.
+- **Wi-Fi Transfer**: interfaz web autocontenida y sin conexión con el diseño de amp para enviar canciones o carpetas desde el navegador del ordenador.
+- **Personalización y widgets**: temas claro/oscuro, estilos de difuminado de fondo, minirreproductor de cristal y widget **amp Player** para la pantalla de inicio.
+- **Actualizaciones sincronizadas**: comprobación automática dentro de la app alineada con GitHub Releases (`Latest`) y repositorio compatible con **FlareStore / AltStore / SideStore** (`source.json`).
 
 MP3, AAC, ALAC, FLAC, WAV, AIFF, CAF y Ogg Vorbis/Opus, con contenedores compatibles como M4A, M4B y MP4. No reproduce archivos protegidos mediante DRM.
-
-Smart Playlists se ha retirado. Las playlists creadas por el usuario se conservan.
 
 ## Eliminar canciones del teléfono
 
