@@ -1,15 +1,30 @@
+import Accelerate
+import CoreGraphics
 import Foundation
 
 enum VisualizerMode: String, CaseIterable, Codable {
     case spectrumBars = "SPECTRUM_BARS"
-    case circularSpectrum = "CIRCULAR_SPECTRUM"
+    case vectorscope = "VECTORSCOPE"
+    case vuMeter = "VU_METER"
     case oscilloscope = "OSCILLOSCOPE"
 
     var label: String {
         switch self {
-        case .spectrumBars: "Spectrum bars"
-        case .circularSpectrum: "Circular spectrum"
-        case .oscilloscope: "Oscilloscope"
+        case .spectrumBars: "Spectrum"
+        case .vectorscope: "Vectorscope"
+        case .vuMeter: "VU Meter"
+        case .oscilloscope: "Waveform"
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        if raw == "CIRCULAR_SPECTRUM" {
+            self = .spectrumBars
+        } else if let mode = Self(rawValue: raw) {
+            self = mode
+        } else {
+            self = .spectrumBars
         }
     }
 }
@@ -46,32 +61,48 @@ enum VisualizerStatus {
     case unavailable
 }
 
-/// One visualizer's analysis: reads the most recent window of what the engine played, turns it
-/// into smoothed spectrum levels and a normalised waveform. The tap sits right before the output,
-/// so a fixed output latency (reported by the audio session) locates the sample being heard.
+/// Studio-grade audio analyzer: reads the most recent stereo window of what the engine played,
+/// producing a smoothed logarithmic FFT spectrum, stereo peak/LUFS levels, ballistic VU needle,
+/// stereo phase correlation, and goniometer (L/R) points via Accelerate (`vDSP`).
 final class VisualizerEngine {
-    static let defaultBands = 48
+    static let defaultBands = 72
     static let wavePoints = 256
+    static let vectorscopeCount = 240
     private static let waveWindow = 1024
     private static let waveStep = waveWindow / wavePoints
     private static let waveRestFactor: Float = 0.85
     private static let unavailableAfter: TimeInterval = 2
+    private static let floorDb: Float = -60
 
     let bandCount: Int
     private let tap: AudioTap
     private let smoother: LevelSmoother
     private var target: [Float]
     private var samples = [Float](repeating: 0, count: SpectrumAnalyzer.defaultFftSize)
-    private var waveSamples = [Float](repeating: 0, count: VisualizerEngine.waveWindow)
-    private var waveNormalized = [Float](repeating: 0, count: VisualizerEngine.waveWindow)
+    private var leftSamples = [Float](repeating: 0, count: waveWindow)
+    private var rightSamples = [Float](repeating: 0, count: waveWindow)
+    private var waveSamples = [Float](repeating: 0, count: waveWindow)
+    private var waveNormalized = [Float](repeating: 0, count: waveWindow)
     private let waveGain = WaveformGain()
     private var analyzer: SpectrumAnalyzer?
     private var dynamicRangeDb = SpectrumAnalyzer.defaultDynamicRangeDb
     private var lastTime: TimeInterval = 0
     private var waitingSince: TimeInterval = 0
+    private var vuLinear: Float = 0
 
     private(set) var waveform = [Float](repeating: 0, count: VisualizerEngine.wavePoints)
+    private(set) var vectorscopePoints = [CGPoint](repeating: .zero, count: VisualizerEngine.vectorscopeCount)
+    private(set) var leftLevelDb: Float = VisualizerEngine.floorDb
+    private(set) var rightLevelDb: Float = VisualizerEngine.floorDb
+    private(set) var leftPeakHoldDb: Float = VisualizerEngine.floorDb
+    private(set) var rightPeakHoldDb: Float = VisualizerEngine.floorDb
+    private(set) var momentaryLufs: Float = VisualizerEngine.floorDb
+    /// Classic analog VU needle reading in VU (-20 .. +3), where 0 VU = -14 dBFS.
+    private(set) var vuDb: Float = -20
+    /// Stereo phase correlation (-1.0 = out of phase, 0 = wide stereo, +1.0 = mono/in-phase).
+    private(set) var stereoCorrelation: Float = 1.0
     private(set) var status: VisualizerStatus = .waiting
+
     var spectrum: [Float] { smoother.values }
     var bandCenterHz: [Float]? { analyzer?.bandCenterHz }
 
@@ -112,9 +143,11 @@ final class VisualizerEngine {
             active.analyze(samples, into: &target, elapsedSeconds: elapsed)
             waveGain.normalize(waveSamples, count: Self.waveWindow, into: &waveNormalized, elapsedSeconds: elapsed)
             for i in 0..<Self.wavePoints { waveform[i] = waveNormalized[i * Self.waveStep] }
+            updateStudioMeters(elapsed: elapsed)
         } else {
             for i in target.indices { target[i] = 0 }
             for i in waveform.indices { waveform[i] *= Self.waveRestFactor }
+            decayStudioMeters(elapsed: elapsed)
         }
         smoother.update(target, elapsedSeconds: elapsed)
     }
@@ -122,10 +155,105 @@ final class VisualizerEngine {
     func reset() {
         smoother.clear()
         for i in waveform.indices { waveform[i] = 0 }
+        for i in vectorscopePoints.indices { vectorscopePoints[i] = .zero }
         waveGain.reset()
         analyzer?.reset()
+        leftLevelDb = Self.floorDb
+        rightLevelDb = Self.floorDb
+        leftPeakHoldDb = Self.floorDb
+        rightPeakHoldDb = Self.floorDb
+        momentaryLufs = Self.floorDb
+        vuLinear = 0
+        vuDb = -20
+        stereoCorrelation = 1.0
         lastTime = 0
         waitingSince = 0
+    }
+
+    private func updateStudioMeters(elapsed: Float) {
+        let n = vDSP_Length(Self.waveWindow)
+        var leftRms: Float = 0
+        var rightRms: Float = 0
+        var leftPeak: Float = 0
+        var rightPeak: Float = 0
+        var dotProduct: Float = 0
+        var leftEnergy: Float = 0
+        var rightEnergy: Float = 0
+
+        vDSP_rmsqv(leftSamples, 1, &leftRms, n)
+        vDSP_rmsqv(rightSamples, 1, &rightRms, n)
+        vDSP_maxmgv(leftSamples, 1, &leftPeak, n)
+        vDSP_maxmgv(rightSamples, 1, &rightPeak, n)
+        vDSP_dotpr(leftSamples, 1, rightSamples, 1, &dotProduct, n)
+        vDSP_svesq(leftSamples, 1, &leftEnergy, n)
+        vDSP_svesq(rightSamples, 1, &rightEnergy, n)
+
+        let dt = max(elapsed, 1.0 / 120.0)
+        let lDb = Self.toDb(leftRms)
+        let rDb = Self.toDb(rightRms)
+        let alpha = 1 - exp(-dt / 0.08)
+        leftLevelDb += (lDb - leftLevelDb) * alpha
+        rightLevelDb += (rDb - rightLevelDb) * alpha
+
+        let lPeakDb = Self.toDb(leftPeak)
+        let rPeakDb = Self.toDb(rightPeak)
+        let peakDecay = dt * 16
+        leftPeakHoldDb = max(lPeakDb, leftPeakHoldDb - peakDecay)
+        rightPeakHoldDb = max(rPeakDb, rightPeakHoldDb - peakDecay)
+
+        // Stereo power -> momentary LUFS approximation (-0.691 + 10*log10(L^2 + R^2))
+        let meanPower = max((leftEnergy + rightEnergy) / Float(Self.waveWindow), 1e-10)
+        let rawLufs = max(-0.691 + 10 * log10f(meanPower), Self.floorDb)
+        let lufsAlpha = 1 - exp(-dt / 0.25)
+        momentaryLufs += (rawLufs - momentaryLufs) * lufsAlpha
+
+        // Classic 300ms VU ballistics referenced to -14 dBFS = 0 VU
+        let stereoRms = sqrt(max((leftRms * leftRms + rightRms * rightRms) * 0.5, 0))
+        let vuAlpha = 1 - exp(-dt / 0.22)
+        vuLinear += (stereoRms - vuLinear) * vuAlpha
+        let vuDbfs = Self.toDb(vuLinear)
+        vuDb = (vuDbfs + 14).clamped(-20, 3)
+
+        // Stereo phase correlation (-1..+1)
+        let denom = sqrt(max(leftEnergy * rightEnergy, 1e-12))
+        let rawCorr = (dotProduct / denom).clamped(-1, 1)
+        let corrAlpha = 1 - exp(-dt / 0.12)
+        stereoCorrelation += (rawCorr - stereoCorrelation) * corrAlpha
+
+        // Goniometer / Vectorscope: 45-degree M/S rotation inside unit diamond
+        let step = max(Self.waveWindow / Self.vectorscopeCount, 1)
+        let invSqrt2: Float = 0.70710678
+        let autoScale = min(max(0.82 / max(max(leftPeak, rightPeak), 0.08), 1.0), 4.0)
+        for i in 0..<Self.vectorscopeCount {
+            let idx = min(i * step, Self.waveWindow - 1)
+            let l = leftSamples[idx] * autoScale
+            let r = rightSamples[idx] * autoScale
+            let x = CGFloat(((l - r) * invSqrt2).clamped(-1, 1))
+            let y = CGFloat(((l + r) * invSqrt2).clamped(-1, 1))
+            vectorscopePoints[i] = CGPoint(x: x, y: y)
+        }
+    }
+
+    private func decayStudioMeters(elapsed: Float) {
+        let dt = max(elapsed, 1.0 / 60.0)
+        let decay = dt * 28
+        leftLevelDb = max(Self.floorDb, leftLevelDb - decay)
+        rightLevelDb = max(Self.floorDb, rightLevelDb - decay)
+        leftPeakHoldDb = max(Self.floorDb, leftPeakHoldDb - decay)
+        rightPeakHoldDb = max(Self.floorDb, rightPeakHoldDb - decay)
+        momentaryLufs = max(Self.floorDb, momentaryLufs - decay * 0.7)
+        let vuAlpha = 1 - exp(-dt / 0.25)
+        vuLinear *= (1 - vuAlpha)
+        vuDb += (-20 - vuDb) * vuAlpha
+        for i in vectorscopePoints.indices {
+            vectorscopePoints[i].x *= 0.85
+            vectorscopePoints[i].y *= 0.85
+        }
+    }
+
+    private static func toDb(_ linear: Float) -> Float {
+        guard linear > 1e-6 else { return floorDb }
+        return max(20 * log10f(linear), floorDb)
     }
 
     private func statusFor(isPlaying: Bool, heard: Bool, now: TimeInterval) -> VisualizerStatus {
@@ -144,6 +272,7 @@ final class VisualizerEngine {
         let ok = tap.read(into: &samples, count: samples.count, framesBeforeNewest: latencyFrames)
         if ok {
             for i in 0..<Self.waveWindow { waveSamples[i] = samples[samples.count - Self.waveWindow + i] }
+            _ = tap.readStereo(left: &leftSamples, right: &rightSamples, count: Self.waveWindow, framesBeforeNewest: latencyFrames)
         }
         return ok
     }

@@ -12,6 +12,8 @@ final class AudioTap: @unchecked Sendable {
 
     private struct State {
         var ring = [Float](repeating: 0, count: AudioTap.capacity)
+        var leftRing = [Float](repeating: 0, count: AudioTap.capacity)
+        var rightRing = [Float](repeating: 0, count: AudioTap.capacity)
         var users = 0
         var writtenFrames: Int64 = 0
         var collectFrom = Int64.max
@@ -57,6 +59,7 @@ final class AudioTap: @unchecked Sendable {
             if s.users > 0 {
                 var peak: Float = 0
                 var fullScale: Int64 = 0
+                let hasRight = count > 1
                 for frame in 0..<frames {
                     var sum: Float = 0
                     for c in 0..<count {
@@ -66,7 +69,11 @@ final class AudioTap: @unchecked Sendable {
                         if magnitude >= Float(32_767.0 / 32_768.0) { fullScale += 1 }
                         sum += sample
                     }
-                    s.ring[Int((first + Int64(frame)) & Int64(Self.mask))] = sum / Float(max(count, 1))
+                    let slot = Int((first + Int64(frame)) & Int64(Self.mask))
+                    s.ring[slot] = sum / Float(max(count, 1))
+                    let l = count > 0 ? channels[0][frame] : 0
+                    s.leftRing[slot] = l
+                    s.rightRing[slot] = hasRight ? channels[1][frame] : l
                 }
                 s.meterPeak = max(s.meterPeak, peak)
                 s.meterFullScale += fullScale
@@ -89,6 +96,30 @@ final class AudioTap: @unchecked Sendable {
             for i in 0..<count {
                 let frame = start + Int64(i)
                 dest[i] = frame < oldestKept || frame >= newest ? 0 : s.ring[Int(frame & Int64(Self.mask))]
+            }
+            return end > oldestKept
+        }
+    }
+
+    /// Copies [count] stereo (L/R) samples ending [framesBeforeNewest] frames before the newest one.
+    func readStereo(left: inout [Float], right: inout [Float], count: Int, framesBeforeNewest: Int64) -> Bool {
+        state.withLock { s in
+            let newest = s.writtenFrames
+            let from = s.collectFrom
+            guard s.users > 0, newest > from else { return false }
+            let end = newest - framesBeforeNewest.clamped(0, Int64(Self.capacity - count))
+            let start = end - Int64(count)
+            let oldestKept = max(from, newest - Int64(Self.capacity))
+            for i in 0..<count {
+                let frame = start + Int64(i)
+                if frame < oldestKept || frame >= newest {
+                    left[i] = 0
+                    right[i] = 0
+                } else {
+                    let slot = Int(frame & Int64(Self.mask))
+                    left[i] = s.leftRing[slot]
+                    right[i] = s.rightRing[slot]
+                }
             }
             return end > oldestKept
         }

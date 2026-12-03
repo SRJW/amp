@@ -1093,7 +1093,7 @@ private struct VisualizerSettingsView: View {
                 ForEach(VisualizerMode.allCases, id: \.self) { mode in
                     SettingsChoice(title: L(mode.label), subtitle: L(description(mode)), selected: settings.visualizer.mode == mode,
                                    choose: { settings.visualizer.mode = mode }) {
-                        SettingsIcon(symbol: mode == .circularSpectrum ? "circle.dotted" : mode == .spectrumBars ? "chart.bar.fill" : "waveform")
+                        SettingsIcon(symbol: icon(for: mode))
                     }
                 }
             }
@@ -1135,10 +1135,20 @@ private struct VisualizerSettingsView: View {
         .navigationTitle(L("Visualizer"))
     }
 
+    private func icon(for mode: VisualizerMode) -> String {
+        switch mode {
+        case .spectrumBars: "chart.xyaxis.line"
+        case .vectorscope: "diamond"
+        case .vuMeter: "gauge.with.needle"
+        case .oscilloscope: "waveform"
+        }
+    }
+
     private func description(_ mode: VisualizerMode) -> String {
         switch mode {
-        case .spectrumBars: "Frequency bars that follow the music"
-        case .circularSpectrum: "A spectrum around the album artwork"
+        case .spectrumBars: "Logarithmic FFT curve with stereo LUFS meters"
+        case .vectorscope: "Stereo phase diamond and correlation meter"
+        case .vuMeter: "Classic analog VU needle with LUFS readout"
         case .oscilloscope: "A flowing waveform of the audio"
         }
     }

@@ -1,13 +1,15 @@
 import AVFoundation
 import SwiftUI
 
-/// The visualizer: what is playing as spectrum bars, a circle of spokes around the artwork, or a
-/// waveform. It only reads what the engine plays (never changes playback, the EQ or the audio),
-/// and only while it is on screen.
+/// Studio-grade audio visualizer coupled to amp's native Liquid Glass UI and palette:
+/// Spectrum (continuous logarithmic FFT + stereo L/R LUFS meters), Vectorscope (L/R diamond
+/// goniometer + stereo correlation), Analog VU Meter (classic scale + orange needle), and
+/// Waveform (studio oscilloscope). Reads only from [AudioTap] while on screen.
 struct VisualizerView: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.visualWorkBudget) private var budget
@@ -18,30 +20,42 @@ struct VisualizerView: View {
     var body: some View {
         let song = player.state.currentSong
         let options = settings.visualizer
+
         VStack(spacing: Spacing.md) {
+            // Top bar: circular glass Close · Title · circular glass Options
             HStack {
-                Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
-                    .accessibilityLabel("Close visualizer")
-                Text("Visualizer").font(.title2.weight(.bold))
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.onSurface)
+                        .frame(width: 40, height: 40)
+                        .glassSurface(cornerRadius: 20, enabled: settings.glassEnabled)
+                }
+                .buttonStyle(FloatingControlPressStyle())
+                .accessibilityLabel("Close visualizer")
+
                 Spacer()
+                Text(L("Visualizer"))
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(palette.onSurface)
+                Spacer()
+
                 optionsMenu(options)
             }
-            Picker("Mode", selection: Binding(get: { options.mode }, set: { mode in settings.visualizer.mode = mode })) {
-                Text("Bars").tag(VisualizerMode.spectrumBars)
-                Text("Circle").tag(VisualizerMode.circularSpectrum)
-                Text("Waveform").tag(VisualizerMode.oscilloscope)
-            }
-            .pickerStyle(.segmented)
+            .padding(.top, Spacing.xs)
+
+            // Segmented Liquid Glass module selector
+            moduleSelector(selection: Binding(
+                get: { options.mode },
+                set: { mode in settings.visualizer.mode = mode }
+            ))
+
+            // Main studio analyzer card
             ZStack {
-                GeometryReader { geometry in
-                    if options.mode == .circularSpectrum, let song {
-                        let side = min(geometry.size.width, geometry.size.height) * 0.24 * 2 * 0.86
-                        SongArtworkView(song: song, maxPixels: 600)
-                            .frame(width: side, height: side)
-                            .clipShape(Circle())
-                            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
-                    }
-                }
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.black.opacity(0.28) : palette.surface.opacity(0.65))
+                    .glassSurface(cornerRadius: 26, enabled: settings.glassEnabled, interactive: false)
+
                 if let engine {
                     TimelineView(.animation(minimumInterval: options.reduceMotion ? 1.0 / 20 : budget.visualizerInterval,
                                             paused: scenePhase != .active)) { context in
@@ -49,39 +63,80 @@ struct VisualizerView: View {
                             engine.update(now: context.date.timeIntervalSince1970, isPlaying: player.state.isPlaying)
                             draw(engine, mode: options.mode, in: &canvas, size: size)
                         }
-                        .onChange(of: context.date) { _, _ in if engine.status != status { status = engine.status } }
+                        .onChange(of: context.date) { _, _ in
+                            if engine.status != status { status = engine.status }
+                        }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .accessibilityLabel(description(options.mode))
                 }
+
                 statusMessage(song)
             }
             .frame(maxHeight: .infinity)
+
             if let song {
-                VStack(spacing: Spacing.xs) {
-                    Text(song.title).font(.headline).lineLimit(1)
-                    Text(song.artist).font(.subheadline).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
+                VStack(spacing: 3) {
+                    Text(song.title)
+                        .font(.headline)
+                        .foregroundStyle(palette.onSurface)
+                        .lineLimit(1)
+                    Text(song.artist)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.onSurfaceVariant)
+                        .lineLimit(1)
                 }
+                .padding(.top, 2)
             }
+
             HStack(spacing: Spacing.xxl) {
-                Button { player.skipPrevious() } label: { Image(systemName: "backward.fill").font(.title) }
-                    .accessibilityLabel("Previous")
+                Button { player.skipPrevious() } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(palette.onSurface)
+                        .frame(width: 50, height: 50)
+                        .glassSurface(cornerRadius: 25, enabled: settings.glassEnabled)
+                }
+                .buttonStyle(FloatingControlPressStyle())
+                .accessibilityLabel("Previous")
+
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.state.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 28, weight: .bold))
                         .foregroundStyle(palette.onFilledButton)
-                        .frame(width: 64, height: 64)
+                        .frame(width: 68, height: 68)
                         .background(Circle().fill(palette.filledButton))
+                        .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
                 }
+                .buttonStyle(FloatingControlPressStyle())
                 .accessibilityLabel(player.state.isPlaying ? "Pause" : "Play")
-                Button { player.skipNext() } label: { Image(systemName: "forward.fill").font(.title) }
-                    .accessibilityLabel("Next")
+
+                Button { player.skipNext() } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(palette.onSurface)
+                        .frame(width: 50, height: 50)
+                        .glassSurface(cornerRadius: 25, enabled: settings.glassEnabled)
+                }
+                .buttonStyle(FloatingControlPressStyle())
+                .accessibilityLabel("Next")
             }
-            .foregroundStyle(palette.onSurface)
-            .padding(.vertical, Spacing.lg)
+            .padding(.top, Spacing.xs)
+            .padding(.bottom, Spacing.lg)
         }
         .padding(.horizontal, Spacing.lg)
-        .buttonStyle(.plain)
-        .background(palette.background.ignoresSafeArea())
+        .background {
+            ZStack {
+                palette.background.ignoresSafeArea()
+                RadialGradient(
+                    colors: [palette.primary.opacity(colorScheme == .dark ? 0.14 : 0.08), .clear],
+                    center: .center,
+                    startRadius: 20,
+                    endRadius: 340
+                )
+                .ignoresSafeArea()
+            }
+        }
         .onAppear {
             let made = VisualizerEngine(tap: player.engine.tap)
             made.apply(settings.visualizer)
@@ -99,6 +154,35 @@ struct VisualizerView: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
             engine?.outputLatency = player.engine.outputLatency
         }
+    }
+
+    private func moduleSelector(selection: Binding<VisualizerMode>) -> some View {
+        HStack(spacing: 2) {
+            ForEach(VisualizerMode.allCases, id: \.self) { mode in
+                let selected = selection.wrappedValue == mode
+                Button {
+                    withAnimation(settings.visualizer.reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                        selection.wrappedValue = mode
+                    }
+                } label: {
+                    Text(L(mode.label))
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? palette.onFilledButton : palette.onSurface.opacity(0.78))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background {
+                            if selected {
+                                Capsule().fill(palette.filledButton)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .glassSurface(cornerRadius: 999, enabled: settings.glassEnabled)
     }
 
     private func setTapActive(_ active: Bool) {
@@ -121,8 +205,16 @@ struct VisualizerView: View {
                 Text("Smooth").tag(VisualizerSmoothing.smooth)
             }
             Toggle("Reduce motion", isOn: Binding(get: { options.reduceMotion }, set: { settings.visualizer.reduceMotion = $0 }))
-        } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(Rectangle()) }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.onSurface)
+                .frame(width: 40, height: 40)
+                .glassSurface(cornerRadius: 20, enabled: settings.glassEnabled)
+                .contentShape(Circle())
+        }
         .menuStyle(.button)
+        .buttonStyle(.plain)
         .accessibilityLabel("Visualizer options")
     }
 
@@ -133,72 +225,324 @@ struct VisualizerView: View {
             : status == .waiting ? "Listening…"
             : status == .paused ? "Paused" : nil
         if let text {
-            Text(text).font(.subheadline).foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center).padding(Spacing.xl)
+            Text(text)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(palette.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.vertical, Spacing.sm)
+                .glassSurface(cornerRadius: 16, enabled: settings.glassEnabled, interactive: false)
         }
     }
 
     private func description(_ mode: VisualizerMode) -> String {
         switch mode {
         case .spectrumBars: "Spectrum of the music playing"
-        case .circularSpectrum: "Circular spectrum of the music playing"
+        case .vectorscope: "Stereo vectorscope of the music playing"
+        case .vuMeter: "Analog VU meter of the music playing"
         case .oscilloscope: "Waveform of the music playing"
         }
     }
 
+    // MARK: - Studio Canvas Drawing
+
     private func draw(_ engine: VisualizerEngine, mode: VisualizerMode, in context: inout GraphicsContext, size: CGSize) {
         let accent = palette.primary
-        let soft = palette.onSurface.opacity(0.25)
+        let ink = palette.onSurface
+        let gridColor = ink.opacity(colorScheme == .dark ? 0.08 : 0.07)
+        let labelColor = ink.opacity(0.48)
+
+        drawStudioGrid(in: &context, rect: CGRect(origin: .zero, size: size), color: gridColor)
+
         switch mode {
         case .spectrumBars:
-            let levels = engine.spectrum
-            let slot = size.width / CGFloat(levels.count)
-            let barWidth = slot * 0.62
-            let baseline = size.height * 0.78
-            let maxHeight = size.height * 0.62
-            for (i, level) in levels.enumerated() {
-                let height = max(CGFloat(level) * maxHeight, 2)
-                let rect = CGRect(x: CGFloat(i) * slot + (slot - barWidth) / 2, y: baseline - height, width: barWidth, height: height)
-                let color = level > 0.02 ? accent.opacity(0.55 + 0.45 * Double(level)) : soft
-                context.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(color))
-            }
-        case .circularSpectrum:
-            let levels = engine.spectrum
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let inner = min(size.width, size.height) * 0.24
-            let reach = min(size.width, size.height) * 0.22
-            let spokes = levels.count * 2
-            let stroke = 2 * .pi * inner / CGFloat(spokes) * 0.55
-            context.stroke(Path(ellipseIn: CGRect(x: center.x - inner, y: center.y - inner, width: inner * 2, height: inner * 2)),
-                           with: .color(soft), lineWidth: 1)
-            // Mirrored halves: bass at the top, treble at the bottom on both sides.
-            for s in 0..<spokes {
-                let band = s < levels.count ? s : spokes - 1 - s
-                let level = CGFloat(levels[band])
-                let angle = 2 * .pi * CGFloat(s) / CGFloat(spokes) - .pi / 2
-                let dx = cos(angle), dy = sin(angle)
-                let start = CGPoint(x: center.x + dx * (inner + stroke), y: center.y + dy * (inner + stroke))
-                let length = max(level * reach, 2)
-                var line = Path()
-                line.move(to: start)
-                line.addLine(to: CGPoint(x: start.x + dx * length, y: start.y + dy * length))
-                let color = level > 0.02 ? accent.opacity(0.55 + 0.45 * Double(level)) : soft
-                context.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-            }
+            drawSpectrumAndLufs(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
+        case .vectorscope:
+            drawVectorscope(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
+        case .vuMeter:
+            drawVUMeter(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
         case .oscilloscope:
-            let samples = engine.waveform
-            let mid = size.height / 2
-            let amplitude = size.height * 0.32
-            var axis = Path()
-            axis.move(to: CGPoint(x: 0, y: mid))
-            axis.addLine(to: CGPoint(x: size.width, y: mid))
-            context.stroke(axis, with: .color(soft), lineWidth: 1)
-            var path = Path()
-            let step = size.width / CGFloat(max(samples.count - 1, 1))
-            for (i, sample) in samples.enumerated() {
-                let point = CGPoint(x: CGFloat(i) * step, y: mid - CGFloat(sample) * amplitude)
-                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
-            }
-            context.stroke(path, with: .color(accent), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+            drawWaveform(engine, in: &context, size: size, accent: accent, ink: ink, labelColor: labelColor)
         }
+    }
+
+    private func drawStudioGrid(in context: inout GraphicsContext, rect: CGRect, color: Color) {
+        let step: CGFloat = 24
+        var grid = Path()
+        var x = rect.minX + step
+        while x < rect.maxX {
+            grid.move(to: CGPoint(x: x, y: rect.minY))
+            grid.addLine(to: CGPoint(x: x, y: rect.maxY))
+            x += step
+        }
+        var y = rect.minY + step
+        while y < rect.maxY {
+            grid.move(to: CGPoint(x: rect.minX, y: y))
+            grid.addLine(to: CGPoint(x: rect.maxX, y: y))
+            y += step
+        }
+        context.stroke(grid, with: .color(color), lineWidth: 0.75)
+    }
+
+    private func drawSpectrumAndLufs(
+        _ engine: VisualizerEngine,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        accent: Color,
+        ink: Color,
+        labelColor: Color
+    ) {
+        let sideMeterWidth: CGFloat = 38
+        let plot = CGRect(
+            x: sideMeterWidth,
+            y: 26,
+            width: max(size.width - sideMeterWidth * 2, 40),
+            height: max(size.height - 62, 40)
+        )
+
+        // Left & Right slim studio level meters flanking the FFT plot
+        let leftBarRect = CGRect(x: 13, y: plot.minY, width: 10, height: plot.height)
+        let rightBarRect = CGRect(x: size.width - 23, y: plot.minY, width: 10, height: plot.height)
+        drawLevelMeter(in: &context, rect: leftBarRect, levelDb: engine.leftLevelDb, peakDb: engine.leftPeakHoldDb, accent: accent, ink: ink)
+        drawLevelMeter(in: &context, rect: rightBarRect, levelDb: engine.rightLevelDb, peakDb: engine.rightPeakHoldDb, accent: accent, ink: ink)
+
+        // Smooth continuous logarithmic FFT curve
+        let levels = engine.spectrum
+        if levels.count >= 2 {
+            let points: [CGPoint] = levels.enumerated().map { idx, level in
+                let x = plot.minX + CGFloat(idx) / CGFloat(levels.count - 1) * plot.width
+                let y = plot.maxY - CGFloat(level).clamped(0, 1) * plot.height
+                return CGPoint(x: x, y: y)
+            }
+            var curve = Path()
+            curve.move(to: points[0])
+            for i in 1..<points.count {
+                let prev = points[i - 1]
+                let curr = points[i]
+                let mid = CGPoint(x: (prev.x + curr.x) / 2, y: (prev.y + curr.y) / 2)
+                curve.addQuadCurve(to: mid, control: prev)
+                if i == points.count - 1 {
+                    curve.addLine(to: curr)
+                }
+            }
+            var fill = curve
+            fill.addLine(to: CGPoint(x: plot.maxX, y: plot.maxY))
+            fill.addLine(to: CGPoint(x: plot.minX, y: plot.maxY))
+            fill.closeSubpath()
+
+            context.fill(
+                fill,
+                with: .linearGradient(
+                    Gradient(colors: [accent.opacity(0.32), accent.opacity(0.03)]),
+                    startPoint: CGPoint(x: plot.midX, y: plot.minY),
+                    endPoint: CGPoint(x: plot.midX, y: plot.maxY)
+                )
+            )
+            context.stroke(curve, with: .color(accent.opacity(0.35)), style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            context.stroke(curve, with: .color(accent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+        }
+
+        // Frequency markers along the bottom
+        let labels: [(String, CGFloat)] = [("100Hz", 0.16), ("1kHz", 0.50), ("10kHz", 0.86)]
+        for (text, frac) in labels {
+            let x = plot.minX + plot.width * frac
+            context.draw(
+                Text(text).font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundColor(labelColor),
+                at: CGPoint(x: x, y: plot.maxY + 14)
+            )
+        }
+
+        drawLufsBadge(engine.momentaryLufs, in: &context, at: CGPoint(x: size.width / 2, y: 16), ink: ink)
+    }
+
+    private func drawLevelMeter(
+        in context: inout GraphicsContext,
+        rect: CGRect,
+        levelDb: Float,
+        peakDb: Float,
+        accent: Color,
+        ink: Color
+    ) {
+        context.fill(Path(roundedRect: rect, cornerRadius: rect.width / 2), with: .color(ink.opacity(0.10)))
+        let norm = CGFloat(((levelDb + 60) / 60).clamped(0, 1))
+        let fillHeight = rect.height * norm
+        if fillHeight > 1 {
+            let fillRect = CGRect(x: rect.minX, y: rect.maxY - fillHeight, width: rect.width, height: fillHeight)
+            context.fill(Path(roundedRect: fillRect, cornerRadius: rect.width / 2), with: .color(accent))
+        }
+        let peakNorm = CGFloat(((peakDb + 60) / 60).clamped(0, 1))
+        if peakNorm > 0.02 {
+            let py = rect.maxY - rect.height * peakNorm
+            let tick = CGRect(x: rect.minX - 1, y: py - 1, width: rect.width + 2, height: 2)
+            context.fill(Path(roundedRect: tick, cornerRadius: 1), with: .color(ink.opacity(0.85)))
+        }
+    }
+
+    private func drawVectorscope(
+        _ engine: VisualizerEngine,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        accent: Color,
+        ink: Color,
+        labelColor: Color
+    ) {
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.46)
+        let radius = min(size.width * 0.37, size.height * 0.34)
+
+        // Diamond frame & +1/-1 phase axes
+        var diamond = Path()
+        diamond.move(to: CGPoint(x: center.x, y: center.y - radius))
+        diamond.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+        diamond.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+        diamond.addLine(to: CGPoint(x: center.x - radius, y: center.y))
+        diamond.closeSubpath()
+        context.stroke(diamond, with: .color(ink.opacity(0.30)), lineWidth: 1.4)
+
+        var axes = Path()
+        axes.move(to: CGPoint(x: center.x - radius, y: center.y))
+        axes.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+        axes.move(to: CGPoint(x: center.x, y: center.y - radius))
+        axes.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+        context.stroke(axes, with: .color(ink.opacity(0.16)), lineWidth: 0.9)
+
+        // Axis labels
+        context.draw(Text("L").font(.system(size: 12, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x - radius - 14, y: center.y))
+        context.draw(Text("R").font(.system(size: 12, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x + radius + 14, y: center.y))
+        context.draw(Text("+1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y - radius - 12))
+        context.draw(Text("-1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y + radius + 12))
+
+        // Live L/R phase cloud inside the diamond
+        var trace = Path()
+        for (idx, pt) in engine.vectorscopePoints.enumerated() {
+            let px = center.x + pt.x * radius * 0.92
+            let py = center.y - pt.y * radius * 0.92
+            let dot = CGRect(x: px - 1.6, y: py - 1.6, width: 3.2, height: 3.2)
+            context.fill(Path(ellipseIn: dot), with: .color(accent.opacity(0.58)))
+            if idx == 0 { trace.move(to: CGPoint(x: px, y: py)) } else { trace.addLine(to: CGPoint(x: px, y: py)) }
+        }
+        context.stroke(trace, with: .color(accent.opacity(0.22)), lineWidth: 1.0)
+
+        // Bottom bar: Stereo correlation meter + LUFS badge
+        let barY = size.height - 26
+        let barWidth = min(size.width * 0.46, 170)
+        let barRect = CGRect(x: 20, y: barY - 3, width: barWidth, height: 6)
+        context.fill(Path(roundedRect: barRect, cornerRadius: 3), with: .color(ink.opacity(0.12)))
+        let corrNorm = CGFloat(((engine.stereoCorrelation + 1) * 0.5).clamped(0, 1))
+        let thumbX = barRect.minX + barRect.width * corrNorm
+        let fillRect = CGRect(x: min(barRect.midX, thumbX), y: barRect.minY, width: max(abs(thumbX - barRect.midX), 4), height: barRect.height)
+        context.fill(Path(roundedRect: fillRect, cornerRadius: 3), with: .color(accent))
+        context.draw(
+            Text(String(format: "Stereo %+.2f", engine.stereoCorrelation))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .foregroundColor(labelColor),
+            at: CGPoint(x: barRect.minX + 40, y: barY - 16)
+        )
+
+        drawLufsBadge(engine.momentaryLufs, in: &context, at: CGPoint(x: size.width - 58, y: barY), ink: ink)
+    }
+
+    private func drawVUMeter(
+        _ engine: VisualizerEngine,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        accent: Color,
+        ink: Color,
+        labelColor: Color
+    ) {
+        let pivot = CGPoint(x: size.width / 2, y: size.height * 0.78)
+        let arcRadius = min(size.width * 0.42, size.height * 0.56)
+        let startAngle = Angle.degrees(-134)
+        let endAngle = Angle.degrees(-46)
+
+        func angle(forVu db: Float) -> Angle {
+            let t = Double(((db + 20) / 23).clamped(0, 1))
+            let deg = startAngle.degrees + (endAngle.degrees - startAngle.degrees) * t
+            return Angle.degrees(deg)
+        }
+
+        // White scale (-20 .. 0 VU) + Red overload zone (0 .. +3 VU)
+        var mainArc = Path()
+        mainArc.addArc(center: pivot, radius: arcRadius, startAngle: startAngle, endAngle: angle(forVu: 0), clockwise: false)
+        context.stroke(mainArc, with: .color(ink.opacity(0.85)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+
+        var redArc = Path()
+        redArc.addArc(center: pivot, radius: arcRadius, startAngle: angle(forVu: 0), endAngle: endAngle, clockwise: false)
+        context.stroke(redArc, with: .color(Color(red: 0.94, green: 0.22, blue: 0.20)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+
+        let marks: [(Float, String)] = [(-20, "20"), (-10, "10"), (-7, "7"), (-5, "5"), (-3, "3"), (-2, "2"), (-1, "1"), (0, "0"), (1, "+1"), (2, "+2"), (3, "+3")]
+        for (db, text) in marks {
+            let rad = CGFloat(angle(forVu: db).radians)
+            let inner = CGPoint(x: pivot.x + cos(rad) * (arcRadius - 8), y: pivot.y + sin(rad) * (arcRadius - 8))
+            let outer = CGPoint(x: pivot.x + cos(rad) * (arcRadius + 6), y: pivot.y + sin(rad) * (arcRadius + 6))
+            let labelPt = CGPoint(x: pivot.x + cos(rad) * (arcRadius + 22), y: pivot.y + sin(rad) * (arcRadius + 22))
+            var tick = Path()
+            tick.move(to: inner)
+            tick.addLine(to: outer)
+            let isRed = db > 0
+            context.stroke(tick, with: .color(isRed ? Color(red: 0.94, green: 0.22, blue: 0.20) : ink.opacity(0.80)), lineWidth: 1.5)
+            context.draw(
+                Text(text).font(.system(size: 11, weight: .bold).monospacedDigit())
+                    .foregroundColor(isRed ? Color(red: 0.94, green: 0.22, blue: 0.20) : ink.opacity(0.85)),
+                at: labelPt
+            )
+        }
+
+        // Sweeping orange needle
+        let needleRad = CGFloat(angle(forVu: engine.vuDb).radians)
+        let tip = CGPoint(x: pivot.x + cos(needleRad) * (arcRadius + 4), y: pivot.y + sin(needleRad) * (arcRadius + 4))
+        var needle = Path()
+        needle.move(to: pivot)
+        needle.addLine(to: tip)
+        let needleColor = Color(red: 1.0, green: 0.42, blue: 0.14)
+        context.stroke(needle, with: .color(needleColor.opacity(0.32)), style: StrokeStyle(lineWidth: 7, lineCap: .round))
+        context.stroke(needle, with: .color(needleColor), style: StrokeStyle(lineWidth: 2.8, lineCap: .round))
+
+        let cap = CGRect(x: pivot.x - 10, y: pivot.y - 10, width: 20, height: 20)
+        context.fill(Path(ellipseIn: cap), with: .color(ink.opacity(0.24)))
+
+        context.draw(
+            Text("VU").font(.system(size: 12, weight: .heavy)).foregroundColor(labelColor),
+            at: CGPoint(x: pivot.x, y: pivot.y - arcRadius * 0.46)
+        )
+        drawLufsBadge(engine.momentaryLufs, in: &context, at: CGPoint(x: size.width / 2, y: 24), ink: ink)
+    }
+
+    private func drawWaveform(
+        _ engine: VisualizerEngine,
+        in context: inout GraphicsContext,
+        size: CGSize,
+        accent: Color,
+        ink: Color,
+        labelColor: Color
+    ) {
+        let samples = engine.waveform
+        let mid = size.height / 2
+        let amplitude = size.height * 0.34
+        var axis = Path()
+        axis.move(to: CGPoint(x: 16, y: mid))
+        axis.addLine(to: CGPoint(x: size.width - 16, y: mid))
+        context.stroke(axis, with: .color(ink.opacity(0.18)), lineWidth: 1)
+
+        var path = Path()
+        let plotWidth = max(size.width - 32, 1)
+        let step = plotWidth / CGFloat(max(samples.count - 1, 1))
+        for (i, sample) in samples.enumerated() {
+            let point = CGPoint(x: 16 + CGFloat(i) * step, y: mid - CGFloat(sample) * amplitude)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        context.stroke(path, with: .color(accent.opacity(0.30)), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
+        context.stroke(path, with: .color(accent), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+        drawLufsBadge(engine.momentaryLufs, in: &context, at: CGPoint(x: size.width / 2, y: 22), ink: ink)
+    }
+
+    private func drawLufsBadge(_ lufs: Float, in context: inout GraphicsContext, at point: CGPoint, ink: Color) {
+        let text = lufs <= -59 ? "– LUFS" : String(format: "%.1f LUFS", lufs)
+        let pill = CGRect(x: point.x - 48, y: point.y - 11, width: 96, height: 22)
+        context.fill(Path(roundedRect: pill, cornerRadius: 11), with: .color(ink.opacity(0.08)))
+        context.stroke(Path(roundedRect: pill, cornerRadius: 11), with: .color(ink.opacity(0.14)), lineWidth: 0.75)
+        context.draw(
+            Text(text).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundColor(ink.opacity(0.85)),
+            at: point
+        )
     }
 }
