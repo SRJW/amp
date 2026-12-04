@@ -410,6 +410,11 @@ final class LibraryStore {
                 if summary.upserted > 0 || summary.removed > 0 {
                     didChange = true
                 }
+                if summary.needsFollowUpScan {
+                    await MainActor.run {
+                        store.rescanRequested = true
+                    }
+                }
             } catch LibraryScanner.ScanError.folderChanged {
                 await MainActor.run {
                     store.rescanRequested = true

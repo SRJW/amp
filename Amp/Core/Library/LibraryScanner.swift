@@ -13,6 +13,7 @@ struct WriteSummary: Equatable, Sendable {
     let upserted: Int
     let removed: Int
     let albums: Int
+    var needsFollowUpScan: Bool = false
 }
 
 /// One audio file found in the music folder.
@@ -133,9 +134,17 @@ final class LibraryScanner: @unchecked Sendable {
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
             return WriteSummary(upserted: 0, removed: 0, albums: 0)
         }
-        // A concurrent upload, rename or edit invalidates this inventory. Never publish partial
-        // results or removals; the next watcher/manual scan retries against a stable folder.
-        guard try Self.audioFiles(in: folder) == files else { throw ScanError.folderChanged }
+        let latestFiles = try Self.audioFiles(in: folder)
+        var needsFollowUpScan = false
+        if latestFiles != files {
+            let latestByPath = Dictionary(latestFiles.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+            let allScannedIntact = files.allSatisfy { file in
+                guard let current = latestByPath[file.path] else { return false }
+                return current.size == file.size && current.modified == file.modified
+            }
+            guard allScannedIntact else { throw ScanError.folderChanged }
+            needsFollowUpScan = true
+        }
         if !forceRewrite && changedIds.isEmpty && !hasRemovals {
             try database.db.transaction {
                 for id in reservedOnly {
@@ -146,10 +155,11 @@ final class LibraryScanner: @unchecked Sendable {
                 }
             }
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
-            return WriteSummary(upserted: 0, removed: 0, albums: 0)
+            return WriteSummary(upserted: 0, removed: 0, albums: 0, needsFollowUpScan: needsFollowUpScan)
         }
         let model = LibraryModelBuilder.build(scanned.map(\.raw), aliases: try database.aliases())
-        let summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: fingerprintChanges, reservedOnly: reservedOnly, forceRewrite: forceRewrite)
+        var summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: fingerprintChanges, reservedOnly: reservedOnly, forceRewrite: forceRewrite)
+        summary.needsFollowUpScan = needsFollowUpScan
         for item in scanned where changedIds.contains(item.song.id) {
             ArtworkLoader.shared.forget(path: item.song.url.path)
             if let previous = stored[item.song.id], previous.song.path != item.song.path {

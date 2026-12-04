@@ -23,9 +23,9 @@ enum TransferServerState: Equatable {
 final class WifiTransferStore {
     private static let watchdogInterval: Duration = .seconds(15)
     /// Short coalesce window after uploads settle so newly transferred songs appear right away.
-    private static let quietPeriod: Duration = .milliseconds(500)
-    /// During large multi-file batches, surface newly saved tracks periodically without waiting for the entire batch.
-    private static let liveBatchScanIntervalMs: Int64 = 2_500
+    private static let quietPeriod: Duration = .milliseconds(150)
+    /// During large multi-file batches, surface newly saved tracks immediately without waiting for the entire batch.
+    private static let liveBatchScanIntervalMs: Int64 = 400
 
     private(set) var state: TransferServerState = .stopped(nil)
     private(set) var items: [TransferItem] = []

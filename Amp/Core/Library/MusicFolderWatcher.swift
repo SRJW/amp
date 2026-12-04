@@ -5,8 +5,9 @@ import Foundation
 /// through the Files app, AirDrop, Finder, or other apps appear automatically without pull-to-refresh.
 final class MusicFolderWatcher: @unchecked Sendable {
     private static let maxWatchedDirectories = 128
-    private static let debounceInterval: DispatchTimeInterval = .milliseconds(350)
-    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(1500)
+    private static let debounceInterval: DispatchTimeInterval = .milliseconds(120)
+    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(600)
+    private static let maxSettleChecks = 6
 
     private let folder: URL
     private let onChange: @Sendable () -> Void
@@ -15,6 +16,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
     private var sources: [String: DispatchSourceFileSystemObject] = [:]
     private var debounceWork: DispatchWorkItem?
     private var settleWork: DispatchWorkItem?
+    private var settleRetriesRemaining = 0
     private var isRunning = false
 
     init(folder: URL = LibraryPaths.musicFolder, onChange: @escaping @Sendable () -> Void) {
@@ -42,6 +44,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
             self.debounceWork = nil
             self.settleWork?.cancel()
             self.settleWork = nil
+            self.settleRetriesRemaining = 0
             for source in self.sources.values {
                 source.cancel()
             }
@@ -80,6 +83,9 @@ final class MusicFolderWatcher: @unchecked Sendable {
 
     private func scheduleChangeLocked() {
         guard isRunning else { return }
+        // Immediately attach watchers to any newly created album/artist subdirectories before files land inside them.
+        refreshWatchedDirectoriesLocked()
+        settleRetriesRemaining = Self.maxSettleChecks
         debounceWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
@@ -91,15 +97,17 @@ final class MusicFolderWatcher: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + Self.debounceInterval, execute: work)
     }
 
-    /// If a large file (e.g. FLAC/ALAC via Files or AirDrop) was still being written when the first
-    /// directory event fired, run one lightweight follow-up scan once the copy finishes settling.
+    /// If a large file (e.g. FLAC/ALAC via USB/Finder, Files, or AirDrop) was still being written when the
+    /// directory event fired, run lightweight follow-up scans until the copy finishes settling.
     private func scheduleSettleCheckIfNeededLocked() {
         settleWork?.cancel()
-        guard hasRecentlyModifiedFile() else { return }
+        guard settleRetriesRemaining > 0, hasRecentlyModifiedFile() else { return }
+        settleRetriesRemaining -= 1
         let followUp = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
             self.refreshWatchedDirectoriesLocked()
             self.onChange()
+            self.scheduleSettleCheckIfNeededLocked()
         }
         settleWork = followUp
         queue.asyncAfter(deadline: .now() + Self.settleFollowUpInterval, execute: followUp)
