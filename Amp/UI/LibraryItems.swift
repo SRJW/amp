@@ -103,7 +103,8 @@ enum SongRowText {
         } else {
             format = ext.isEmpty ? (codec.isEmpty ? "audio" : codec) : ext
         }
-        return (song.durationMs > 0 ? formatDuration(song.durationMs) : "–:–") + " | " + format
+        let base = (song.durationMs > 0 ? formatDuration(song.durationMs) : "–:–") + " | " + format
+        return song.bitDepth == 24 ? "\(base) | 24 bit" : base
     }
     static func accessibilityLabel(_ song: Song, includingFileDetails: Bool) -> String {
         var parts = [song.title, song.artist]

@@ -40,5 +40,11 @@ final class SongFileDetailsTests: XCTestCase {
         XCTAssertEqual(SongRowText.fileDetails(song), "1:01 | HE-AAC V2 · m4a")
         song.codec = nil
         XCTAssertEqual(SongRowText.fileDetails(song), "1:01 | m4a", "Unknown codecs must not be guessed from an extension")
+
+        song.codec = "ALAC"
+        song.bitDepth = 16
+        XCTAssertEqual(SongRowText.fileDetails(song), "1:01 | ALAC · m4a")
+        song.bitDepth = 24
+        XCTAssertEqual(SongRowText.fileDetails(song), "1:01 | ALAC · m4a | 24 bit")
     }
 }

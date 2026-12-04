@@ -114,7 +114,8 @@ final class LibraryScanner: @unchecked Sendable {
             seenIds.insert(id)
             if let existing = stored[id], existing.song.dateModified == file.modified, existing.song.fileSize == file.size,
                existing.song.path == file.path,
-               existing.song.codec != nil, existing.song.codec != "AAC/ALAC" {
+               existing.song.codec != nil, existing.song.codec != "AAC/ALAC",
+               !(existing.song.isLossless && existing.song.bitDepth == 0) {
                 scanned.append(existing)
             } else {
                 var fresh = Self.read(file, id: id)
@@ -268,7 +269,8 @@ final class LibraryScanner: @unchecked Sendable {
             codec: format.codec,
             sampleRate: format.sampleRate,
             bitrate: format.bitrate,
-            channels: format.channels
+            channels: format.channels,
+            bitDepth: format.bitDepth
         )
         let raw = RawTrack(
             songId: id, title: song.title, rawArtist: rawArtist, rawAlbumArtist: tags.albumArtist?.nonBlank,
@@ -387,14 +389,14 @@ final class LibraryScanner: @unchecked Sendable {
         var args: [SQLBindable] = [s.id, s.title, s.artist, s.album, artistId, albumId, s.durationMs]
         args += [s.path, s.path, s.trackNumber, s.year, s.dateModified, s.path] as [SQLBindable]
         args += [item.lyrics, s.discNumber, s.composer, s.genre, s.isFavorite, s.bpm] as [SQLBindable]
-        args += [s.fileSize, s.codec, s.sampleRate, s.bitrate, s.channels] as [SQLBindable]
+        args += [s.fileSize, s.codec, s.sampleRate, s.bitrate, s.channels, s.bitDepth] as [SQLBindable]
         args += [item.raw.rawArtist, item.raw.rawAlbumArtist, item.raw.album, item.raw.isCompilation] as [SQLBindable]
         try db.execute("""
             INSERT OR REPLACE INTO songs (id, title, artist, album, artist_id, album_id, duration_ms, uri, file_path,
                 track_number, year, date_modified, artwork_uri, is_enriched, lyrics, disc_number, composer, genre,
-                is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, raw_artist, raw_album_artist,
+                is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, bit_depth, raw_artist, raw_album_artist,
                 raw_album, is_compilation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, args)
     }
 }
@@ -405,6 +407,7 @@ struct AudioFormatInfo: Equatable {
     var sampleRate = 0
     var channels = 2
     var bitrate = 0
+    var bitDepth = 0
     var codec: String?
 
     static func read(_ url: URL, fileSize: Int64) -> AudioFormatInfo {
@@ -421,8 +424,13 @@ struct AudioFormatInfo: Equatable {
             return info
         }
         guard let file = try? AVAudioFile(forReading: url) else { return info }
-        let formatID = file.fileFormat.streamDescription.pointee.mFormatID
-        info.codec = MediaFormats.codecName(formatID)
+        let desc = file.fileFormat.streamDescription.pointee
+        info.codec = MediaFormats.codecName(desc.mFormatID)
+        info.bitDepth = MediaFormats.bitDepth(
+            formatID: desc.mFormatID,
+            flags: desc.mFormatFlags,
+            bitsPerChannel: desc.mBitsPerChannel
+        ) ?? 0
         let rate = file.fileFormat.sampleRate
         info.sampleRate = Int(rate)
         info.channels = Int(file.fileFormat.channelCount)

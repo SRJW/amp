@@ -6,7 +6,7 @@ import Foundation
 final class LibraryDatabase: @unchecked Sendable {
     let db: SQLiteDatabase
 
-    static let schemaVersion = 3
+    static let schemaVersion = 4
 
     init(db: SQLiteDatabase) throws {
         self.db = db
@@ -46,6 +46,12 @@ final class LibraryDatabase: @unchecked Sendable {
                 try db.execute("PRAGMA user_version = 3")
             }
         }
+        if db.userVersion < 4 {
+            try db.transaction {
+                try db.execute("ALTER TABLE songs ADD COLUMN bit_depth INTEGER NOT NULL DEFAULT 0")
+                try db.execute("PRAGMA user_version = 4")
+            }
+        }
     }
 
     private static let schemaV1 = """
@@ -56,7 +62,7 @@ final class LibraryDatabase: @unchecked Sendable {
         artwork_uri TEXT, is_enriched INTEGER NOT NULL DEFAULT 0, lyrics TEXT, disc_number INTEGER NOT NULL DEFAULT 1,
         composer TEXT, genre TEXT, is_favorite INTEGER NOT NULL DEFAULT 0, bpm INTEGER,
         file_size INTEGER NOT NULL DEFAULT 0, codec TEXT, sample_rate INTEGER NOT NULL DEFAULT 0,
-        bitrate INTEGER NOT NULL DEFAULT 0, channels INTEGER NOT NULL DEFAULT 2,
+        bitrate INTEGER NOT NULL DEFAULT 0, channels INTEGER NOT NULL DEFAULT 2, bit_depth INTEGER NOT NULL DEFAULT 0,
         raw_artist TEXT NOT NULL DEFAULT '', raw_album_artist TEXT, raw_album TEXT NOT NULL DEFAULT '',
         is_compilation INTEGER NOT NULL DEFAULT 0
     );
@@ -162,7 +168,7 @@ final class LibraryDatabase: @unchecked Sendable {
             year: r.int("year"), dateModified: r.int64("date_modified"), isFavorite: r.bool("is_favorite"),
             genre: r.optionalString("genre"), bpm: r.optionalInt("bpm"), composer: r.optionalString("composer"),
             fileSize: r.int64("file_size"), codec: r.optionalString("codec"), sampleRate: r.int("sample_rate"),
-            bitrate: r.int("bitrate"), channels: r.int("channels")
+            bitrate: r.int("bitrate"), channels: r.int("channels"), bitDepth: r.int("bit_depth")
         )
     }
 

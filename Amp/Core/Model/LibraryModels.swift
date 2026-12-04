@@ -24,6 +24,7 @@ struct Song: Identifiable, Hashable, Codable, Sendable {
     var sampleRate = 0
     var bitrate = 0
     var channels = 2
+    var bitDepth = 0
 
     var url: URL { LibraryPaths.musicFolder.appendingPathComponent(path) }
 
