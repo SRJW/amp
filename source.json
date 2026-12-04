@@ -19,6 +19,16 @@
       "category": "music",
       "versions": [
         {
+          "version": "1.1.309",
+          "buildVersion": "309",
+          "minOSVersion": "17.0",
+          "size": 13430115,
+          "sha256": "e06d679444c3a24b25d3e2e3045a45e5558dd660b9978c5f71b1c063c7031377",
+          "date": "2026-12-04T16:18:04Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.309/amp-v1.1.309.ipa",
+          "localizedDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión."
+        },
+        {
           "version": "1.1.307",
           "buildVersion": "307",
           "minOSVersion": "17.0",
@@ -57,16 +67,6 @@
           "date": "2026-12-03T15:47:07Z",
           "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.303/amp-v1.1.303.ipa",
           "localizedDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión."
-        },
-        {
-          "version": "1.1.302",
-          "buildVersion": "302",
-          "minOSVersion": "17.0",
-          "size": 13344431,
-          "sha256": "679f926ede5c7fc6336447bc053e78af7f36a6563e3e1d975107a1fe381a94e5",
-          "date": "2026-12-02T23:48:41Z",
-          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.302/amp-v1.1.302.ipa",
-          "localizedDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión."
         }
       ],
       "appPermissions": {
@@ -77,15 +77,25 @@
           "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
         }
       },
-      "version": "1.1.307",
-      "versionDate": "2026-12-04T15:43:55Z",
+      "version": "1.1.309",
+      "versionDate": "2026-12-04T16:18:04Z",
       "versionDescription": "Novedades\n• Color sólido está disponible en Carátula y fondo del reproductor → Estilo de difuminado.\n\nCorrecciones\n• La búsqueda se abre y se cierra con una transición fluida del encabezado.\n• Songs conserva tus filtros al cambiar de pantalla.\n• Se restauran las descargas de versiones y los avisos automáticos en Library.\n• Esta tarjeta es más pequeña y muestra solo los cambios de esta versión.",
-      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.307/amp-v1.1.307.ipa",
-      "size": 13409261,
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.309/amp-v1.1.309.ipa",
+      "size": 13430115,
       "minOSVersion": "17.0"
     }
   ],
   "news": [
+    {
+      "title": "amp 1.1.309",
+      "identifier": "amp-v1.1.309",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-04T16:18:04Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.309",
+      "appID": "com.amp",
+      "notify": true
+    },
     {
       "title": "amp 1.1.307",
       "identifier": "amp-v1.1.307",
@@ -123,16 +133,6 @@
       "date": "2026-12-03T15:47:07Z",
       "tintColor": "9C684E",
       "url": "https://github.com/SRJW/amp/releases/tag/v1.1.303",
-      "appID": "com.amp",
-      "notify": true
-    },
-    {
-      "title": "amp 1.1.302",
-      "identifier": "amp-v1.1.302",
-      "caption": "Novedades y correcciones de amp.",
-      "date": "2026-12-02T23:48:41Z",
-      "tintColor": "9C684E",
-      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.302",
       "appID": "com.amp",
       "notify": true
     }
