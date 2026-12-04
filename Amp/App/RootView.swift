@@ -468,6 +468,8 @@ struct SongDetailsSheet: View {
     @State private var analysisResult: AudioAnalysisResult?
     @State private var analysisProgress: Double = 0
     @State private var analysisFailed = false
+    @State private var detectedBpm: Int?
+    @State private var isDetectingBpm = false
     @State private var editingTags = false
 
     private var liveSong: Song {
@@ -523,7 +525,13 @@ struct SongDetailsSheet: View {
                     row(L("Disc"), current.discNumber > 0 ? "\(current.discNumber)" : nil)
                     row(L("Year"), current.year > 0 ? "\(current.year)" : nil)
                     row(L("Genre"), current.genre)
-                    row("BPM", current.bpm.map(String.init))
+                    if let tagBpm = current.bpm {
+                        row("BPM", "\(tagBpm) BPM")
+                    } else if let detectedBpm {
+                        row("BPM", "~\(detectedBpm) BPM (\(L("detected")))")
+                    } else if isDetectingBpm {
+                        row("BPM", L("Analyzing…"))
+                    }
                     row(L("Composer"), current.composer)
                 }.toolSectionAppearance()
                 Section(L("File")) {
@@ -553,6 +561,20 @@ struct SongDetailsSheet: View {
             }
         }
         .task(id: song.id) {
+            detectedBpm = nil
+            if current.bpm == nil && current.durationMs >= 4_000 {
+                isDetectingBpm = true
+                let windowMs = min(Int64(20_000), current.durationMs)
+                let centerStart = max(0, (current.durationMs * 2 / 5) - (windowMs / 2))
+                let range = centerStart..<min(current.durationMs, centerStart + windowMs)
+                if let slice = await TransitionAnalysisStore.shared.slice(url: current.url, range: range, bins: 1_000),
+                   !Task.isCancelled,
+                   let pulse = SmartBlendAutoMix.detectPulse(slice: slice, isOutgoing: false, hintBpm: nil) {
+                    detectedBpm = Int((60_000.0 / pulse.periodMs).rounded())
+                }
+                isDetectingBpm = false
+            }
+
             if let cached = SpekAudioAnalysisStore.shared.cachedResult(for: song) {
                 analysisResult = cached
                 analysisFailed = false
