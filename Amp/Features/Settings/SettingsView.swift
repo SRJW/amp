@@ -1478,7 +1478,7 @@ struct PlaybackSettingsView: View {
         Binding(get: { transitions.config.global.defaultChoice.specOrNil != nil }, set: { enabled in
             var global = transitions.config.global
             if enabled {
-                if global.defaultChoice.specOrNil == nil { global.defaultChoice = .custom(TransitionSpec.preset(.fade)) }
+                if global.defaultChoice.specOrNil == nil { global.defaultChoice = .custom(TransitionSpec.preset(.blend)) }
             } else { global.defaultChoice = .off }
             transitions.setGlobal(global)
         })

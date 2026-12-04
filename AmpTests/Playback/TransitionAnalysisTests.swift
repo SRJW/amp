@@ -240,6 +240,19 @@ final class TransitionAnalysisTests: XCTestCase {
         )
         XCTAssertEqual(echoFallback.move, .echoOut)
         XCTAssertNotNil(echoFallback.spec.echoOutBeatMs)
+
+        // Similar BPMs (120 vs 125) compute incomingTempoRatio (~0.96) so AudioEngine syncs tempo in real time
+        let tempoSync = SmartBlendAutoMix.analyze(
+            spec: base,
+            outgoingDurationMs: 200_000,
+            incomingDurationMs: 180_000,
+            outgoingSlice: nil,
+            incomingSlice: nil,
+            outgoingBpm: 120,
+            incomingBpm: 125
+        )
+        XCTAssertTrue(tempoSync.tempoMatched)
+        XCTAssertEqual(Double(tempoSync.spec.incomingTempoRatio ?? 0), 0.96, accuracy: 0.01)
     }
 
     func testShortManualModePreservesSmartBlendPresetAndSmoothCurve() {

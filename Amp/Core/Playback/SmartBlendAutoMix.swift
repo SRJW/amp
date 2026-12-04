@@ -40,15 +40,18 @@ struct SmartBlendStatus: Equatable, Sendable {
     let outgoingCutMs: Int
     let incomingStartMs: Int
     var move: SmartBlendMove = .blend
+    var tempoRatio: Float? = nil
 
     @MainActor
     var badgeText: String {
-        switch phase {
-        case .preparing:
-            return tempoMatched ? "\(L("Smart Blend")) · \(move.label)" : "\(L("Smart Blend")) · \(move.label)"
-        case .mixing:
-            return "\(L("Smart Blend")) · \(move.label)"
-        }
+        let syncSuffix: String = {
+            guard tempoMatched else { return "" }
+            if let tempoRatio, abs(tempoRatio - 1.0) >= 0.005 {
+                return String(format: " · %.2f×", tempoRatio)
+            }
+            return " · BPM Sync"
+        }()
+        return "\(L("Smart Blend")) · \(move.label)\(syncSuffix)"
     }
 }
 
@@ -171,16 +174,20 @@ enum SmartBlendAutoMix {
 
         var tempoMatched = false
         var sharedBeatMs: Double?
+        var incomingTempoRatio: Float?
 
         if let outPulse, let inPulse,
-           let matchedPeriod = compatibleBeatPeriodMs(outgoing: outPulse, incoming: inPulse) {
+           let match = compatibleTempoMatch(outgoing: outPulse, incoming: inPulse) {
             tempoMatched = true
-            sharedBeatMs = matchedPeriod
+            sharedBeatMs = match.periodMs
+            if abs(match.ratio - 1.0) >= 0.005 {
+                incomingTempoRatio = match.ratio
+            }
 
             // Quantize transition duration to the nearest musical phrase (2, 4, 8, 12, 16, or 24 beats)
             let quantized = quantizeDurationMs(
                 requestedMs: spec.durationMs,
-                beatPeriodMs: matchedPeriod,
+                beatPeriodMs: match.periodMs,
                 outgoingPlayedMs: max(outgoingDurationMs - Int64(refined.outgoingCutMs), 0),
                 incomingPlayedMs: max(incomingDurationMs - Int64(refined.incomingStartMs), 0)
             )
@@ -196,7 +203,7 @@ enum SmartBlendAutoMix {
                 let alignedStart = alignIncomingBeatPhase(
                     baseIncomingStartMs: refined.incomingStartMs,
                     startAtMs: startAtMs,
-                    beatPeriodMs: matchedPeriod,
+                    beatPeriodMs: match.periodMs,
                     outgoingSlice: outgoingSlice,
                     outgoingPulse: outPulse,
                     incomingSlice: incomingSlice,
@@ -233,6 +240,7 @@ enum SmartBlendAutoMix {
                 beatPeriodMs: sharedBeatMs ?? outPulse?.periodMs
             )
         }
+        refined.incomingTempoRatio = incomingTempoRatio
 
         return AnalysisResult(
             spec: refined,
@@ -553,6 +561,7 @@ enum SmartBlendAutoMix {
 
         var bestLag = minLag
         var bestScore = -1.0
+        var lagScores = [Double](repeating: 0, count: maxLag + 1)
 
         for lag in minLag...maxLag {
             var corr = 0.0
@@ -580,13 +589,27 @@ enum SmartBlendAutoMix {
                     normalized *= 1.35
                 }
             }
+            lagScores[lag] = normalized
             if normalized > bestScore {
                 bestScore = normalized
                 bestLag = lag
             }
         }
 
-        let detectedPeriodMs = Double(bestLag) * binMs
+        // Parabolic interpolation around bestLag for sub-bin BPM precision
+        var refinedLag = Double(bestLag)
+        if bestLag > minLag && bestLag < maxLag {
+            let y1 = lagScores[bestLag - 1]
+            let y2 = lagScores[bestLag]
+            let y3 = lagScores[bestLag + 1]
+            let denom = 2.0 * (y1 - 2.0 * y2 + y3)
+            if abs(denom) > 1e-9 {
+                let shift = ((y1 - y3) / denom).clamped(-0.5, 0.5)
+                refinedLag += shift
+            }
+        }
+
+        let detectedPeriodMs = refinedLag * binMs
         let periodMs: Double
         if let hintPeriod, abs(detectedPeriodMs - hintPeriod) / hintPeriod <= 0.10 {
             periodMs = hintPeriod
@@ -616,9 +639,9 @@ enum SmartBlendAutoMix {
         return PulseEstimate(periodMs: periodMs, phaseMs: phaseMs, confidence: confidence)
     }
 
-    /// Returns the shared beat period (ms) if `outgoing` and `incoming` have compatible tempos
-    /// (within 14% directly, or within 11% of a 2x / 0.5x double/half-time relationship).
-    static func compatibleBeatPeriodMs(outgoing: PulseEstimate, incoming: PulseEstimate) -> Double? {
+    /// Returns the shared beat period (ms) and incoming playback tempo ratio if `outgoing` and `incoming`
+    /// have compatible tempos (within 14% directly, or within 11% of a 2x / 0.5x double/half-time relationship).
+    static func compatibleTempoMatch(outgoing: PulseEstimate, incoming: PulseEstimate) -> (periodMs: Double, ratio: Float)? {
         guard outgoing.confidence >= 0.24, incoming.confidence >= 0.24 else { return nil }
         let pOut = outgoing.periodMs
         let candidates = [incoming.periodMs, incoming.periodMs * 2.0, incoming.periodMs * 0.5]
@@ -626,10 +649,16 @@ enum SmartBlendAutoMix {
             let diff = abs(pOut - candidate) / min(pOut, candidate)
             let tolerance = candidate == incoming.periodMs ? 0.14 : 0.11
             if diff <= tolerance {
-                return (pOut + candidate) * 0.5
+                let ratio = Float(candidate / pOut).clamped(0.90, 1.10)
+                return (periodMs: pOut, ratio: ratio)
             }
         }
         return nil
+    }
+
+    /// Returns the shared beat period (ms) if `outgoing` and `incoming` have compatible tempos.
+    static func compatibleBeatPeriodMs(outgoing: PulseEstimate, incoming: PulseEstimate) -> Double? {
+        compatibleTempoMatch(outgoing: outgoing, incoming: incoming)?.periodMs
     }
 
     /// Quantizes the requested transition duration to the nearest musical phrase multiple
@@ -763,10 +792,10 @@ actor SmartBlendAutoMixStore {
         let inRange = 0..<max(0, inEnd)
 
         async let outSlice = outRange.count > 500
-            ? TransitionAnalysisStore.shared.slice(url: outgoing.url, range: outRange, bins: 300)
+            ? TransitionAnalysisStore.shared.slice(url: outgoing.url, range: outRange, bins: 750)
             : nil
         async let inSlice = inRange.count > 400
-            ? TransitionAnalysisStore.shared.slice(url: incoming.url, range: inRange, bins: 320)
+            ? TransitionAnalysisStore.shared.slice(url: incoming.url, range: inRange, bins: 480)
             : nil
 
         let (resolvedOut, resolvedIn) = await (outSlice, inSlice)

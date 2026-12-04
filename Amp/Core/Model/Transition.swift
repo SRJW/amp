@@ -296,6 +296,8 @@ struct TransitionSpec: Equatable, Codable {
     /// Prism-style Echo Out: beat length (ms) to repeat and normalized catch position (0..1) on outgoing track.
     var echoOutBeatMs: Double? = nil
     var echoOutCatchAt: Float? = nil
+    /// Playback tempo ratio applied to the incoming deck during BPM-matched transitions (e.g. 0.96..1.04).
+    var incomingTempoRatio: Float? = nil
 
     static let durationPresetsMs = [500, 1_000, 2_000, 4_000, 6_000, 8_000]
     static let defaultDurationMs = 2_000

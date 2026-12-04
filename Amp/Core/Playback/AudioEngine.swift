@@ -17,6 +17,7 @@ final class AudioEngine {
     /// One player node and its transition stage.
     final class Deck {
         let player = AVAudioPlayerNode()
+        let timePitch = AVAudioUnitTimePitch()
         let stage = TransitionStageKernel()
         var stageUnit: AVAudioUnit?
         var format: AVAudioFormat?
@@ -26,6 +27,7 @@ final class AudioEngine {
         var generation = 0
         /// The render clock may be unavailable after pausing the node.
         var pausedFrame: AVAudioFramePosition = 0
+        var tempoRecoveryTask: Task<Void, Never>?
     }
 
     struct Segment {
@@ -124,6 +126,7 @@ final class AudioEngine {
         if let eqUnit { engine.disconnectNodeOutput(eqUnit) }
         for (index, deck) in decks.enumerated() {
             engine.disconnectNodeOutput(deck.player)
+            engine.disconnectNodeOutput(deck.timePitch)
             if let unit = deck.stageUnit { engine.disconnectNodeOutput(unit) }
             let format = deck.format ?? AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
             connect(deck, bus: index, format: format)
@@ -148,6 +151,7 @@ final class AudioEngine {
         if let eqUnit { engine.attach(eqUnit) }
         for deck in decks {
             engine.attach(deck.player)
+            engine.attach(deck.timePitch)
             if let unit = deck.stageUnit { engine.attach(unit) }
         }
         connectOutput()
@@ -193,7 +197,8 @@ final class AudioEngine {
 
     private func connect(_ deck: Deck, bus: Int, format: AVAudioFormat) {
         if let unit = deck.stageUnit, !bitPerfectEnabled {
-            engine.connect(deck.player, to: unit, format: format)
+            engine.connect(deck.player, to: deck.timePitch, format: format)
+            engine.connect(deck.timePitch, to: unit, format: format)
             engine.connect(unit, to: mixer, fromBus: 0, toBus: bus, format: format)
         } else {
             engine.connect(deck.player, to: mixer, fromBus: 0, toBus: bus, format: format)
@@ -366,12 +371,34 @@ final class AudioEngine {
         // Manual handoffs start only after format conversion/decoder scheduling is ready.
         // Automatic album transitions retain their already-planned absolute host time.
         let lead = max(AVAudioSession.sharedInstance().ioBufferDuration * 2, 0.012)
-        let startHostTime = startHostTime ?? mach_absolute_time() + TransitionStageKernel.hostTicks(forSeconds: lead)
-        outgoing.stage.arm(TransitionAutomation(role: .outgoing, spec: spec, durationMs: durationMs), startHostTime: startHostTime)
-        incoming.stage.arm(TransitionAutomation(role: .incoming, spec: spec, durationMs: durationMs), startHostTime: startHostTime)
+        let resolvedHost = startHostTime ?? mach_absolute_time() + TransitionStageKernel.hostTicks(forSeconds: lead)
+        let targetRate: Float = !bitPerfectEnabled ? (spec.incomingTempoRatio ?? 1.0).clamped(0.90, 1.10) : 1.0
+        incoming.tempoRecoveryTask?.cancel()
+        incoming.tempoRecoveryTask = nil
+        incoming.timePitch.rate = targetRate
+        outgoing.stage.arm(TransitionAutomation(role: .outgoing, spec: spec, durationMs: durationMs), startHostTime: resolvedHost)
+        incoming.stage.arm(TransitionAutomation(role: .incoming, spec: spec, durationMs: durationMs), startHostTime: resolvedHost)
         try startEngineIfNeeded()
-        incoming.player.play(at: AVAudioTime(hostTime: startHostTime))
+        incoming.player.play(at: AVAudioTime(hostTime: resolvedHost))
         activeIndex = 1 - activeIndex
+
+        if abs(targetRate - 1.0) >= 0.004 {
+            let mixSeconds = Double(durationMs) / 1000.0 + lead + 0.1
+            let generation = incoming.generation
+            incoming.tempoRecoveryTask = Task { @MainActor [weak incoming] in
+                try? await Task.sleep(for: .seconds(mixSeconds))
+                guard !Task.isCancelled, let incoming, incoming.generation == generation else { return }
+                let steps = 60
+                let startRate = incoming.timePitch.rate
+                for step in 1...steps {
+                    try? await Task.sleep(for: .seconds(0.1))
+                    guard !Task.isCancelled, incoming.generation == generation else { return }
+                    let t = Float(step) / Float(steps)
+                    incoming.timePitch.rate = startRate + (1.0 - startRate) * t
+                }
+                incoming.timePitch.rate = 1.0
+            }
+        }
     }
 
     /// Auditions a bounded pair on a separate engine, with the same DSP stages as normal playback.
@@ -560,6 +587,9 @@ final class AudioEngine {
 
     private func stop(_ deck: Deck) {
         deck.generation += 1
+        deck.tempoRecoveryTask?.cancel()
+        deck.tempoRecoveryTask = nil
+        deck.timePitch.rate = 1.0
         deck.player.stop()
         deck.segments.removeAll()
         deck.pausedFrame = 0
