@@ -70,8 +70,9 @@ final class PlayerController {
     @ObservationIgnored private var pendingTransitionCommit: Task<Void, Never>?
     @ObservationIgnored private var smartBlendAnalysisTask: Task<Void, Never>?
     @ObservationIgnored private var plannedSmartBlendTempoMatched = false
+    @ObservationIgnored private var plannedSmartBlendMove: SmartBlendMove = .blend
     @ObservationIgnored private var activeSmartBlendEndUptime: TimeInterval?
-    @ObservationIgnored private var activeSmartBlendMeta: (tempoMatched: Bool, durationMs: Int, outgoingCutMs: Int, incomingStartMs: Int)?
+    @ObservationIgnored private var activeSmartBlendMeta: (tempoMatched: Bool, durationMs: Int, outgoingCutMs: Int, incomingStartMs: Int, move: SmartBlendMove)?
     private(set) var smartBlendStatus: SmartBlendStatus?
     @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var headphonePolicy = HeadphoneRoutePolicy()
@@ -599,7 +600,7 @@ final class PlayerController {
                             handoffSpec: handoffSpec)
             if wasAlreadyPlaying, playing, !engine.bitPerfectEnabled, let handoffSpec, handoffSpec.preset == .blend {
                 activeSmartBlendEndUptime = ProcessInfo.processInfo.systemUptime + Double(handoffSpec.durationMs) / 1000.0
-                activeSmartBlendMeta = (false, handoffSpec.durationMs, 0, 0)
+                activeSmartBlendMeta = (false, handoffSpec.durationMs, 0, 0, .blend)
             }
             setPosition(positionMs)
             state.durationMs = entry.song.durationMs
@@ -830,6 +831,7 @@ final class PlayerController {
         smartBlendAnalysisTask?.cancel()
         smartBlendAnalysisTask = nil
         plannedSmartBlendTempoMatched = false
+        plannedSmartBlendMove = .blend
 
         guard !sleepTimerEndOfTrack, !engine.bitPerfectEnabled, let current = state.currentEntry else {
             plannedTransition = nil
@@ -877,6 +879,7 @@ final class PlayerController {
                     guard let refinedPlan = TransitionPlanner.plan(refinedInfo).planned else { return }
                     let nowPos = self.currentPositionMs()
                     self.plannedSmartBlendTempoMatched = analysis.tempoMatched
+                    self.plannedSmartBlendMove = analysis.move
                     if nowPos < refinedPlan.startAtMs - Self.transitionLeadMs - 100 {
                         self.plannedTransition = (currentEntryId, nextEntryId, refinedPlan)
                     } else if let existing = self.plannedTransition {
@@ -919,7 +922,8 @@ final class PlayerController {
                     tempoMatched: meta.tempoMatched,
                     durationMs: meta.durationMs,
                     outgoingCutMs: meta.outgoingCutMs,
-                    incomingStartMs: meta.incomingStartMs
+                    incomingStartMs: meta.incomingStartMs,
+                    move: meta.move
                 )
                 if smartBlendStatus != status { smartBlendStatus = status }
                 return
@@ -938,7 +942,8 @@ final class PlayerController {
                     tempoMatched: plannedSmartBlendTempoMatched,
                     durationMs: planned.plan.durationMs,
                     outgoingCutMs: planned.plan.spec.outgoingCutMs,
-                    incomingStartMs: planned.plan.spec.incomingStartMs
+                    incomingStartMs: planned.plan.spec.incomingStartMs,
+                    move: plannedSmartBlendMove
                 )
                 if smartBlendStatus != status { smartBlendStatus = status }
                 return
@@ -952,6 +957,7 @@ final class PlayerController {
         let untilStart = planned.plan.startAtMs - position
         guard untilStart <= Self.transitionLeadMs else { return }
         let wasTempoMatched = plannedSmartBlendTempoMatched
+        let wasMove = plannedSmartBlendMove
         plannedTransition = nil
         smartBlendAnalysisTask?.cancel()
         smartBlendAnalysisTask = nil
@@ -975,7 +981,8 @@ final class PlayerController {
                 wasTempoMatched,
                 planned.plan.durationMs,
                 planned.plan.spec.outgoingCutMs,
-                Int(planned.plan.incomingStartMs)
+                Int(planned.plan.incomingStartMs),
+                wasMove
             )
             updateSmartBlendStatus(position: position)
         }

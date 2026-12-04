@@ -200,6 +200,46 @@ final class TransitionAnalysisTests: XCTestCase {
             incomingBpm: 92
         )
         XCTAssertFalse(mismatched.tempoMatched)
+        XCTAssertEqual(mismatched.move, .blend)
+
+        // Prism Bass Swap when tempos match and intro is full; avoids 3 consecutive identical effects
+        XCTAssertEqual(matched.move, .bassSwap)
+        let antiRepeat = SmartBlendAutoMix.analyze(
+            spec: base,
+            outgoingDurationMs: 200_000,
+            incomingDurationMs: 180_000,
+            outgoingSlice: outSlice,
+            incomingSlice: inSlice,
+            outgoingBpm: 120,
+            incomingBpm: 120,
+            recentMoves: [.bassSwap, .bassSwap]
+        )
+        XCTAssertEqual(antiRepeat.move, .blend)
+
+        // Mismatched tempos with steady outgoing energy & no fade-out -> Cut, and after 2 Cuts -> Echo Out
+        let cutResult = SmartBlendAutoMix.analyze(
+            spec: base,
+            outgoingDurationMs: 200_000,
+            incomingDurationMs: 180_000,
+            outgoingSlice: outSlice,
+            incomingSlice: inSlice,
+            outgoingBpm: 128,
+            incomingBpm: 92
+        )
+        XCTAssertEqual(cutResult.move, .cut)
+
+        let echoFallback = SmartBlendAutoMix.analyze(
+            spec: base,
+            outgoingDurationMs: 200_000,
+            incomingDurationMs: 180_000,
+            outgoingSlice: outSlice,
+            incomingSlice: inSlice,
+            outgoingBpm: 128,
+            incomingBpm: 92,
+            recentMoves: [.cut, .cut]
+        )
+        XCTAssertEqual(echoFallback.move, .echoOut)
+        XCTAssertNotNil(echoFallback.spec.echoOutBeatMs)
     }
 
     func testShortManualModePreservesSmartBlendPresetAndSmoothCurve() {

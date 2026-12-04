@@ -1,6 +1,33 @@
 import Foundation
 
-/// Live state of an active or imminent Smart Blend (Apple Music AutoMix–style) transition.
+/// The 5 DJ Automix moves (ported from Yigder/Prism's MixMoves).
+enum SmartBlendMove: String, Equatable, Sendable {
+    case bassSwap
+    case filterOut
+    case echoOut
+    case cut
+    case blend
+
+    var isEffect: Bool {
+        switch self {
+        case .filterOut, .echoOut, .cut: true
+        case .bassSwap, .blend: false
+        }
+    }
+
+    @MainActor
+    var label: String {
+        switch self {
+        case .bassSwap: L("Bass Swap")
+        case .filterOut: L("Filter Out")
+        case .echoOut: L("Echo Out")
+        case .cut: L("Cut")
+        case .blend: L("Blend")
+        }
+    }
+}
+
+/// Live state of an active or imminent Smart Blend (Prism-style AutoMix) transition.
 struct SmartBlendStatus: Equatable, Sendable {
     enum Phase: String, Equatable, Sendable {
         case preparing
@@ -12,21 +39,22 @@ struct SmartBlendStatus: Equatable, Sendable {
     let durationMs: Int
     let outgoingCutMs: Int
     let incomingStartMs: Int
+    var move: SmartBlendMove = .blend
 
     @MainActor
     var badgeText: String {
         switch phase {
         case .preparing:
-            return tempoMatched ? L("Smart Blend · Tempo Sync") : L("Smart Blend · Ready")
+            return tempoMatched ? "\(L("Smart Blend")) · \(move.label)" : "\(L("Smart Blend")) · \(move.label)"
         case .mixing:
-            return tempoMatched ? L("Smart Blend · Tempo Sync") : L("Smart Blend · Mixing")
+            return "\(L("Smart Blend")) · \(move.label)"
         }
     }
 }
 
-/// Intelligent boundary analyzer and curve shaper for `TransitionPreset.blend` (Smart Blend),
-/// bringing Apple Music AutoMix–style outro/intro silence trimming, beat-grid phase alignment,
-/// bar-quantized transition duration, and smooth DJ S-curve envelopes to on-device playback.
+/// Intelligent boundary analyzer and 5-move DJ Automix planner for `TransitionPreset.blend` (Smart Blend),
+/// porting Prism's MixMoves (`Bass Swap`, `Filter Out`, `Echo Out`, `Cut`, `Blend`), edge fade/intro detection,
+/// beat-grid phase alignment, anti-repetition rule, and anti-clipping gain scaling.
 enum SmartBlendAutoMix {
     /// Smooth DJ S-curve for the outgoing track: holds full body through the first half while the
     /// incoming track filters in, swaps bass at t = 0.5, and glides smoothly to silence.
@@ -61,6 +89,7 @@ enum SmartBlendAutoMix {
         let outgoingCutMs: Int
         let incomingStartMs: Int
         let durationMs: Int
+        var move: SmartBlendMove = .blend
     }
 
     /// True when `spec` uses the automatic Smart Blend preset without custom user-drawn volume curves.
@@ -82,7 +111,7 @@ enum SmartBlendAutoMix {
         return out
     }
 
-    /// Pure, deterministic AutoMix analyzer operating on pre-decoded boundary slices and optional BPM tags.
+    /// Pure, deterministic Prism-style Automix analyzer operating on pre-decoded boundary slices and optional BPM tags.
     static func analyze(
         spec: TransitionSpec,
         outgoingDurationMs: Int64,
@@ -90,7 +119,8 @@ enum SmartBlendAutoMix {
         outgoingSlice: TransitionAudioSlice?,
         incomingSlice: TransitionAudioSlice?,
         outgoingBpm: Int? = nil,
-        incomingBpm: Int? = nil
+        incomingBpm: Int? = nil,
+        recentMoves: [SmartBlendMove] = []
     ) -> AnalysisResult {
         var refined = smoothedSpec(from: spec)
         guard spec.preset == .blend, outgoingDurationMs > 2_000, incomingDurationMs > 2_000 else {
@@ -100,7 +130,8 @@ enum SmartBlendAutoMix {
                 estimatedBeatPeriodMs: nil,
                 outgoingCutMs: refined.outgoingCutMs,
                 incomingStartMs: refined.incomingStartMs,
-                durationMs: refined.durationMs
+                durationMs: refined.durationMs,
+                move: .blend
             )
         }
 
@@ -120,7 +151,11 @@ enum SmartBlendAutoMix {
             }
         }
 
-        // 3. Beat-Grid & Tempo Analysis: bar-quantized duration + beat-phase alignment
+        // 3. Measure natural fade-out length & quiet intro length (Prism MixTempo edges)
+        let fadeOutMs = outgoingSlice.map { detectFadeOutMs(slice: $0) } ?? 0
+        let quietIntroMs = incomingSlice.map { detectQuietIntroMs(slice: $0) } ?? 0
+
+        // 4. Beat-Grid & Tempo Analysis: bar-quantized duration + beat-phase alignment
         let outPulse = detectPulse(
             slice: outgoingSlice,
             activeEndMs: Double(outgoingDurationMs - Int64(refined.outgoingCutMs)),
@@ -142,7 +177,7 @@ enum SmartBlendAutoMix {
             tempoMatched = true
             sharedBeatMs = matchedPeriod
 
-            // Quantize transition duration to the nearest musical phrase (4, 8, 12, 16, or 24 beats)
+            // Quantize transition duration to the nearest musical phrase (2, 4, 8, 12, 16, or 24 beats)
             let quantized = quantizeDurationMs(
                 requestedMs: spec.durationMs,
                 beatPeriodMs: matchedPeriod,
@@ -181,14 +216,169 @@ enum SmartBlendAutoMix {
             )
         }
 
+        // 5. Prism MixMoves.pick: select the optimal DJ move for this track pair (with anti-repetition)
+        let chosenMove = pickMove(
+            tempoMatched: tempoMatched,
+            outgoingSteady: (outPulse?.confidence ?? 0) >= 0.35,
+            fadeOutMs: fadeOutMs,
+            quietIntroMs: quietIntroMs,
+            recentMoves: recentMoves
+        )
+
+        // Apply Prism's move-specific DSP curves, filters, and Echo Out delay
+        if isAutomaticBlend(spec) {
+            refined = configureSpec(
+                refined,
+                for: chosenMove,
+                beatPeriodMs: sharedBeatMs ?? outPulse?.periodMs
+            )
+        }
+
         return AnalysisResult(
             spec: refined,
             tempoMatched: tempoMatched,
             estimatedBeatPeriodMs: sharedBeatMs,
             outgoingCutMs: refined.outgoingCutMs,
             incomingStartMs: refined.incomingStartMs,
-            durationMs: refined.durationMs
+            durationMs: refined.durationMs,
+            move: chosenMove
         )
+    }
+
+    // MARK: - Prism MixMoves Selection & DSP Shaping
+
+    private static func pickMove(
+        tempoMatched: Bool,
+        outgoingSteady: Bool,
+        fadeOutMs: Int,
+        quietIntroMs: Int,
+        recentMoves: [SmartBlendMove]
+    ) -> SmartBlendMove {
+        let first: SmartBlendMove
+        if fadeOutMs >= 6_000 {
+            first = .blend
+        } else if tempoMatched {
+            first = quietIntroMs >= 3_500 ? .filterOut : .bassSwap
+        } else if outgoingSteady && fadeOutMs < 1_500 && quietIntroMs < 1_500 {
+            first = .cut
+        } else if outgoingSteady {
+            first = .echoOut
+        } else {
+            first = .blend
+        }
+
+        // Anti-repetition: never play the same effect move 3 times in a row
+        if first.isEffect, recentMoves.count >= 2,
+           recentMoves[recentMoves.count - 1] == first,
+           recentMoves[recentMoves.count - 2] == first {
+            switch first {
+            case .echoOut: return (fadeOutMs < 1_500 && quietIntroMs < 1_500) ? .cut : .blend
+            case .cut: return .echoOut
+            default: return .blend
+            }
+        }
+        return first
+    }
+
+    private static func configureSpec(
+        _ base: TransitionSpec,
+        for move: SmartBlendMove,
+        beatPeriodMs: Double?
+    ) -> TransitionSpec {
+        var out = base
+        out.echoOutBeatMs = nil
+        out.echoOutCatchAt = nil
+
+        switch move {
+        case .bassSwap:
+            // Prism BASS_SWAP + fullScale anti-clipping headroom
+            out.bassSwap = true
+            out.bassSwapAt = 0.5
+            out.filter = .highPassIn
+            out.curve = .custom
+            out.outgoingCurve = VolumeCurve.of(
+                (0.00, 1.00), (0.35, 0.72), (0.50, 0.52), (0.75, 0.34), (1.00, 0.00)
+            )
+            out.incomingCurve = VolumeCurve.of(
+                (0.00, 0.00), (0.25, 0.45), (0.50, 0.52), (0.75, 0.70), (1.00, 1.00)
+            )
+
+        case .filterOut:
+            // Prism FILTER_OUT: sweep outgoing low-pass down while incoming high-pass opens up
+            out.bassSwap = false
+            out.filter = .highPassInLowPassOut
+            out.curve = .custom
+            out.outgoingCurve = VolumeCurve.of(
+                (0.00, 1.00), (0.25, 0.62), (0.50, 0.50), (0.75, 0.35), (1.00, 0.00)
+            )
+            out.incomingCurve = VolumeCurve.of(
+                (0.00, 0.00), (0.25, 0.38), (0.50, 0.50), (0.75, 0.72), (1.00, 1.00)
+            )
+
+        case .echoOut:
+            // Prism ECHO_OUT: catch last beat on outgoing deck & repeat over 8 beats while incoming enters cleanly
+            out.bassSwap = false
+            out.filter = .none
+            let beat = (beatPeriodMs ?? 500.0).clamped(300, 1_000)
+            out.echoOutBeatMs = beat
+            out.echoOutCatchAt = 0.14
+            out.durationMs = TransitionSpec.clampDuration(Int((beat * 8).rounded()))
+            out.curve = .custom
+            out.outgoingCurve = VolumeCurve.of(
+                (0.00, 1.00), (0.14, 0.85), (0.55, 0.55), (0.82, 0.25), (1.00, 0.00)
+            )
+            out.incomingCurve = VolumeCurve.of(
+                (0.00, 0.00), (0.08, 0.78), (0.35, 0.90), (0.75, 0.98), (1.00, 1.00)
+            )
+
+        case .cut:
+            // Prism CUT: crisp bar-quantized DJ cut
+            out.bassSwap = false
+            out.filter = .none
+            let beat = (beatPeriodMs ?? 500.0).clamped(300, 800)
+            out.durationMs = TransitionSpec.clampDuration(Int((beat * 2).rounded()))
+            out = VolumeShape.centerCut.applyTo(out)
+
+        case .blend:
+            // Prism BLEND: smooth equal-power crossfade
+            out.bassSwap = true
+            out.bassSwapAt = 0.5
+            out.filter = .highPassInOut
+            out.curve = .custom
+            out.outgoingCurve = smoothOutgoingCurve
+            out.incomingCurve = smoothIncomingCurve
+        }
+        return out
+    }
+
+    private static func detectFadeOutMs(slice: TransitionAudioSlice) -> Int {
+        let count = slice.rms.count
+        guard count >= 12, slice.durationMs > 1_000 else { return 0 }
+        let binMs = slice.durationMs / Double(count)
+        let sorted = slice.rms.filter { $0 > 0.002 }.sorted()
+        guard !sorted.isEmpty else { return 0 }
+        let fullRef = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.85))]
+        let quietThreshold = fullRef * 0.45
+        var lastFullBin = count - 1
+        while lastFullBin > 0 && slice.rms[lastFullBin] < quietThreshold {
+            lastFullBin -= 1
+        }
+        return max(0, Int((Double(count - 1 - lastFullBin) * binMs).rounded()))
+    }
+
+    private static func detectQuietIntroMs(slice: TransitionAudioSlice) -> Int {
+        let count = slice.rms.count
+        guard count >= 12, slice.durationMs > 1_000 else { return 0 }
+        let binMs = slice.durationMs / Double(count)
+        let sorted = slice.rms.filter { $0 > 0.002 }.sorted()
+        guard !sorted.isEmpty else { return 0 }
+        let fullRef = sorted[min(sorted.count - 1, Int(Double(sorted.count) * 0.85))]
+        let fullThreshold = fullRef * 0.45
+        var firstFullBin = 0
+        while firstFullBin < count && slice.rms[firstFullBin] < fullThreshold {
+            firstFullBin += 1
+        }
+        return max(0, Int((Double(firstFullBin) * binMs).rounded()))
     }
 
     // MARK: - Auto-Cue Detection
@@ -539,6 +729,7 @@ actor SmartBlendAutoMixStore {
     }
 
     private var cache: [CacheKey: SmartBlendAutoMix.AnalysisResult] = [:]
+    private var recentMoves: [SmartBlendMove] = []
 
     /// Outgoing tail window (last 15 s) and incoming head window (first 8 s).
     private static let outgoingWindowMs: Int64 = 15_000
@@ -586,12 +777,17 @@ actor SmartBlendAutoMixStore {
             outgoingSlice: resolvedOut,
             incomingSlice: resolvedIn,
             outgoingBpm: outgoing.bpm,
-            incomingBpm: incoming.bpm
+            incomingBpm: incoming.bpm,
+            recentMoves: recentMoves
         )
 
         if !Task.isCancelled {
             if cache.count >= 16 { cache.removeAll(keepingCapacity: true) }
             cache[key] = result
+            recentMoves.append(result.move)
+            if recentMoves.count > 2 {
+                recentMoves.removeFirst(recentMoves.count - 2)
+            }
         }
         return result
     }

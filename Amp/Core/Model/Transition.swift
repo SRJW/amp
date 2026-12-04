@@ -293,6 +293,9 @@ struct TransitionSpec: Equatable, Codable {
     /// Cue points (per pair): how much of the outgoing track's end is skipped, and where the incoming track starts.
     var outgoingCutMs = 0
     var incomingStartMs = 0
+    /// Prism-style Echo Out: beat length (ms) to repeat and normalized catch position (0..1) on outgoing track.
+    var echoOutBeatMs: Double? = nil
+    var echoOutCatchAt: Float? = nil
 
     static let durationPresetsMs = [500, 1_000, 2_000, 4_000, 6_000, 8_000]
     static let defaultDurationMs = 2_000
