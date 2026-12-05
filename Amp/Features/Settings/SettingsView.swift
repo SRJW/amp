@@ -1163,7 +1163,7 @@ private struct VisualizerSettingsView: View {
         case .vectorscope: "Stereo phase diamond and correlation meter"
         case .vuMeter: "Classic analog VU needle with LUFS readout"
         case .oscilloscope: "A flowing waveform of the audio"
-        case .particles: "Audio-reactive particle fountain driven by the beat"
+        case .particles: "Polar stereo particle meter driven by left/right balance"
         }
     }
 }

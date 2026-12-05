@@ -84,7 +84,7 @@ final class VisualizerEngine {
     static let defaultBands = 72
     static let wavePoints = 256
     static let vectorscopeCount = 240
-    static let particleCount = 420
+    static let particleCount = 560
     private static let waveWindow = 1024
     private static let waveStep = waveWindow / wavePoints
     private static let waveRestFactor: Float = 0.85
@@ -107,6 +107,8 @@ final class VisualizerEngine {
     private var waitingSince: TimeInterval = 0
     private var vuLinear: Float = 0
     private var bassEnergy: Float = 0
+    private var particleWriteIndex = 0
+    private var particleSeed: UInt32 = 0x1234_5678
 
     private(set) var waveform = [Float](repeating: 0, count: VisualizerEngine.wavePoints)
     private(set) var vectorscopePoints = [CGPoint](repeating: .zero, count: VisualizerEngine.vectorscopeCount)
@@ -140,19 +142,16 @@ final class VisualizerEngine {
         var result: [AudioParticle] = []
         result.reserveCapacity(count)
         for i in 0..<count {
-            // Deterministic golden-ratio distribution across a downward dome (-165° .. -15° in screen space -> +15° .. +165°)
             let t = Float((Double(i) * 0.61803398875).truncatingRemainder(dividingBy: 1.0))
-            let spread = Float.pi * (0.08 + 0.84 * t)
-            let phase = Float((Double(i) * 0.38196601125).truncatingRemainder(dividingBy: 1.0))
-            let size = CGFloat(1.6 + 1.8 * Float((i * 17) % 10) / 9.0)
+            let panAngle = (t * 2.0 - 1.0) * (Float.pi * 0.46)
             result.append(AudioParticle(
                 x: 0.5,
-                y: 0.22,
-                size: size,
-                alpha: 0.65,
-                angle: spread,
-                radius: phase * 0.35,
-                speed: 0.28 + 0.52 * Float((i * 31) % 100) / 100.0,
+                y: 0.90,
+                size: 1.6,
+                alpha: 0,
+                angle: panAngle,
+                radius: 0.25,
+                speed: 0,
                 band: i % max(bands, 1)
             ))
         }
@@ -196,38 +195,65 @@ final class VisualizerEngine {
         updateParticles(elapsed: elapsed, isActive: heard)
     }
 
+    private func nextUnitRandom() -> Float {
+        particleSeed = particleSeed &* 1_664_525 &+ 1_013_904_223
+        return Float((particleSeed >> 8) & 0xFFFF) / 65535.0
+    }
+
     private func updateParticles(elapsed: Float, isActive: Bool) {
+        guard !particles.isEmpty else { return }
         let dt = min(max(elapsed, 1.0 / 120.0), 0.05)
-        let spec = smoother.values
-        let bassCount = max(min(10, spec.count), 1)
-        var bassSum: Float = 0
-        for i in 0..<bassCount { bassSum += spec[i] }
-        let rawBass = bassSum / Float(bassCount)
-        bassEnergy += (rawBass - bassEnergy) * min(1, dt * 14)
+        let decay = Double(exp(-dt * (isActive ? 6.8 : 10.0)))
 
-        let emitterX: CGFloat = 0.5
-        let emitterY: CGFloat = 0.22
-        let maxReach: Float = isActive ? (0.14 + bassEnergy * 0.72) : 0.09
-
-        for i in particles.indices {
+        for i in particles.indices where particles[i].alpha > 0.005 {
             var p = particles[i]
-            let bandLevel = p.band < spec.count ? spec[p.band] : bassEnergy
-            let drive = isActive ? (0.35 * bassEnergy + 0.65 * bandLevel) : 0.04
-
-            p.radius += p.speed * (0.25 + drive * 1.45) * dt
-            if p.radius > maxReach {
-                // Respawn near the top-center core so particles continuously erupt on beats
-                p.radius = Float((i * 13) % 19) / 220.0
-            }
-
-            let r = CGFloat(p.radius)
-            let dx = CGFloat(cosf(p.angle)) * r * 0.62
-            let dy = CGFloat(sinf(p.angle)) * r * 0.78
-            p.x = (emitterX + dx).clamped(0.03, 0.97)
-            p.y = (emitterY + dy).clamped(0.06, 0.94)
-            let fade = max(0, 1.0 - Double(p.radius / max(maxReach, 0.12)))
-            p.alpha = isActive ? (0.35 + 0.65 * Double(drive)) * (0.35 + 0.65 * fade) : 0.22 * fade
+            p.alpha *= decay
+            p.radius = min(1.04, p.radius + dt * 0.045)
+            let screenAngle = -Float.pi / 2 + p.angle
+            p.x = (0.5 + CGFloat(cosf(screenAngle) * p.radius) * 0.44).clamped(0.02, 0.98)
+            p.y = (0.90 + CGFloat(sinf(screenAngle) * p.radius) * 0.78).clamped(0.04, 0.96)
             particles[i] = p
+        }
+
+        guard isActive else { return }
+
+        // Plot live L/R stereo field in polar coordinates (-90° Left .. 0° Center .. +90° Right)
+        let spawnCount = 56
+        let strideStep = max(Self.waveWindow / spawnCount, 1)
+        for s in 0..<spawnCount {
+            let idx = s * strideStep
+            let l = leftSamples[idx]
+            let r = rightSamples[idx]
+            let absL = abs(l)
+            let absR = abs(r)
+            let mag = sqrtf(l * l + r * r) * 0.70710677
+            guard mag >= 0.008 else { continue }
+
+            let sumAbs = absL + absR
+            let balance = (absR - absL) / max(sumAbs, 1e-5)
+            let angleJitter = (nextUnitRandom() - 0.5) * 0.055
+            let panAngle = (balance * (Float.pi * 0.47) + angleJitter).clamped(-Float.pi * 0.49, Float.pi * 0.49)
+
+            let db = 20 * log10f(max(mag, 1e-4))
+            let normMag = ((db + 48) / 48).clamped(0, 1)
+            let radiusJitter = (nextUnitRandom() - 0.5) * 0.05
+            let radius = (0.24 + normMag * 0.72 + radiusJitter).clamped(0.16, 0.98)
+
+            let screenAngle = -Float.pi / 2 + panAngle
+            let px = (0.5 + CGFloat(cosf(screenAngle) * radius) * 0.44).clamped(0.02, 0.98)
+            let py = (0.90 + CGFloat(sinf(screenAngle) * radius) * 0.78).clamped(0.04, 0.96)
+
+            particles[particleWriteIndex] = AudioParticle(
+                x: px,
+                y: py,
+                size: CGFloat(1.35 + 0.95 * normMag),
+                alpha: 0.72 + 0.28 * Double(normMag),
+                angle: panAngle,
+                radius: radius,
+                speed: 0,
+                band: 0
+            )
+            particleWriteIndex = (particleWriteIndex + 1) % particles.count
         }
     }
 
@@ -236,6 +262,7 @@ final class VisualizerEngine {
         for i in waveform.indices { waveform[i] = 0 }
         for i in vectorscopePoints.indices { vectorscopePoints[i] = .zero }
         particles = Self.makeInitialParticles(count: Self.particleCount, bands: bandCount)
+        particleWriteIndex = 0
         waveGain.reset()
         analyzer?.reset()
         leftLevelDb = Self.floorDb

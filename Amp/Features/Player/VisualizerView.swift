@@ -242,7 +242,7 @@ struct VisualizerView: View {
         case .vectorscope: "Stereo vectorscope of the music playing"
         case .vuMeter: "Analog VU meter of the music playing"
         case .oscilloscope: "Waveform of the music playing"
-        case .particles: "Audio-reactive particle fountain of the music playing"
+        case .particles: "Polar stereo particle meter of the music playing"
         }
     }
 
@@ -546,24 +546,34 @@ struct VisualizerView: View {
         accent: Color,
         ink: Color
     ) {
-        // Soft top-center core glow matching the fountain origin
-        let core = CGPoint(x: size.width * 0.5, y: size.height * 0.22)
-        let coreRect = CGRect(x: core.x - 18, y: core.y - 18, width: 36, height: 36)
-        context.fill(
-            Path(ellipseIn: coreRect),
-            with: .radialGradient(
-                Gradient(colors: [accent.opacity(0.35), accent.opacity(0)]),
-                center: core,
-                startRadius: 0,
-                endRadius: 22
-            )
-        )
+        let origin = CGPoint(x: size.width * 0.5, y: size.height * 0.88)
+        let maxR = min(size.width * 0.44, size.height * 0.76)
 
-        for p in engine.particles {
-            let px = p.x * size.width
-            let py = p.y * size.height
+        // Subtle polar reference arcs and L / M / R radial guides
+        for scale in [0.5, 1.0] as [CGFloat] {
+            var arc = Path()
+            arc.addArc(center: origin, radius: maxR * scale, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+            context.stroke(arc, with: .color(ink.opacity(scale == 1.0 ? 0.16 : 0.09)), lineWidth: 1)
+        }
+        for angleDeg in [-90.0, -45.0, 0.0, 45.0, 90.0] {
+            let rad = (-90.0 + angleDeg) * .pi / 180.0
+            var ray = Path()
+            ray.move(to: CGPoint(x: origin.x + cos(rad) * maxR * 0.18, y: origin.y + sin(rad) * maxR * 0.18))
+            ray.addLine(to: CGPoint(x: origin.x + cos(rad) * maxR, y: origin.y + sin(rad) * maxR))
+            context.stroke(ray, with: .color(ink.opacity(angleDeg == 0 ? 0.14 : 0.08)), lineWidth: 0.9)
+        }
+        let labelFont = Font.system(size: 10, weight: .semibold).monospaced()
+        context.draw(Text("L").font(labelFont).foregroundColor(ink.opacity(0.45)), at: CGPoint(x: origin.x - maxR - 10, y: origin.y - 4))
+        context.draw(Text("M").font(labelFont).foregroundColor(ink.opacity(0.45)), at: CGPoint(x: origin.x, y: origin.y - maxR - 10))
+        context.draw(Text("R").font(labelFont).foregroundColor(ink.opacity(0.45)), at: CGPoint(x: origin.x + maxR + 10, y: origin.y - 4))
+
+        for p in engine.particles where p.alpha > 0.015 {
+            let screenAngle = -CGFloat.pi / 2 + CGFloat(p.angle)
+            let r = CGFloat(p.radius) * maxR
+            let px = origin.x + cos(screenAngle) * r
+            let py = origin.y + sin(screenAngle) * r
             let dotRect = CGRect(x: px - p.size, y: py - p.size, width: p.size * 2, height: p.size * 2)
-            context.fill(Path(ellipseIn: dotRect), with: .color(accent.opacity(p.alpha)))
+            context.fill(Path(ellipseIn: dotRect), with: .color(accent.opacity(p.alpha * 0.92)))
         }
     }
 
