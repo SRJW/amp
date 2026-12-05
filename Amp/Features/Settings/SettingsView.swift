@@ -1709,18 +1709,6 @@ struct PlaybackSettingsView: View {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(fill)
             switch style {
-            case .smartBlend:
-                ZStack {
-                    Circle()
-                        .fill(glyphColor.opacity(0.5))
-                        .frame(width: 14, height: 14)
-                        .offset(x: -5)
-                    Circle()
-                        .fill(glyphColor)
-                        .frame(width: 14, height: 14)
-                        .overlay(Circle().fill(fill).frame(width: 4, height: 4))
-                        .offset(x: 5)
-                }
             case .crossfade:
                 Image(systemName: "shuffle")
                     .font(.system(size: 16, weight: .semibold))
