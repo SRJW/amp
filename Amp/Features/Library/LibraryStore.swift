@@ -105,23 +105,13 @@ final class LibraryStore {
         folderWatcher?.stop()
     }
 
-    /// Deduplicates list thumbnails by album cover when a track belongs to a non-compilation album,
-    /// reducing RAM, disk reads, and JPEG decodes by ~10-15x during fast scrolling while keeping
-    /// per-track artwork for compilations, unknown albums, and Now Playing.
+    /// Uses each track's own artwork URL so library rows always match MiniPlayer and Now Playing.
     func listThumbnailURL(for song: Song) -> URL {
-        Self.thumbnailURL(for: song, albumsById: albumsById, albumCoverSong: albumCoverSong)
+        song.url
     }
 
     nonisolated static func thumbnailURL(for song: Song, albumsById: [Int64: Album], albumCoverSong: [Int64: Song]) -> URL {
-        if song.albumId != 0,
-           let album = albumsById[song.albumId],
-           !album.isCompilation,
-           !song.album.isBlank,
-           song.album != unknownAlbum,
-           let coverSong = albumCoverSong[song.albumId] {
-            return coverSong.url
-        }
-        return song.url
+        song.url
     }
 
     init(database: LibraryDatabase) {

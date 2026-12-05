@@ -419,20 +419,32 @@ private struct NowPlayingSettingsView: View {
                                     Text(L("Button %d", slot + 1))
                                         .font(.body.weight(.medium))
                                         .foregroundStyle(palette.onSurface)
-                                    Spacer()
-                                    Picker(L("Button %d", slot + 1), selection: Binding(
-                                        get: { settings.nowPlayingButtons[slot] },
-                                        set: { settings.setNowPlayingButton($0, at: slot) }
-                                    )) {
+                                        .lineLimit(1)
+                                    Spacer(minLength: Spacing.sm)
+                                    let current = settings.nowPlayingButtons[slot]
+                                    Menu {
                                         ForEach(NowPlayingActionButton.allCases) { option in
-                                            Label(L(option.label), systemImage: option.systemImage).tag(option)
+                                            Button {
+                                                settings.setNowPlayingButton(option, at: slot)
+                                            } label: {
+                                                Label(L(option.label), systemImage: option.systemImage)
+                                            }
                                         }
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: current.systemImage)
+                                                .font(.subheadline)
+                                            Text(L(current.label))
+                                                .lineLimit(1)
+                                            Image(systemName: "chevron.up.chevron.down")
+                                                .font(.caption2.weight(.semibold))
+                                        }
+                                        .foregroundStyle(palette.primary)
+                                        .fixedSize(horizontal: true, vertical: false)
                                     }
-                                    .labelsHidden()
-                                    .pickerStyle(.menu)
                                 }
                                 .padding(.horizontal, Spacing.lg)
-                                .padding(.vertical, 10)
+                                .padding(.vertical, 12)
                             }
                         }
                     }
