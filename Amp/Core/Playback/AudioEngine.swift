@@ -17,7 +17,6 @@ final class AudioEngine {
     /// One player node and its transition stage.
     final class Deck {
         let player = AVAudioPlayerNode()
-        let timePitch = AVAudioUnitTimePitch()
         let stage = TransitionStageKernel()
         var stageUnit: AVAudioUnit?
         var format: AVAudioFormat?
@@ -27,7 +26,6 @@ final class AudioEngine {
         var generation = 0
         /// The render clock may be unavailable after pausing the node.
         var pausedFrame: AVAudioFramePosition = 0
-        var tempoRecoveryTask: Task<Void, Never>?
     }
 
     struct Segment {
@@ -126,7 +124,6 @@ final class AudioEngine {
         if let eqUnit { engine.disconnectNodeOutput(eqUnit) }
         for (index, deck) in decks.enumerated() {
             engine.disconnectNodeOutput(deck.player)
-            engine.disconnectNodeOutput(deck.timePitch)
             if let unit = deck.stageUnit { engine.disconnectNodeOutput(unit) }
             let format = deck.format ?? AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
             connect(deck, bus: index, format: format)
@@ -151,8 +148,6 @@ final class AudioEngine {
         if let eqUnit { engine.attach(eqUnit) }
         for deck in decks {
             engine.attach(deck.player)
-            deck.timePitch.bypass = true
-            engine.attach(deck.timePitch)
             if let unit = deck.stageUnit { engine.attach(unit) }
         }
         connectOutput()
@@ -197,10 +192,8 @@ final class AudioEngine {
     }
 
     private func connect(_ deck: Deck, bus: Int, format: AVAudioFormat) {
-        deck.timePitch.reset()
         if let unit = deck.stageUnit, !bitPerfectEnabled {
-            engine.connect(deck.player, to: deck.timePitch, format: format)
-            engine.connect(deck.timePitch, to: unit, format: format)
+            engine.connect(deck.player, to: unit, format: format)
             engine.connect(unit, to: mixer, fromBus: 0, toBus: bus, format: format)
         } else {
             engine.connect(deck.player, to: mixer, fromBus: 0, toBus: bus, format: format)
@@ -370,12 +363,6 @@ final class AudioEngine {
         schedule(incoming, entryId: entryId, file: file, from: start)
         // Nothing may follow the outgoing track on its own deck any more.
         outgoing.segments = Array(outgoing.segments.prefix(1))
-        let targetRate: Float = !bitPerfectEnabled ? (spec.incomingTempoRatio ?? 1.0).clamped(0.90, 1.10) : 1.0
-        let needsTempoSync = !bitPerfectEnabled && abs(targetRate - 1.0) >= 0.004
-        incoming.tempoRecoveryTask?.cancel()
-        incoming.tempoRecoveryTask = nil
-        incoming.timePitch.bypass = !needsTempoSync
-        incoming.timePitch.rate = needsTempoSync ? targetRate : 1.0
 
         let resolvedHost: UInt64
         if let scheduledHost = startHostTime {
@@ -395,25 +382,6 @@ final class AudioEngine {
             incoming.player.play()
         }
         activeIndex = 1 - activeIndex
-
-        if needsTempoSync {
-            let mixSeconds = Double(durationMs) / 1000.0 + 0.15
-            let generation = incoming.generation
-            incoming.tempoRecoveryTask = Task { @MainActor [weak incoming] in
-                try? await Task.sleep(for: .seconds(mixSeconds))
-                guard !Task.isCancelled, let incoming, incoming.generation == generation else { return }
-                let steps = 60
-                let startRate = incoming.timePitch.rate
-                for step in 1...steps {
-                    try? await Task.sleep(for: .seconds(0.1))
-                    guard !Task.isCancelled, incoming.generation == generation else { return }
-                    let t = Float(step) / Float(steps)
-                    incoming.timePitch.rate = startRate + (1.0 - startRate) * t
-                }
-                incoming.timePitch.rate = 1.0
-                incoming.timePitch.bypass = true
-            }
-        }
     }
 
     /// Auditions a bounded pair on a separate engine, with the same DSP stages as normal playback.
@@ -602,10 +570,6 @@ final class AudioEngine {
 
     private func stop(_ deck: Deck) {
         deck.generation += 1
-        deck.tempoRecoveryTask?.cancel()
-        deck.tempoRecoveryTask = nil
-        deck.timePitch.rate = 1.0
-        deck.timePitch.bypass = true
         deck.player.stop()
         deck.segments.removeAll()
         deck.pausedFrame = 0

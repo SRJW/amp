@@ -293,11 +293,6 @@ struct TransitionSpec: Equatable, Codable {
     /// Cue points (per pair): how much of the outgoing track's end is skipped, and where the incoming track starts.
     var outgoingCutMs = 0
     var incomingStartMs = 0
-    /// Prism-style Echo Out: beat length (ms) to repeat and normalized catch position (0..1) on outgoing track.
-    var echoOutBeatMs: Double? = nil
-    var echoOutCatchAt: Float? = nil
-    /// Playback tempo ratio applied to the incoming deck during BPM-matched transitions (e.g. 0.96..1.04).
-    var incomingTempoRatio: Float? = nil
 
     static let durationPresetsMs = [500, 1_000, 2_000, 4_000, 6_000, 8_000]
     static let defaultDurationMs = 2_000
@@ -587,14 +582,14 @@ struct GlobalTransitionSettings: Equatable, Codable {
         case .off:
             return nil
         case .linked, .custom:
-            return defaultChoice.specOrNil.map { SmartBlendAutoMix.smoothedSpec(from: $0) }
+            return defaultChoice.specOrNil
         case .short:
             let base = defaultChoice.specOrNil ?? TransitionSpec()
             var spec = TransitionSpec.preset(base.preset, base: base)
             spec.outgoingCutMs = 0
             spec.incomingStartMs = 0
             spec.durationMs = min(max(shortManualDurationMs ?? 500, 500), 2_000)
-            return SmartBlendAutoMix.smoothedSpec(from: spec)
+            return spec
         }
     }
 }

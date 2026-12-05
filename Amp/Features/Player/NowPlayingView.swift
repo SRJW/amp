@@ -81,7 +81,6 @@ struct NowPlayingView: View {
                         .frame(width: width - 20, height: waveformHeight)
                         .position(x: width / 2, y: waveformCentreY)
                     technicalBadge(song: song, state: state)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: player.smartBlendStatus)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: technicalBadgeMode)
                         .frame(width: width - 24)
                         .position(x: width / 2, y: bitrateCentreY)
@@ -600,9 +599,6 @@ struct NowPlayingView: View {
     @ViewBuilder
     private func technicalBadge(song: Song, state: PlaybackState) -> some View {
         let content: (icon: String?, text: String, highlight: Bool) = {
-            if let blendStatus = player.smartBlendStatus {
-                return (blendStatus.phase == .mixing ? "waveform" : "sparkles", blendStatus.badgeText.uppercased(), true)
-            }
             switch technicalBadgeMode % 5 {
             case 1:
                 let out = OutputDiagnostics.current()

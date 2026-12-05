@@ -35,15 +35,11 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
     private var shelfDb = Float.nan
     private var sweeps: [PassFilter] = []
     private var sweepSetting: FilterSetting?
-    private var echoBuffers: [[Float]] = []
-    private var echoIndex = 0
 
     private static let filterUpdateFrames = 32
     private static let filterStepDb: Float = 0.05
     private static let shelfSlope: Float = 0.707
     private static let cutoffStep: Float = 0.005
-    private static let maxEchoSeconds = 1.6
-    private static let echoFeedback: Float = 0.54
 
     private static let ticksToSeconds: Double = {
         var info = mach_timebase_info_data_t()
@@ -96,9 +92,6 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
         let count = max(channels, 2)
         shelves = Array(repeating: BiquadFilter(), count: count)
         sweeps = Array(repeating: PassFilter(), count: count)
-        let cap = max(Int(sampleRate * Self.maxEchoSeconds), 4_096)
-        echoBuffers = Array(repeating: [Float](repeating: 0, count: cap), count: count)
-        echoIndex = 0
         shelfDb = .nan
         sweepSetting = nil
     }
@@ -145,12 +138,6 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
         let bass = automation.spec.bassSwap
         let sweep = automation.spec.filter.affects(automation.role)
         let channelCount = min(buffers.count, min(shelves.count, sweeps.count))
-        let echoBeatMs = automation.role == .outgoing ? (automation.spec.echoOutBeatMs ?? 0) : 0
-        let echoCap = echoBuffers.first?.count ?? 0
-        let echoDelaySamples = echoBeatMs > 80 && echoCap > 1
-            ? min(max(Int((echoBeatMs / 1000.0) * Double(sampleRate)), 1), echoCap)
-            : 0
-        let echoCatchMs = Double(automation.spec.echoOutCatchAt ?? 0.14) * Double(automation.durationMs) + Double(automation.leadInMs)
 
         for i in 0..<frames {
             let frame = ts.mSampleTime + Double(i) - start
@@ -160,21 +147,6 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
                 if bass { updateShelves(automation.bassDbAt(ms)) }
                 if sweep { updateSweeps(automation.filterAt(ms)) }
             }
-            let dryWeight: Float
-            let echoActive: Bool
-            if echoDelaySamples > 0 {
-                echoActive = true
-                if ms < echoCatchMs {
-                    dryWeight = 1
-                } else {
-                    let fade = Float((ms - echoCatchMs) / 40.0).clamped(0, 1)
-                    dryWeight = 1 - fade
-                }
-            } else {
-                echoActive = false
-                dryWeight = 1
-            }
-
             for channel in 0..<buffers.count {
                 guard let data = buffers[channel].mData?.assumingMemoryBound(to: Float.self) else { continue }
                 var x = data[i]
@@ -182,20 +154,7 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
                     if sweep { x = sweeps[channel].process(x) }
                     if bass { x = shelves[channel].process(x) }
                 }
-                if echoActive && channel < echoBuffers.count {
-                    if ms < echoCatchMs {
-                        echoBuffers[channel][echoIndex] = x
-                    } else {
-                        let delayed = echoBuffers[channel][echoIndex]
-                        echoBuffers[channel][echoIndex] = x * dryWeight + delayed * Self.echoFeedback
-                        x = x * dryWeight + delayed * 0.90
-                    }
-                }
                 data[i] = x * gain
-            }
-            if echoDelaySamples > 0 {
-                echoIndex += 1
-                if echoIndex >= echoDelaySamples { echoIndex = 0 }
             }
         }
 
@@ -215,10 +174,6 @@ final class TransitionStageKernel: RenderKernel, @unchecked Sendable {
     private func resetFilters() {
         for i in shelves.indices { shelves[i].reset() }
         for i in sweeps.indices { sweeps[i].reset() }
-        for i in echoBuffers.indices {
-            echoBuffers[i].withUnsafeMutableBufferPointer { $0.update(repeating: 0) }
-        }
-        echoIndex = 0
         shelfDb = .nan
         sweepSetting = nil
     }

@@ -1351,7 +1351,6 @@ private struct PlayerWidgetStatusSettings: View {
 }
 
 private enum TransitionStyleOption: String, CaseIterable, Identifiable {
-    case smartBlend
     case crossfade
     case bassSwap
 
@@ -1359,7 +1358,6 @@ private enum TransitionStyleOption: String, CaseIterable, Identifiable {
 
     var preset: TransitionPreset {
         switch self {
-        case .smartBlend: .blend
         case .crossfade: .fade
         case .bassSwap: .bassSwap
         }
@@ -1367,7 +1365,6 @@ private enum TransitionStyleOption: String, CaseIterable, Identifiable {
 
     var titleKey: String {
         switch self {
-        case .smartBlend: "Smart Blend"
         case .crossfade: "Crossfade"
         case .bassSwap: "Bass Swap"
         }
@@ -1375,7 +1372,6 @@ private enum TransitionStyleOption: String, CaseIterable, Identifiable {
 
     var descriptionKey: String {
         switch self {
-        case .smartBlend: "Smooth DJ-style overlap with bass swap and filter sweeps between tracks."
         case .crossfade: "Simple song transitions from one to the next for a set duration."
         case .bassSwap: "Swaps low frequencies cleanly at the midpoint so beats don't clash."
         }
@@ -1384,7 +1380,6 @@ private enum TransitionStyleOption: String, CaseIterable, Identifiable {
     static func matching(_ spec: TransitionSpec?) -> TransitionStyleOption {
         guard let spec else { return .crossfade }
         switch spec.preset {
-        case .blend: return .smartBlend
         case .bassSwap: return .bassSwap
         default: return .crossfade
         }
@@ -1478,7 +1473,7 @@ struct PlaybackSettingsView: View {
         Binding(get: { transitions.config.global.defaultChoice.specOrNil != nil }, set: { enabled in
             var global = transitions.config.global
             if enabled {
-                if global.defaultChoice.specOrNil == nil { global.defaultChoice = .custom(TransitionSpec.preset(.blend)) }
+                if global.defaultChoice.specOrNil == nil { global.defaultChoice = .custom(TransitionSpec.preset(.fade)) }
             } else { global.defaultChoice = .off }
             transitions.setGlobal(global)
         })

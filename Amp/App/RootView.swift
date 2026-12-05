@@ -569,8 +569,8 @@ struct SongDetailsSheet: View {
                 let range = centerStart..<min(current.durationMs, centerStart + windowMs)
                 if let slice = await TransitionAnalysisStore.shared.slice(url: current.url, range: range, bins: 1_000),
                    !Task.isCancelled,
-                   let pulse = SmartBlendAutoMix.detectPulse(slice: slice, isOutgoing: false, hintBpm: nil) {
-                    detectedBpm = Int((60_000.0 / pulse.periodMs).rounded())
+                   let bpm = AudioTempoDetector.detectBpm(slice: slice) {
+                    detectedBpm = bpm
                 }
                 isDetectingBpm = false
             }
