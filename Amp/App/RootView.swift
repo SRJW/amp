@@ -470,7 +470,9 @@ struct SongDetailsSheet: View {
     @State private var analysisFailed = false
     @State private var detectedBpm: Int?
     @State private var isDetectingBpm = false
-    @State private var editingTags = false
+    @State private var embeddedLyrics: String?
+    @State private var showFullLyrics = false
+    @State private var isEditing = false
 
     private var liveSong: Song {
         library.songs.first(where: { $0.id == song.id }) ?? song
@@ -486,75 +488,99 @@ struct SongDetailsSheet: View {
     var body: some View {
         let current = liveSong
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: Spacing.md) {
-                        SongArtworkView(song: current, maxPixels: 300)
-                            .frame(width: 80, height: 80)
-                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(current.title).font(.headline).foregroundStyle(palette.onSurface)
-                            Text(current.artist).foregroundStyle(palette.onSurfaceVariant)
+            if isEditing {
+                EditTagsSheet(song: current, embedded: true) {
+                    isEditing = false
+                }
+            } else {
+                List {
+                    Section {
+                        HStack(spacing: Spacing.md) {
+                            SongArtworkView(song: current, maxPixels: 300)
+                                .frame(width: 80, height: 80)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(current.title).font(.headline).foregroundStyle(palette.onSurface)
+                                Text(current.artist).foregroundStyle(palette.onSurfaceVariant)
+                            }
                         }
-                    }
-                    Button {
-                        editingTags = true
-                    } label: {
-                        Label(L("Edit tags"), systemImage: "pencil")
-                            .foregroundStyle(palette.primary)
-                    }
-                    Button {
-                        dismiss()
-                        libraryActions.fixTags([current])
-                    } label: {
-                        Label(L("Fix tags online"), systemImage: "wand.and.stars")
-                            .foregroundStyle(palette.primary)
-                    }
-                }.toolSectionAppearance()
+                        Button {
+                            dismiss()
+                            libraryActions.fixTags([current])
+                        } label: {
+                            Label(L("Fix tags online"), systemImage: "wand.and.stars")
+                                .foregroundStyle(palette.primary)
+                        }
+                    }.toolSectionAppearance()
 
-                AudioAnalysisSections(
-                    song: current,
-                    externalResult: analysisResult,
-                    externalProgress: analysisProgress,
-                    externalFailed: analysisFailed
-                )
+                    AudioAnalysisSections(
+                        song: current,
+                        externalResult: analysisResult,
+                        externalProgress: analysisProgress,
+                        externalFailed: analysisFailed
+                    )
 
-                Section(L("Tags")) {
-                    row(L("Album"), current.album)
-                    row(L("Track"), current.trackNumber > 0 ? "\(current.trackNumber)" : nil)
-                    row(L("Disc"), current.discNumber > 0 ? "\(current.discNumber)" : nil)
-                    row(L("Year"), current.year > 0 ? "\(current.year)" : nil)
-                    row(L("Genre"), current.genre)
-                    if let tagBpm = current.bpm {
-                        row("BPM", "\(tagBpm) BPM")
-                    } else if let detectedBpm {
-                        row("BPM", "~\(detectedBpm) BPM (\(L("detected")))")
-                    } else if isDetectingBpm {
-                        row("BPM", L("Analyzing…"))
+                    Section(L("Tags")) {
+                        row(L("Album"), current.album)
+                        row(L("Track"), current.trackNumber > 0 ? "\(current.trackNumber)" : nil)
+                        row(L("Disc"), current.discNumber > 0 ? "\(current.discNumber)" : nil)
+                        row(L("Year"), current.year > 0 ? "\(current.year)" : nil)
+                        row(L("Genre"), current.genre)
+                        if let tagBpm = current.bpm {
+                            row("BPM", "\(tagBpm) BPM")
+                        } else if let detectedBpm {
+                            row("BPM", "~\(detectedBpm) BPM (\(L("detected")))")
+                        } else if isDetectingBpm {
+                            row("BPM", L("Analyzing…"))
+                        }
+                        row(L("Composer"), current.composer)
+                    }.toolSectionAppearance()
+
+                    if let lyricsText = embeddedLyrics?.nonBlank {
+                        Section(L("Lyrics")) {
+                            Text(lyricsText)
+                                .font(.callout)
+                                .foregroundStyle(palette.onSurface)
+                                .lineLimit(showFullLyrics ? nil : 8)
+                                .textSelection(.enabled)
+                            if lyricsText.components(separatedBy: .newlines).count > 8 || lyricsText.count > 320 {
+                                Button(showFullLyrics ? L("Show less") : L("Show full lyrics")) {
+                                    showFullLyrics.toggle()
+                                }
+                                .foregroundStyle(palette.primary)
+                            }
+                        }.toolSectionAppearance()
                     }
-                    row(L("Composer"), current.composer)
-                }.toolSectionAppearance()
-                Section(L("File")) {
-                    row(L("Duration"), formatDuration(current.durationMs))
-                    row(L("Format"), current.codec)
-                    row(L("Sample rate"), current.sampleRate > 0 ? String(format: "%.1f kHz", Double(current.sampleRate) / 1000) : nil)
-                    row(L("Bit rate"), current.bitrate > 0 ? "\(current.bitrate / 1000) kbps" : nil)
-                    row(L("Channels"), current.channels > 0 ? "\(current.channels)" : nil)
-                    row(L("Size"), current.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: current.fileSize, countStyle: .file) : nil)
-                    row(L("Path"), current.path)
-                }.toolSectionAppearance()
-            }
-            .modifier(ToolPageAppearance())
-            .navigationTitle(L("Info & tags"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L("Done")) { dismiss() }
+
+                    Section(L("File")) {
+                        row(L("Duration"), formatDuration(current.durationMs))
+                        row(L("Format"), current.codec)
+                        row(L("Sample rate"), current.sampleRate > 0 ? String(format: "%.1f kHz", Double(current.sampleRate) / 1000) : nil)
+                        row(L("Bit rate"), current.bitrate > 0 ? "\(current.bitrate / 1000) kbps" : nil)
+                        row(L("Channels"), current.channels > 0 ? "\(current.channels)" : nil)
+                        row(L("Size"), current.fileSize > 0 ? ByteCountFormatter.string(fromByteCount: current.fileSize, countStyle: .file) : nil)
+                        row(L("Path"), current.path)
+                    }.toolSectionAppearance()
+                }
+                .modifier(ToolPageAppearance())
+                .navigationTitle(L("Info & tags"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L("Edit")) { isEditing = true }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(L("Done")) { dismiss() }
+                    }
                 }
             }
-            .navigationDestination(isPresented: $editingTags) {
-                // Pushed in the same sheet so one swipe down closes everything.
-                EditTagsSheet(song: current, embedded: true)
+        }
+        .task(id: isEditing) {
+            guard !isEditing else { return }
+            let url = current.url
+            let tags = await Task.detached(priority: .utility) { TagReader.read(url) }.value
+            if !Task.isCancelled {
+                embeddedLyrics = tags.lyrics?.nonBlank
             }
         }
         .task(id: song.id) {

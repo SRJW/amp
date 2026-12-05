@@ -13,6 +13,7 @@ struct EditTagsSheet: View {
     var proposedRequest: TagWriteRequest? = nil
     /// True when pushed inside another sheet's NavigationStack: uses the back button instead of Cancel.
     var embedded = false
+    var onFinished: (() -> Void)? = nil
     @Environment(FixTagsStore.self) private var fixTags
     @Environment(ArtworkFetcherStore.self) private var artworkStore
     @Environment(LibraryStore.self) private var library
@@ -24,6 +25,7 @@ struct EditTagsSheet: View {
     @State private var year = ""
     @State private var genre = ""
     @State private var bpm = ""
+    @State private var lyrics = ""
     @State private var trackNumber = ""
     @State private var discNumber = ""
     @State private var existingArtwork: UIImage?
@@ -89,6 +91,16 @@ struct EditTagsSheet: View {
             if let error {
                 Section { Text(error).foregroundStyle(.red).font(.footnote) }
             }
+            if queueItemID == nil {
+                Section {
+                    TextEditor(text: $lyrics)
+                        .frame(minHeight: 130)
+                } header: {
+                    Text(L("Lyrics"))
+                } footer: {
+                    Text(L("Embedded lyrics stored inside the audio file (plain text or synced .lrc timestamps)."))
+                }
+            }
             Section {
                 Button {
                     Task { await search() }
@@ -119,7 +131,9 @@ struct EditTagsSheet: View {
         .navigationTitle(queueItemID == nil ? L("Edit tags") : "Enter remaining tags")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !embedded {
+            if let onFinished {
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { onFinished() } }
+            } else if !embedded {
                 ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
             }
             ToolbarItem(placement: .confirmationAction) {
@@ -323,6 +337,7 @@ struct EditTagsSheet: View {
         year = preview.dateText ?? ""
         genre = Genres.join(preview.genres) ?? ""
         bpm = preview.bpmText ?? ""
+        lyrics = preview.lyrics ?? ""
         trackNumber = preview.trackNumber.map(String.init) ?? ""
         discNumber = preview.discNumber.map(String.init) ?? ""
         if let proposedArt = proposedRequest?.artwork {
@@ -362,6 +377,9 @@ struct EditTagsSheet: View {
         if editableFields.contains(.bpm), let value = changed(bpm, original.bpmText) {
             guard let tempo = Int(value), plausibleBpm.contains(tempo) else { return nil }
             request.bpm = tempo
+        }
+        if queueItemID == nil, let value = changed(lyrics, original.lyrics) {
+            request.lyrics = value
         }
         if let pickedArtworkData {
             request.artwork = pickedArtworkData
@@ -410,7 +428,11 @@ struct EditTagsSheet: View {
                 ArtworkLoader.shared.forget(path: url.path)
                 library.scan()
             }
-            dismiss()
+            if let onFinished {
+                onFinished()
+            } else {
+                dismiss()
+            }
         } catch {
             self.error = error.localizedDescription
         }
