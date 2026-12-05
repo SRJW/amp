@@ -48,7 +48,10 @@ final class LibraryDatabase: @unchecked Sendable {
         }
         if db.userVersion < 4 {
             try db.transaction {
-                try db.execute("ALTER TABLE songs ADD COLUMN bit_depth INTEGER NOT NULL DEFAULT 0")
+                let columns = try db.query("PRAGMA table_info(songs)") { $0.string("name") }
+                if !columns.contains("bit_depth") {
+                    try db.execute("ALTER TABLE songs ADD COLUMN bit_depth INTEGER NOT NULL DEFAULT 0")
+                }
                 try db.execute("PRAGMA user_version = 4")
             }
         }

@@ -1,26 +1,22 @@
 {
   "new": [
     {
-      "symbol": "circle.fill",
-      "text": "Solid color is now available in Player artwork & background → Blur style."
+      "symbol": "waveform",
+      "text": "24-bit badge is now shown in song rows when a lossless track is 24-bit."
+    },
+    {
+      "symbol": "metronome",
+      "text": "Info & tags now estimates BPM automatically when no BPM tag is embedded."
     }
   ],
   "fixes": [
     {
-      "symbol": "magnifyingglass",
-      "text": "Search opens and closes with a smooth header transition."
+      "symbol": "play.circle",
+      "text": "Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch."
     },
     {
-      "symbol": "line.3.horizontal.decrease",
-      "text": "Songs keeps your filters when you change screens."
-    },
-    {
-      "symbol": "arrow.down.circle",
-      "text": "Release downloads and automatic update notices in Library are restored."
-    },
-    {
-      "symbol": "rectangle.compress.vertical",
-      "text": "This card is smaller and shows only changes in this version."
+      "symbol": "wifi",
+      "text": "Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
     }
   ]
 }

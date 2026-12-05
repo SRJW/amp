@@ -55,23 +55,54 @@ if ! release_id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq '.id' 2>/dev/n
     --jq ".[] | select(.tag_name == \"$tag\") | .id")
 fi
 if [ -z "$release_id" ]; then
-  python3 - "$temporary/release.json" <<'PY'
-import json, os, subprocess, sys
+  prev_tag=$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name' 2>/dev/null || true)
+  if [ -n "$prev_tag" ] && [ "$prev_tag" != "$tag" ]; then
+    git fetch --no-tags --depth=30 origin "refs/tags/$prev_tag:refs/tags/$prev_tag" >/dev/null 2>&1 || true
+  fi
+  PREV_RELEASE_TAG="$prev_tag" python3 - "$temporary/release.json" <<'PY'
+import json, os, re, subprocess, sys
 number = os.environ['IPA_BUILD_NUMBER']
 source = os.environ['IPA_SOURCE_SHA']
+prev_tag = os.environ.get('PREV_RELEASE_TAG', '').strip()
 body = 'amp v1.1.' + number + '\n'
-try:
-    payload = subprocess.check_output(['git', 'show', source + ':Amp/Resources/ReleaseNotes.json'],
-                                      stderr=subprocess.DEVNULL, text=True)
-except subprocess.CalledProcessError:
-    # Older artifacts predate the version-specific notes resource.
-    payload = None
-if payload is not None:
-    notes = json.loads(payload)
-    for key, title in [('new', 'Novedades'), ('fixes', 'Correcciones')]:
-        entries = notes[key]
-        if entries:
-            body += '\n**' + title + '**\n\n' + '\n'.join('- ' + entry['text'] for entry in entries) + '\n'
+
+new_items = []
+fix_items = []
+if prev_tag:
+    try:
+        log_out = subprocess.check_output(
+            ['git', 'log', f'{prev_tag}..{source}', '--pretty=format:%s'],
+            stderr=subprocess.DEVNULL, text=True
+        )
+        for line in log_out.splitlines():
+            msg = line.strip()
+            if not msg or '[skip ci]' in msg or msg.startswith('Update amp installer source') or msg.startswith('Add files via upload'):
+                continue
+            lower = msg.lower()
+            if lower.startswith(('fix', 'remove', 'clean', 'revert', 'bypass')):
+                fix_items.append(msg)
+            else:
+                new_items.append(msg)
+    except subprocess.CalledProcessError:
+        pass
+
+if new_items or fix_items:
+    if new_items:
+        body += '\n**Novedades**\n\n' + '\n'.join('- ' + item for item in new_items) + '\n'
+    if fix_items:
+        body += '\n**Correcciones**\n\n' + '\n'.join('- ' + item for item in fix_items) + '\n'
+else:
+    try:
+        payload = subprocess.check_output(['git', 'show', source + ':Amp/Resources/ReleaseNotes.json'],
+                                          stderr=subprocess.DEVNULL, text=True)
+    except subprocess.CalledProcessError:
+        payload = None
+    if payload is not None:
+        notes = json.loads(payload)
+        for key, title in [('new', 'Novedades'), ('fixes', 'Correcciones')]:
+            entries = notes[key]
+            if entries:
+                body += '\n**' + title + '**\n\n' + '\n'.join('- ' + entry['text'] for entry in entries) + '\n'
 body += ('\nRe-sign before installing, preserving the same authorized App Group for the app and widget. '
          'Signing requests do not grant provisioning permissions.\n\nSource: ' + source + '.')
 if os.environ.get('NATIVE_CHECKS_RESULT') == 'success':
