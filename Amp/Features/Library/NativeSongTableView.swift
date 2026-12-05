@@ -1016,17 +1016,14 @@ func makeAppleMusicSongMenu(song: Song, actions: SongActions) -> UIMenu {
     }
 
     var infoChildren: [UIAction] = []
-    if let view = actions.viewDetails {
-        infoChildren.append(UIAction(title: L("View metadata"), image: UIImage(systemName: "info.circle")) { _ in view(song) })
-    }
-    if let edit = actions.editTags {
-        infoChildren.append(UIAction(title: L("Edit tags"), image: UIImage(systemName: "pencil")) { _ in edit(song) })
+    if let view = actions.viewDetails ?? actions.editTags {
+        infoChildren.append(UIAction(title: L("Info & tags"), image: UIImage(systemName: "info.circle")) { _ in view(song) })
     }
     if let fix = actions.fixTags {
         infoChildren.append(UIAction(title: L("Fix tags online"), image: UIImage(systemName: "wand.and.stars")) { _ in fix(song) })
     }
     if !infoChildren.isEmpty {
-        sections.append(UIMenu(title: L("Info & tags"), image: UIImage(systemName: "info.circle"), children: infoChildren))
+        sections.append(UIMenu(title: "", options: .displayInline, children: infoChildren))
     }
 
     var destructive: [UIAction] = []

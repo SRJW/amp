@@ -66,18 +66,13 @@ struct SongActionItems: View {
             }
         }
         if hasInfoMenu {
-            Menu {
-                if let view = actions.viewDetails {
-                    Button { view(song) } label: { Label(L("View metadata"), systemImage: "info.circle") }
-                }
-                if let edit = actions.editTags {
-                    Button { edit(song) } label: { Label(L("Edit tags"), systemImage: "pencil") }
+            Section {
+                if let view = actions.viewDetails ?? actions.editTags {
+                    Button { view(song) } label: { Label(L("Info & tags"), systemImage: "info.circle") }
                 }
                 if let fix = actions.fixTags {
                     Button { fix(song) } label: { Label(L("Fix tags online"), systemImage: "wand.and.stars") }
                 }
-            } label: {
-                Label(L("Info & tags"), systemImage: "info.circle")
             }
         }
         if actions.removeFromPlaylist != nil || actions.deleteFromDevice != nil {
