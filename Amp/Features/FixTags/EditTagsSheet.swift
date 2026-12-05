@@ -27,6 +27,7 @@ struct EditTagsSheet: View {
     @State private var trackNumber = ""
     @State private var discNumber = ""
     @State private var existingArtwork: UIImage?
+    @State private var existingArtworkData: Data?
     @State private var pickedArtworkData: Data?
     @State private var pickedArtworkPreview: UIImage?
     @State private var existingArtworkInfo: String?
@@ -34,6 +35,7 @@ struct EditTagsSheet: View {
     @State private var removeArtwork = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var importingImageFile = false
+    @State private var exportingArtwork = false
     @State private var showsOnlineArtwork = false
     @State private var candidates: [MetadataCandidate] = []
     @State private var searching = false
@@ -45,6 +47,11 @@ struct EditTagsSheet: View {
     private var displayedArtwork: UIImage? {
         if removeArtwork { return nil }
         return pickedArtworkPreview ?? existingArtwork
+    }
+
+    private var displayedArtworkData: Data? {
+        if removeArtwork { return nil }
+        return pickedArtworkData ?? existingArtworkData
     }
 
     var body: some View {
@@ -152,6 +159,16 @@ struct EditTagsSheet: View {
                 }
             }
         }
+        .fileExporter(
+            isPresented: $exportingArtwork,
+            document: ExportedArtworkDocument(data: displayedArtworkData ?? Data()),
+            contentType: Self.artworkContentType(for: displayedArtworkData),
+            defaultFilename: Self.exportArtworkFilename(title: title.nonBlank ?? song.title, data: displayedArtworkData)
+        ) { result in
+            if case .failure(let err) = result, (err as NSError).code != NSUserCancelledError {
+                self.error = err.localizedDescription
+            }
+        }
         .navigationDestination(isPresented: $showsOnlineArtwork) {
             let candidateAlbum = album.nonBlank ?? (isUsableTag(song.album) ? song.album : nil) ?? title.nonBlank ?? song.title
             SongOnlineArtworkSheet(
@@ -240,6 +257,13 @@ struct EditTagsSheet: View {
                     removeArtwork = false
                 }
             }
+            if displayedArtworkData != nil {
+                Button {
+                    exportingArtwork = true
+                } label: {
+                    Label(L("Save cover"), systemImage: "square.and.arrow.down")
+                }
+            }
         }
     }
 
@@ -265,18 +289,33 @@ struct EditTagsSheet: View {
         return "\(w) × \(h) · \(size)"
     }
 
+    nonisolated private static func artworkContentType(for data: Data?) -> UTType {
+        guard let data, data.count >= 4 else { return .jpeg }
+        let bytes = [UInt8](data.prefix(4))
+        if bytes == [0x89, 0x50, 0x4E, 0x47] { return .png }
+        return .jpeg
+    }
+
+    nonisolated private static func exportArtworkFilename(title: String, data: Data?) -> String {
+        let ext = artworkContentType(for: data) == .png ? "png" : "jpg"
+        let cleaned = title.replacingOccurrences(of: "/", with: "-").trimmed
+        let base = cleaned.isEmpty ? "Cover" : "\(cleaned) - Cover"
+        return "\(base).\(ext)"
+    }
+
     private func load() async {
         let url = song.url
-        let loaded = await Task.detached(priority: .utility) { () -> (FileTags, UIImage?, String?) in
+        let loaded = await Task.detached(priority: .utility) { () -> (FileTags, UIImage?, Data?, String?) in
             let tags = TagReader.read(url)
             let data = TagReader.artwork(url)
             let art = data.flatMap { ArtworkImageFacts.thumbnail($0, maxPixels: 400) }.map { UIImage(cgImage: $0) }
-            return (tags, art, data.flatMap(Self.artworkSummary))
+            return (tags, art, data, data.flatMap(Self.artworkSummary))
         }.value
         guard !Task.isCancelled else { return }
         original = loaded.0
         existingArtwork = loaded.1
-        existingArtworkInfo = loaded.2
+        existingArtworkData = loaded.2
+        existingArtworkInfo = loaded.3
         let preview = MetadataCompleteness.applying(proposedRequest, to: loaded.0)
         title = preview.title ?? song.title
         artist = preview.artist ?? ""
@@ -503,5 +542,22 @@ private struct SongOnlineArtworkSheet: View {
         } catch {
             errorMessage = L("The full image could not be verified. Try another image.")
         }
+    }
+}
+
+private struct ExportedArtworkDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.jpeg, .png, .image] }
+    let data: Data
+
+    init(data: Data) {
+        self.data = data
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }

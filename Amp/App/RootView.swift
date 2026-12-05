@@ -548,9 +548,6 @@ struct SongDetailsSheet: View {
             .navigationTitle(L("Info & tags"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L("Edit tags")) { editingTags = true }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(L("Done")) { dismiss() }
                 }
