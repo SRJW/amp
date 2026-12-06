@@ -158,6 +158,26 @@ final class AppRouter {
         if reselecting { scrollToTopRequests[target, default: 0] += 1 }
     }
 
+    /// Dismisses Now Playing / overlays and reliably navigates the Library NavigationStack to [route].
+    func navigateFromPlayer(to route: Route) {
+        presentedTool = nil
+        showsSearch = false
+        showsLyrics = false
+        showsNowPlaying = false
+        section = .library
+        let hadExistingPath = !(paths[.library]?.isEmpty ?? true)
+        if hadExistingPath {
+            paths[.library] = NavigationPath()
+            Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self else { return }
+                self.paths[.library] = NavigationPath([route])
+            }
+        } else {
+            paths[.library] = NavigationPath([route])
+        }
+    }
+
     func binding(for section: LibrarySection) -> Binding<NavigationPath> {
         Binding(get: { self.paths[section] ?? NavigationPath() }, set: { self.paths[section] = $0 })
     }
@@ -249,15 +269,11 @@ final class AppRouter {
             share: { [weak self] song in self?.share(song, actions: actions) },
             goToAlbum: { [weak self] song in
                 guard let self, song.albumId != 0 else { return }
-                self.presentedTool = nil
-                self.showsNowPlaying = false
-                self.open(.album(song.albumId))
+                self.navigateFromPlayer(to: .album(song.albumId))
             },
             goToArtist: { [weak self] song in
                 guard let self, song.artistId != 0 else { return }
-                self.presentedTool = nil
-                self.showsNowPlaying = false
-                self.open(.artist(song.artistId))
+                self.navigateFromPlayer(to: .artist(song.artistId))
             },
             viewDetails: { [weak self] song in self?.songForDetails = song },
             editTags: { [weak self] song in self?.songForTagEdit = song },

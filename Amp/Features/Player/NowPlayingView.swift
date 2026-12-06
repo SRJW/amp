@@ -317,9 +317,7 @@ struct NowPlayingView: View {
         Menu {
             Button {
                 if canOpenAlbum {
-                    close()
-                    router.select(.library)
-                    router.open(.album(song.albumId))
+                    router.navigateFromPlayer(to: .album(song.albumId))
                 } else {
                     reveal(song, album: true)
                 }
@@ -334,9 +332,7 @@ struct NowPlayingView: View {
             if canOpenArtist || !song.artist.isBlank {
                 Button {
                     if canOpenArtist {
-                        close()
-                        router.select(.library)
-                        router.open(.artist(song.artistId))
+                        router.navigateFromPlayer(to: .artist(song.artistId))
                     } else {
                         reveal(song, album: false)
                     }
@@ -450,9 +446,7 @@ struct NowPlayingView: View {
         case .goToAlbum:
             ToggleIcon(systemImage: "square.stack", active: false, iconWidth: iconWidth) {
                 guard song.albumId != 0, library.album(song.albumId) != nil else { return }
-                close()
-                router.select(.library)
-                router.open(.album(song.albumId))
+                router.navigateFromPlayer(to: .album(song.albumId))
             }
             .disabled(song.albumId == 0 || library.album(song.albumId) == nil)
             .opacity(song.albumId != 0 && library.album(song.albumId) != nil ? 1 : 0.4)
@@ -460,9 +454,7 @@ struct NowPlayingView: View {
         case .goToArtist:
             ToggleIcon(systemImage: "music.mic", active: false, iconWidth: iconWidth) {
                 guard song.artistId != 0, library.artist(song.artistId) != nil else { return }
-                close()
-                router.select(.library)
-                router.open(.artist(song.artistId))
+                router.navigateFromPlayer(to: .artist(song.artistId))
             }
             .disabled(song.artistId == 0 || library.artist(song.artistId) == nil)
             .opacity(song.artistId != 0 && library.artist(song.artistId) != nil ? 1 : 0.4)
