@@ -312,12 +312,24 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private func artistAlbumMenu(_ song: Song) -> some View {
-        let canOpenAlbum = song.albumId != 0 && library.album(song.albumId) != nil
-        let canOpenArtist = song.artistId != 0 && library.artist(song.artistId) != nil
+        let targetAlbumId: Int64? = {
+            if song.albumId != 0, library.album(song.albumId) != nil { return song.albumId }
+            if !song.album.isBlank {
+                return library.albums.first { $0.title.caseInsensitiveCompare(song.album) == .orderedSame }?.id
+            }
+            return nil
+        }()
+        let targetArtistId: Int64? = {
+            if song.artistId != 0, library.artist(song.artistId) != nil { return song.artistId }
+            if !song.artist.isBlank {
+                return library.artists.first { $0.name.caseInsensitiveCompare(song.artist) == .orderedSame }?.id
+            }
+            return nil
+        }()
         Menu {
             Button {
-                if canOpenAlbum {
-                    router.navigateFromPlayer(to: .album(song.albumId))
+                if let albumId = targetAlbumId {
+                    router.navigateFromPlayer(to: .album(albumId))
                 } else {
                     reveal(song, album: true)
                 }
@@ -329,10 +341,10 @@ struct NowPlayingView: View {
                 Image(systemName: "square.stack")
             }
 
-            if canOpenArtist || !song.artist.isBlank {
+            if targetArtistId != nil || !song.artist.isBlank {
                 Button {
-                    if canOpenArtist {
-                        router.navigateFromPlayer(to: .artist(song.artistId))
+                    if let artistId = targetArtistId {
+                        router.navigateFromPlayer(to: .artist(artistId))
                     } else {
                         reveal(song, album: false)
                     }

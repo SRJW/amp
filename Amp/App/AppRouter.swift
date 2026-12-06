@@ -160,22 +160,16 @@ final class AppRouter {
 
     /// Dismisses Now Playing / overlays and reliably navigates the Library NavigationStack to [route].
     func navigateFromPlayer(to route: Route) {
-        presentedTool = nil
-        showsSearch = false
-        showsLyrics = false
-        showsNowPlaying = false
-        section = .library
-        let hadExistingPath = !(paths[.library]?.isEmpty ?? true)
-        if hadExistingPath {
-            paths[.library] = NavigationPath()
-            Task { @MainActor [weak self] in
-                await Task.yield()
-                guard let self else { return }
-                self.paths[.library] = NavigationPath([route])
-            }
-        } else {
+        var noAnim = Transaction(animation: nil)
+        noAnim.disablesAnimations = true
+        withTransaction(noAnim) {
+            presentedTool = nil
+            showsSearch = false
+            showsLyrics = false
+            section = .library
             paths[.library] = NavigationPath([route])
         }
+        showsNowPlaying = false
     }
 
     func binding(for section: LibrarySection) -> Binding<NavigationPath> {
