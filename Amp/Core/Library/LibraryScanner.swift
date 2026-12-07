@@ -115,7 +115,8 @@ final class LibraryScanner: @unchecked Sendable {
             if let existing = stored[id], existing.song.dateModified == file.modified, existing.song.fileSize == file.size,
                existing.song.path == file.path,
                existing.song.codec != nil, existing.song.codec != "AAC/ALAC",
-               !(existing.song.isLossless && existing.song.bitDepth == 0) {
+               !(existing.song.isLossless && existing.song.bitDepth == 0),
+               !(existing.song.artistId == 0 && ManualArtistAliases.artistNames[CreditText.canonicalKey(existing.song.artist)] != nil) {
                 scanned.append(existing)
             } else {
                 var fresh = Self.read(file, id: id)

@@ -47,6 +47,20 @@ enum ManualArtistAliases {
     private static let approved: [(creditText: String, artistName: String)] = [
         // Approved 2026-10-04: the files' tag writes this artist as "Tyler/ The Creator".
         ("Tyler/ The Creator", "Tyler, The Creator"),
+        ("Earth, Wind & Fire", "Earth, Wind & Fire"),
+        ("Crosby, Stills & Nash", "Crosby, Stills & Nash"),
+        ("Crosby, Stills, Nash & Young", "Crosby, Stills, Nash & Young"),
+        ("Emerson, Lake & Palmer", "Emerson, Lake & Palmer"),
+        ("Blood, Sweat & Tears", "Blood, Sweat & Tears"),
+        ("Peter, Paul & Mary", "Peter, Paul & Mary"),
+        ("Kool & The Gang", "Kool & The Gang"),
+        ("Hall & Oates", "Hall & Oates"),
+        ("Simon & Garfunkel", "Simon & Garfunkel"),
+        ("Sly & The Family Stone", "Sly & The Family Stone"),
+        ("Tom Petty & The Heartbreakers", "Tom Petty & The Heartbreakers"),
+        ("Huey Lewis & The News", "Huey Lewis & The News"),
+        ("Above & Beyond", "Above & Beyond"),
+        ("Chase & Status", "Chase & Status"),
     ]
 
     /// Alias credit key → canonical artist key.

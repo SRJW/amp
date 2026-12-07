@@ -322,7 +322,13 @@ struct NowPlayingView: View {
         let targetArtistId: Int64? = {
             if song.artistId != 0, library.artist(song.artistId) != nil { return song.artistId }
             if !song.artist.isBlank {
-                return library.artists.first { $0.name.caseInsensitiveCompare(song.artist) == .orderedSame }?.id
+                if let exact = library.artists.first(where: { $0.name.caseInsensitiveCompare(song.artist) == .orderedSame }) {
+                    return exact.id
+                }
+                if let primary = PrimaryArtistExtractor.extractPrimaryArtist(song.artist),
+                   let match = library.artists.first(where: { $0.name.caseInsensitiveCompare(primary) == .orderedSame }) {
+                    return match.id
+                }
             }
             return nil
         }()
