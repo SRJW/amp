@@ -95,6 +95,7 @@ struct LyricsOptionsMenu<LabelContent: View>: View {
     var onClose: (() -> Void)? = nil
     @ViewBuilder let label: () -> LabelContent
     @Environment(LyricsStore.self) private var store
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @State private var searching = false
     @State private var timingContext: LyricsTimingContext?
     @State private var searchText = ""
@@ -130,6 +131,16 @@ struct LyricsOptionsMenu<LabelContent: View>: View {
             } label: { Label(L("Search online…"), systemImage: "magnifyingglass") }
             if let lyrics, lyrics.hasFileLyrics, lyrics.origin != .file {
                 Button { store.useFileLyrics() } label: { Label(L("Use the file's lyrics"), systemImage: "doc.text") }
+            }
+            if let settings {
+                Button {
+                    settings.lyricsTranslationEnabled.toggle()
+                } label: {
+                    Label(
+                        settings.lyricsTranslationEnabled ? L("Hide translation") : L("Translate lyrics"),
+                        systemImage: "character.bubble"
+                    )
+                }
             }
             if let onClose {
                 Divider()
@@ -187,14 +198,23 @@ private struct LyricsPanelContent: View {
     let immersive: Bool
     @Environment(LyricsStore.self) private var store
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.palette) private var palette
     @Environment(\.lyricsCompact) private var compact
+    @State private var translator = LyricsTranslationStore.shared
     @State private var searching = false
     @State private var timingContext: LyricsTimingContext?
     @State private var searchText = ""
 
     var body: some View {
         let lyrics = store.current?.songId == song.id ? store.current : nil
+        let translationEnabled = settings?.lyricsTranslationEnabled ?? false
+        let targetLang = settings?.lyricsTranslationLanguage ?? .system
+        let activeTranslations: [Int: String] = (
+            translationEnabled
+            && translator.activeSongId == song.id
+            && !translator.isSameLanguage
+        ) ? translator.translatedLines : [:]
         VStack(spacing: 0) {
             if let onExpand {
                 cardHeader(lyrics, onExpand)
@@ -232,8 +252,9 @@ private struct LyricsPanelContent: View {
                 switch parsed {
                 case .synced(let lines):
                     SyncedLyricsView(lyrics: parsed, lines: lines,
-                                     offsetMs: store.timingPreferences.offset(for: LyricsTimingContext(song: song, lyrics: lyrics)))
-                case .plain(let lines): plain(lines)
+                                     offsetMs: store.timingPreferences.offset(for: LyricsTimingContext(song: song, lyrics: lyrics)),
+                                     translations: activeTranslations)
+                case .plain(let lines): plain(lines, translations: activeTranslations)
                 }
             } else if let onExpand {
                 lookupLine(lyrics?.lookup ?? .idle, onExpand)
@@ -249,6 +270,18 @@ private struct LyricsPanelContent: View {
         .onChange(of: song.id) { _, _ in timingContext = nil }
         .onChange(of: store.current?.sourceID) { _, _ in timingContext = nil }
         .task(id: song.id) { store.shown(song) }
+        .task(id: "\(song.id)|\(translationEnabled)|\(targetLang.rawValue)|\(lyrics?.text?.hashValue ?? 0)") {
+            guard translationEnabled, let parsed = lyrics?.parsed else {
+                if !translationEnabled { translator.clear() }
+                return
+            }
+            let lyricLines: [LyricLine]
+            switch parsed {
+            case .synced(let lines): lyricLines = lines
+            case .plain(let lines): lyricLines = lines.map { LyricLine(timeMs: 0, text: $0) }
+            }
+            translator.prepare(songId: song.id, lines: lyricLines, targetLanguage: targetLang)
+        }
         .sheet(isPresented: $searching, onDismiss: { store.closeSearch() }) {
             LyricsSearchSheet(searchText: $searchText, onDismiss: { searching = false })
                 .task { if !searchText.isBlank { searchLyrics(searchText) } }
@@ -314,13 +347,20 @@ private struct LyricsPanelContent: View {
         }
     }
 
-    private func plain(_ lines: [String]) -> some View {
+    private func plain(_ lines: [String], translations: [Int: String] = [:]) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: immersive ? Spacing.md : Spacing.sm) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line.isEmpty ? " " : line)
-                        .font(compact ? .headline : (immersive ? .system(size: 24, weight: .bold) : .title3.weight(.semibold)))
-                        .foregroundStyle(immersive ? Color.white.opacity(0.92) : palette.onSurface)
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(line.isEmpty ? " " : line)
+                            .font(compact ? .headline : (immersive ? .system(size: 24, weight: .bold) : .title3.weight(.semibold)))
+                            .foregroundStyle(immersive ? Color.white.opacity(0.92) : palette.onSurface)
+                        if let translated = translations[index], !line.isEmpty {
+                            Text(translated)
+                                .font(compact ? .subheadline : (immersive ? .system(size: 16, weight: .medium) : .callout.weight(.medium)))
+                                .foregroundStyle(immersive ? palette.primary.opacity(0.88) : palette.primary.opacity(0.9))
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -482,6 +522,7 @@ struct SyncedLyricsView: View {
     let lyrics: Lyrics
     let lines: [LyricLine]
     var offsetMs: Int64 = 0
+    var translations: [Int: String] = [:]
     @Environment(PlayerController.self) private var player
     @Environment(\.palette) private var palette
     @Environment(\.lyricsCompact) private var compact
@@ -611,12 +652,28 @@ struct SyncedLyricsView: View {
         } else {
             blurRadius = 0
         }
-        return styled
-            .font(compact ? .headline : (immersive ? .system(size: 31, weight: .bold) : .title2.weight(.bold)))
-            .tracking(immersive ? -0.4 : 0)
-            .lineSpacing(immersive ? 1 : 0)
-            .blur(radius: blurRadius)
-            .scaleEffect(isCurrent || compact || immersive ? 1 : 0.96, anchor: .leading)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isCurrent)
+        let translationColor: Color = {
+            if immersive {
+                if isCurrent { return palette.primary.opacity(0.95) }
+                let opacity: Double = index == current - 1 ? 0.30 : (index == current + 1 ? 0.38 : (distance == 2 ? 0.25 : 0.18))
+                return Color.white.opacity(opacity)
+            }
+            return isCurrent ? palette.primary : palette.onSurfaceVariant.opacity(compact ? 0.8 : max(0.85 - Double(distance) * 0.14, 0.35))
+        }()
+        return VStack(alignment: .leading, spacing: compact ? 2 : 5) {
+            styled
+                .font(compact ? .headline : (immersive ? .system(size: 31, weight: .bold) : .title2.weight(.bold)))
+                .tracking(immersive ? -0.4 : 0)
+                .lineSpacing(immersive ? 1 : 0)
+            if let translated = translations[index], !line.text.isEmpty {
+                Text(translated)
+                    .font(compact ? .subheadline.weight(.medium) : (immersive ? .system(size: 18, weight: .medium) : .callout.weight(.medium)))
+                    .foregroundStyle(translationColor)
+                    .lineSpacing(immersive ? 1 : 0)
+            }
+        }
+        .blur(radius: blurRadius)
+        .scaleEffect(isCurrent || compact || immersive ? 1 : 0.96, anchor: .leading)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isCurrent)
     }
 }

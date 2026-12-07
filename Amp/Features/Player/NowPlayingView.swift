@@ -873,6 +873,7 @@ struct ExpandedLyrics: View {
     let next: () -> Void
     let onDismiss: () -> Void
     @Environment(PlayerController.self) private var player
+    @Environment(AppSettings.self) private var settings
     @Environment(\.playerReduceMotion) private var reduceMotion
     @State private var artworkPalette = ArtworkPaletteState()
     @State private var contentAppeared = false
@@ -1040,17 +1041,39 @@ struct ExpandedLyrics: View {
                             Spacer()
                         }
 
-                        Button { player.togglePlayPause() } label: {
-                            Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .contentTransition(.symbolEffect(.replace))
-                                .foregroundStyle(.white)
-                                .shadow(color: .black.opacity(0.28), radius: 6, y: 1)
-                                .frame(width: 44, height: 44, alignment: .trailing)
-                                .contentShape(Rectangle())
+                        HStack(spacing: 10) {
+                            Button {
+                                settings.lyricsTranslationEnabled.toggle()
+                            } label: {
+                                Text("文A")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(settings.lyricsTranslationEnabled ? .white : Color.white.opacity(0.75))
+                                    .padding(.horizontal, 10)
+                                    .frame(height: 32)
+                                    .background(
+                                        Capsule()
+                                            .fill(Color.white.opacity(settings.lyricsTranslationEnabled ? 0.24 : 0.10))
+                                    )
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(Color.white.opacity(settings.lyricsTranslationEnabled ? 0.45 : 0.16), lineWidth: 0.75)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L("Translate lyrics"))
+
+                            Button { player.togglePlayPause() } label: {
+                                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .contentTransition(.symbolEffect(.replace))
+                                    .foregroundStyle(.white)
+                                    .shadow(color: .black.opacity(0.28), radius: 6, y: 1)
+                                    .frame(width: 44, height: 44, alignment: .trailing)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
                     }
                     .padding(.horizontal, 26)
                     .frame(width: width)

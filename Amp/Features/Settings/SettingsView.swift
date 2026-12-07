@@ -460,6 +460,56 @@ private struct NowPlayingSettingsView: View {
                 .padding(Spacing.lg)
                 .accessibilityIdentifier("waveformMode")
             }
+            SettingsGroup(L("Lyrics")) {
+                VStack(spacing: 0) {
+                    Toggle(L("Translate lyrics"), isOn: Binding(
+                        get: { settings.lyricsTranslationEnabled },
+                        set: { settings.lyricsTranslationEnabled = $0 }
+                    ))
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.vertical, 12)
+                    Divider().padding(.leading, Spacing.lg)
+                    HStack(spacing: Spacing.md) {
+                        Text(L("Target language"))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(palette.onSurface)
+                            .lineLimit(1)
+                        Spacer(minLength: Spacing.sm)
+                        Menu {
+                            Button {
+                                settings.lyricsTranslationLanguage = .system
+                            } label: {
+                                Text(L("System default"))
+                            }
+                            ForEach(AppLanguage.supportedLanguages) { lang in
+                                Button {
+                                    settings.lyricsTranslationLanguage = lang
+                                } label: {
+                                    Text(lang.nativeName)
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(settings.lyricsTranslationLanguage == .system
+                                     ? L("System default")
+                                     : settings.lyricsTranslationLanguage.nativeName)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(palette.primary)
+                            .fixedSize(horizontal: true, vertical: false)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.vertical, 12)
+                }
+            }
+            Text(L("Songs already in the selected language are shown normally without translation."))
+                .font(.footnote)
+                .foregroundStyle(palette.onSurfaceVariant)
+                .padding(.horizontal, Spacing.lg)
+                .padding(.top, -Spacing.sm)
             SettingsGroup(L("Visualization")) {
                 SettingsLink(L("Visualizer"), subtitle: L("Style and feel of the Now Playing visualizer"), icon: "waveform", page: .visualizer)
             }

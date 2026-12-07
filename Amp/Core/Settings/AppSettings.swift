@@ -34,6 +34,10 @@ final class AppSettings {
         var favoriteArtistIds: [Int64] = []
         /// Album IDs starred as favorites from the Album page.
         var favoriteAlbumIds: [Int64] = []
+        /// Show translated lyrics below original lines when the song is in a different language.
+        var lyricsTranslationEnabled = false
+        /// Default target language for translated lyrics.
+        var lyricsTranslationLanguage: AppLanguage = .system
 
         init() {}
 
@@ -59,6 +63,8 @@ final class AppSettings {
             nowPlayingButtons = NowPlayingActionButton.normalized(decodedButtons)
             favoriteArtistIds = (try? c.decodeIfPresent([Int64].self, forKey: .favoriteArtistIds)) ?? []
             favoriteAlbumIds = (try? c.decodeIfPresent([Int64].self, forKey: .favoriteAlbumIds)) ?? []
+            lyricsTranslationEnabled = try c.decodeIfPresent(Bool.self, forKey: .lyricsTranslationEnabled) ?? false
+            lyricsTranslationLanguage = (try? c.decodeIfPresent(AppLanguage.self, forKey: .lyricsTranslationLanguage)) ?? .system
         }
     }
 
@@ -216,6 +222,16 @@ final class AppSettings {
 
     func persistNow() {
         store.saveNow(stored)
+    }
+
+    var lyricsTranslationEnabled: Bool {
+        get { stored.lyricsTranslationEnabled }
+        set { update { $0.lyricsTranslationEnabled = newValue } }
+    }
+
+    var lyricsTranslationLanguage: AppLanguage {
+        get { stored.lyricsTranslationLanguage }
+        set { update { $0.lyricsTranslationLanguage = newValue } }
     }
 
     private func update(_ change: (inout Stored) -> Void) {
