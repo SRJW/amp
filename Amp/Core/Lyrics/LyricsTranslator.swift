@@ -24,7 +24,7 @@ final class LyricsTranslationStore {
     @ObservationIgnored private var memoryCache: [String: CachedTranslation] = [:]
     @ObservationIgnored private var activeTask: Task<Void, Never>?
 
-    private static var cacheDirectory: URL {
+    nonisolated private static var cacheDirectory: URL {
         LibraryPaths.cachesFolder.appendingPathComponent("lyrics-translations", isDirectory: true)
     }
 
@@ -137,9 +137,10 @@ final class LyricsTranslationStore {
     }
 
     private func saveToDisk(_ entry: CachedTranslation, key: String) {
+        let dir = Self.cacheDirectory
         let url = diskURL(for: key)
         Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: Self.cacheDirectory, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             if let data = try? JSONEncoder().encode(entry) {
                 try? data.write(to: url, options: .atomic)
             }
