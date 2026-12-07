@@ -244,9 +244,9 @@ struct RootView: View {
     private func destination(_ route: Route) -> some View {
         Group {
             switch route {
-            case .album(let id): AlbumDetailView(albumId: id)
-            case .artist(let id): ArtistDetailView(artistId: id)
-            case .playlist(let id): PlaylistDetailView(playlistId: id)
+            case .album(let id): AlbumDetailView(albumId: id).id(id)
+            case .artist(let id): ArtistDetailView(artistId: id).id(id)
+            case .playlist(let id): PlaylistDetailView(playlistId: id).id(id)
             case .radio(let seed): RadioStationView(seed: seed)
             case .shelf(let shelf): LibraryShelfView(shelf: shelf)
             case .allSongs: AllSongsView().id(router.allSongsRevealID).navigationBarBackButtonHidden().toolbar { categoryBack }

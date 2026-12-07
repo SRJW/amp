@@ -151,7 +151,7 @@ struct AlbumDetailView: View {
                 AlbumInfoSheet(album: album, songs: songs)
             }
         }
-        .task(id: library.songs) { songs = (try? library.database.songsOfAlbum(albumId)) ?? [] }
+        .task(id: "\(albumId)-\(library.contentRevision)") { songs = (try? library.database.songsOfAlbum(albumId)) ?? [] }
         .background { AlbumPageBackground() }
         .collectionArtworkTheme(.track(library.albumCoverSong[albumId]?.url), alwaysFollowArtwork: true)
     }
@@ -764,7 +764,7 @@ struct ArtistDetailView: View {
                 .preferredColorScheme(themeScheme)
             }
         }
-        .task(id: library.songs) { load() }
+        .task(id: "\(artistId)-\(library.contentRevision)") { load() }
         .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { _ in artworkRevision += 1 }
         .task(id: "\(source.isImage)|\(source.url?.path ?? "")|\(artworkRevision)") {
             guard let url = source.url else { return }
@@ -1368,8 +1368,7 @@ struct PlaylistDetailView: View {
         } message: {
             Text("The songs stay in your library.")
         }
-        .task(id: library.playlists) { entries = (try? library.database.playlistEntries(playlistId)) ?? [] }
-        .task(id: library.songs) { entries = (try? library.database.playlistEntries(playlistId)) ?? [] }
+        .task(id: "\(playlistId)-\(library.contentRevision)") { entries = (try? library.database.playlistEntries(playlistId)) ?? [] }
     }
 
     private func playlistSongActions() -> SongActions {
