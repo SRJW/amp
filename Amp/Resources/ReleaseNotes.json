@@ -41,6 +41,10 @@
     {
       "symbol": "arrow.up.left.and.arrow.down.right",
       "text": "Fixed the end-of-flight cover size jump for non-square artwork and track switches during Now Playing open & minimize."
+    },
+    {
+      "symbol": "music.note",
+      "text": "Removed the music note icon before the song duration/details line in song lists."
     }
   ]
 }

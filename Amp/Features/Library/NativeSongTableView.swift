@@ -613,7 +613,6 @@ private final class NativeSongCell: UITableViewCell {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
     private let detailsRow = UIStackView()
-    private let noteIconView = UIImageView()
     private let detailsLabel = UILabel()
     private let heartIconView = UIImageView()
     private let moreButton = UIButton(type: .system)
@@ -683,12 +682,6 @@ private final class NativeSongCell: UITableViewCell {
         subtitleLabel.lineBreakMode = .byTruncatingTail
         subtitleLabel.numberOfLines = 1
 
-        noteIconView.image = UIImage(systemName: "music.note")
-        noteIconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 9, weight: .semibold)
-        noteIconView.contentMode = .scaleAspectFit
-        noteIconView.setContentHuggingPriority(.required, for: .horizontal)
-        noteIconView.setContentCompressionResistancePriority(.required, for: .horizontal)
-
         detailsLabel.font = .systemFont(ofSize: 11, weight: .medium)
         detailsLabel.lineBreakMode = .byTruncatingTail
         detailsLabel.numberOfLines = 1
@@ -703,7 +696,6 @@ private final class NativeSongCell: UITableViewCell {
         detailsRow.axis = .horizontal
         detailsRow.alignment = .center
         detailsRow.spacing = 4
-        detailsRow.addArrangedSubview(noteIconView)
         detailsRow.addArrangedSubview(detailsLabel)
         detailsRow.addArrangedSubview(heartIconView)
 
@@ -844,16 +836,13 @@ private final class NativeSongCell: UITableViewCell {
 
         if showsFileDetails {
             detailsRow.isHidden = false
-            noteIconView.isHidden = false
             detailsLabel.isHidden = false
-            noteIconView.tintColor = primary.withAlphaComponent(0.78)
             detailsLabel.text = cachedFileDetails
             detailsLabel.textColor = primary.withAlphaComponent(0.78)
             heartIconView.isHidden = !row.song.isFavorite
             heartIconView.tintColor = primary
         } else if row.song.isFavorite {
             detailsRow.isHidden = false
-            noteIconView.isHidden = true
             detailsLabel.isHidden = true
             heartIconView.isHidden = false
             heartIconView.tintColor = primary
