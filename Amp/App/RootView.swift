@@ -105,7 +105,17 @@ struct RootView: View {
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
-                .onChange(of: geometry.size, initial: true) { _, size in playerMotion.travel = max(size.height * 0.65, 240) }
+                .onChange(of: geometry.size, initial: true) { _, size in
+                    playerMotion.travel = max(size.height * 0.65, 240)
+                    if artworkFrames.expanded.width == 0, size.width > 0, size.height > 0 {
+                        let coverH = PlayerArtworkComposition.artworkHeight(in: size)
+                        let fallbackRect = PlayerArtworkComposition.playerFrame(
+                            image: CGSize(width: 1, height: 1),
+                            viewport: CGSize(width: size.width, height: coverH)
+                        )
+                        artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)
+                    }
+                }
             }
             .ignoresSafeArea()
             .allowsHitTesting(router.showsNowPlaying && router.presentedTool == nil)
@@ -120,13 +130,21 @@ struct RootView: View {
                artworkFrames.expanded.width > 0,
                artworkFrames.mini.width > 0 {
                 PlayerArtworkFlight(drag: playerMotion, frames: artworkFrames) {
-                    SongArtworkView(song: song, maxPixels: 1600)
-                        .modifier(PlayerFlightCornerClip(
-                            progress: playerMotion.progress,
-                            expandedSide: artworkFrames.expanded.width,
-                            miniSide: artworkFrames.mini.width,
-                            miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
-                        ))
+                    Group {
+                        if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120]) {
+                            Image(uiImage: cached)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            SongArtworkView(song: song, maxPixels: 1600)
+                        }
+                    }
+                    .modifier(PlayerFlightCornerClip(
+                        progress: playerMotion.progress,
+                        expandedSide: artworkFrames.expanded.width,
+                        miniSide: artworkFrames.mini.width,
+                        miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
+                    ))
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)

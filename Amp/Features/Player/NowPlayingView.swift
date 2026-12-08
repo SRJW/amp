@@ -119,6 +119,7 @@ struct NowPlayingView: View {
         .persistentSystemOverlays(.visible)
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(backdrop(state.currentSong).ignoresSafeArea())
         .modifier(PlayerForegroundMotion(drag: drag, externallyFaded: true))
         .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
             if note.object as? String == artworkURL?.path { artworkRevision += 1 }
@@ -145,7 +146,6 @@ struct NowPlayingView: View {
             player.setVisualMotion(.presentation, active: false)
             player.setVisualMotion(.carousel, active: false)
         }
-        .background(backdrop(state.currentSong).ignoresSafeArea())
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) { toast }
         .overlay {

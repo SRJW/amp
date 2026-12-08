@@ -1,22 +1,26 @@
 {
   "new": [
     {
-      "symbol": "waveform",
-      "text": "24-bit badge is now shown in song rows when a lossless track is 24-bit."
+      "symbol": "sparkles",
+      "text": "Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom)."
     },
     {
-      "symbol": "metronome",
-      "text": "Info & tags now estimates BPM automatically when no BPM tag is embedded."
+      "symbol": "circle.hexagongrid.fill",
+      "text": "Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs."
+    },
+    {
+      "symbol": "arrow.down.right.and.arrow.up.left",
+      "text": "Added animated cover flight between Now Playing and the MiniPlayer."
     }
   ],
   "fixes": [
     {
-      "symbol": "play.circle",
-      "text": "Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch."
+      "symbol": "photo.on.rectangle",
+      "text": "Skipped cover slide transition when skipping between tracks on the same album."
     },
     {
-      "symbol": "wifi",
-      "text": "Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
+      "symbol": "play.rectangle",
+      "text": "Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation."
     }
   ]
 }

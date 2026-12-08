@@ -284,8 +284,10 @@ struct MiniArtworkVisibility: ViewModifier {
     @Environment(PlayerDragState.self) private var drag
     @Environment(\.appNavigationIsShared) private var sharedNavigation
     @Environment(\.playerReduceMotion) private var reduceMotion
+    @Environment(\.playerArtworkFrames) private var frames
     func body(content: Content) -> some View {
-        let flightActive = !reduceMotion && drag.isMoving && drag.isReady
+        let hasEndpoints = frames.expanded.width > 0 && frames.mini.width > 0
+        let flightActive = !reduceMotion && drag.isMoving && drag.isReady && hasEndpoints
         let hidden = enabled && drag.isPresented && (flightActive || !sharedNavigation)
         content.opacity(hidden ? (flightActive ? 0 : 1 - PlayerCoverGeometry.chromeOpacity(drag.progress)) : 1)
     }
