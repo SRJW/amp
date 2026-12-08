@@ -301,20 +301,26 @@ enum PlayerCoverFeather {
         return stops.last?.1 ?? 1
     }
 
-    /// Gradient stops in the flying cover's own (0…1) space reproducing the slot's fade.
+    /// Gradient stops in the flying cover's own (0…1) space reproducing PlayerAdaptiveArtwork's
+    /// vertical fade (top feather in frosted mode + bottom feather + slot backdrop mask).
     static func stops(cover: CGRect, slotHeight: CGFloat, fadeStart: CGFloat, frosted: Bool) -> [Gradient.Stop] {
         guard cover.height > 0, slotHeight > 0 else { return [.init(color: .white, location: 0), .init(color: .white, location: 1)] }
-        let samples = 16
+        let samples = 20
+        let topBand = frosted ? min(max(0.14, 18 / cover.height), 1) : 0
+        let bottomFeather: CGFloat = 0.12
         return (0...samples).map { index in
             let t = CGFloat(index) / CGFloat(samples)
             let s = (cover.minY + t * cover.height) / slotHeight
-            return .init(color: .white.opacity(alpha(s, fadeStart: fadeStart, frosted: frosted)), location: t)
+            let slotAlpha = alpha(s, fadeStart: fadeStart, frosted: frosted)
+            let topAlpha: CGFloat = topBand > 0 ? (t / topBand).clamped(0, 1) : 1
+            let bottomAlpha: CGFloat = t > (1 - bottomFeather) ? ((1 - t) / bottomFeather).clamped(0, 1) : 1
+            return .init(color: .white.opacity(slotAlpha * topAlpha * bottomAlpha), location: t)
         }
     }
 }
 
-/// Blends the player's soft lower fade (fully applied while docked in Now Playing) into a
-/// solid thumbnail early in the flight, and rounds the corners towards the MiniPlayer radius.
+/// Blends the player's soft fade (applied while docked in Now Playing) into a crisp
+/// thumbnail early in the flight, and rounds the corners towards the MiniPlayer radius.
 struct PlayerFlightFeather: AnimatableModifier {
     var progress: CGFloat
     let stops: [Gradient.Stop]
@@ -329,15 +335,15 @@ struct PlayerFlightFeather: AnimatableModifier {
 
     func body(content: Content) -> some View {
         let p = progress.clamped(0, 1)
-        let lift = ((p - 0.55) / 0.45).clamped(0, 1)
+        let lift = ((p - 0.60) / 0.40).clamped(0, 1)
         let feather = Double(lift * lift * (3 - 2 * lift))
         let side = max(min(expandedSize.width, expandedSize.height), 1)
         let small = max(miniSide / side, 0.01)
         let targetRadius = miniCornerRadius / small
-        // Corners stay square while the cover still sits flush with the screen edges.
-        let round = 1 - ((p - 0.15) / 0.85).clamped(0, 1)
+        // Corners stay square while the cover sits in Now Playing, then round to MiniPlayer's radius.
+        let round = 1 - ((p - 0.12) / 0.88).clamped(0, 1)
         let radius = targetRadius * round * round * (3 - 2 * round)
-        // Morph non-square covers towards 1:1 as they dock into the square MiniPlayer slot.
+        // Morph non-square covers smoothly towards 1:1 as they dock into the square MiniPlayer slot.
         let clipWidth = side + (expandedSize.width - side) * p
         let clipHeight = side + (expandedSize.height - side) * p
         let clipRect = CGRect(
@@ -369,6 +375,8 @@ struct PlayerFlightCover: View {
     @State private var image: UIImage?
     @State private var imagePath: String?
 
+    private static let cacheSizes = [600, 500, 320, 150, 144, 120]
+
     var body: some View {
         let appearance = settings.playerBackground
         let stops = PlayerCoverFeather.stops(
@@ -380,12 +388,14 @@ struct PlayerFlightCover: View {
         Group {
             if let image, imagePath == song.url.path {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120]) {
+            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: Self.cacheSizes) {
                 Image(uiImage: cached).resizable().scaledToFill()
             } else {
                 SongArtworkView(song: song, maxPixels: 1600)
             }
         }
+        .frame(width: frames.expanded.width, height: frames.expanded.height)
+        .clipped()
         .modifier(PlayerFlightFeather(
             progress: drag.progress,
             stops: stops,
@@ -394,7 +404,7 @@ struct PlayerFlightCover: View {
             miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
         ))
         .onChange(of: song.url.path, initial: true) { _, path in
-            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120])
+            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: Self.cacheSizes)
             imagePath = path
         }
     }
@@ -419,7 +429,7 @@ struct MiniArtworkVisibility: ViewModifier {
 struct PlayerArtworkFlight<Artwork: View>: View {
     let drag: PlayerDragState
     let frames: PlayerArtworkFrames
-    @ViewBuilder var artwork: () -> Artwork
+    @ViewBuilder var artwork: (PlayerArtworkFrames) -> Artwork
     @Environment(\.playerReduceMotion) private var reduceMotion
     @State private var endpoints = PlayerArtworkFrames()
 
@@ -427,7 +437,9 @@ struct PlayerArtworkFlight<Artwork: View>: View {
         if !reduceMotion {
             let fixed = endpoints.expanded.width > 0 && endpoints.mini.width > 0 ? endpoints : frames
             PlayerArtworkOverlay(progress: drag.progress, frames: fixed, visible: drag.isMoving && drag.isReady,
-                                 meter: drag.meter, artwork: artwork)
+                                 meter: drag.meter) {
+                artwork(fixed)
+            }
                 .environment(\.playerCoverProgress, drag.progress)
                 .onChange(of: frames, initial: true) { _, next in
                     if !drag.isMoving || endpoints.expanded.width == 0 || endpoints.mini.width == 0 { endpoints = next }

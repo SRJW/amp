@@ -90,8 +90,8 @@ struct ReferencePlayerBackdrop: View {
                     let coverRect = PlayerArtworkComposition.playerFrame(image: imageSize, viewport: geometry.size)
                     Color.clear
                         .frame(width: coverRect.width, height: coverRect.height)
-                        .position(x: coverRect.midX, y: coverRect.midY)
                         .playerArtworkFrame(expanded: true)
+                        .position(x: coverRect.midX, y: coverRect.midY)
                 }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
             }
         }

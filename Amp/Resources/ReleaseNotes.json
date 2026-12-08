@@ -40,7 +40,7 @@
     },
     {
       "symbol": "arrow.up.left.and.arrow.down.right",
-      "text": "Fixed the end-of-flight cover size jump for non-square artwork and track switches during Now Playing open & minimize."
+      "text": "Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges."
     },
     {
       "symbol": "music.note",

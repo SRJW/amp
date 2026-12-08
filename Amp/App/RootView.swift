@@ -110,7 +110,7 @@ struct RootView: View {
                     if artworkFrames.expanded.width == 0, size.width > 0, size.height > 0 {
                         let coverH = PlayerArtworkComposition.artworkHeight(in: size)
                         let imageSize = player.state.currentSong.flatMap {
-                            ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 1600, fallbackSizes: [500, 120])?.size
+                            ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 1600, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
                         } ?? CGSize(width: 1, height: 1)
                         let fallbackRect = PlayerArtworkComposition.playerFrame(
                             image: imageSize,
@@ -123,7 +123,7 @@ struct RootView: View {
                     guard !playerMotion.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
                     let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
                     let imageSize = url.flatMap {
-                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 1600, fallbackSizes: [500, 120])?.size
+                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 1600, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
                     } ?? CGSize(width: 1, height: 1)
                     let rect = PlayerArtworkComposition.playerFrame(
                         image: imageSize,
@@ -154,8 +154,8 @@ struct RootView: View {
                         expanded: artworkFrames.expanded,
                         mini: artworkFrames.mini.offsetBy(dx: -origin.x, dy: -origin.y)
                     )
-                    PlayerArtworkFlight(drag: playerMotion, frames: frames) {
-                        PlayerFlightCover(drag: playerMotion, song: song, frames: frames, screen: geometry.size)
+                    PlayerArtworkFlight(drag: playerMotion, frames: frames) { flightFrames in
+                        PlayerFlightCover(drag: playerMotion, song: song, frames: flightFrames, screen: geometry.size)
                     }
                 }
                 .ignoresSafeArea()
