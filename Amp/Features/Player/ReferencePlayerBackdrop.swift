@@ -86,6 +86,12 @@ struct ReferencePlayerBackdrop: View {
                     // Replacing conditional branches here discards their presentation state.
                     if let outgoingCover { cover(outgoingCover, size: geometry.size, incoming: false, amount: blend, direction: visibleDirection) }
                     if let incomingCover { cover(incomingCover, size: geometry.size, incoming: true, amount: blend, direction: visibleDirection) }
+                    let imageSize = (incomingCover ?? outgoingCover)?.image?.size ?? CGSize(width: geometry.size.width, height: geometry.size.width)
+                    let coverRect = PlayerArtworkComposition.playerFrame(image: imageSize, viewport: geometry.size)
+                    Color.clear
+                        .frame(width: coverRect.width, height: coverRect.height)
+                        .position(x: coverRect.midX, y: coverRect.midY)
+                        .playerArtworkFrame(expanded: true)
                 }.frame(width: geometry.size.width, height: geometry.size.height).clipped()
             }
         }

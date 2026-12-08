@@ -21,6 +21,7 @@ struct RootView: View {
     @State private var releases: ReleaseChecker
     @State private var chrome = LibraryChromeState()
     @State private var playerMotion = PlayerDragState()
+    @State private var artworkFrames = PlayerArtworkFrames()
     @State private var visualBudget = VisualWorkBudget.current
     init(releases: ReleaseChecker = .shared) {
         _releases = State(initialValue: releases)
@@ -113,6 +114,25 @@ struct RootView: View {
             if let tool = router.presentedTool { toolScreen(tool).transition(.opacity) }
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
+        .overlay {
+            if playerMotion.isPresented && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
+               let song = player.state.currentSong,
+               artworkFrames.expanded.width > 0,
+               artworkFrames.mini.width > 0 {
+                PlayerArtworkFlight(drag: playerMotion, frames: artworkFrames) {
+                    SongArtworkView(song: song, maxPixels: 1600)
+                        .modifier(PlayerFlightCornerClip(
+                            progress: playerMotion.progress,
+                            expandedSide: artworkFrames.expanded.width,
+                            miniSide: artworkFrames.mini.width,
+                            miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
+                        ))
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
                 PersistenceWarning()
@@ -142,6 +162,10 @@ struct RootView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration), value: router.presentedTool)
         .animation(reduceMotion ? .linear(duration: 0.12) : .easeInOut(duration: 0.28), value: router.section)
         .coordinateSpace(name: PlayerArtworkSpace.root)
+        .onPreferenceChange(PlayerArtworkFrameKey.self) { next in
+            artworkFrames.collect(next, isMoving: playerMotion.isMoving,
+                                  isReady: artworkFrames.expanded.width > 0 && artworkFrames.mini.width > 0)
+        }
         .onChange(of: router.showsNowPlaying, initial: true) { _, shown in
             if shown {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -158,6 +182,7 @@ struct RootView: View {
         presentationContent
         .environment(chrome)
         .environment(playerMotion)
+        .environment(\.playerArtworkFrames, artworkFrames)
         .environment(\.appNavigationIsShared, true)
         .environment(\.playerArtworkPresent, router.playerHasArtwork)
         .modifier(AppNavigationSafeArea())

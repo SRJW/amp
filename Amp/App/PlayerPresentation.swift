@@ -251,6 +251,27 @@ struct PlayerArtworkClip: ViewModifier {
     }
 }
 
+/// Smoothly rounds the flying full-bleed cover from 0 pt (open) to MiniPlayer's corner radius (docked).
+struct PlayerFlightCornerClip: AnimatableModifier {
+    var progress: CGFloat
+    let expandedSide: CGFloat
+    let miniSide: CGFloat
+    let miniCornerRadius: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let small = max(miniSide / max(expandedSide, 1), 0.01)
+        let targetRadius = miniCornerRadius / small
+        let p = progress.clamped(0, 1)
+        let radius = targetRadius * (1 - p)
+        content.clipShape(RoundedRectangle(cornerRadius: min(radius, expandedSide / 2), style: .continuous))
+    }
+}
+
 struct PlayerBackdropFade: ViewModifier {
     let drag: PlayerDragState
     func body(content: Content) -> some View {
@@ -262,8 +283,11 @@ struct MiniArtworkVisibility: ViewModifier {
     var enabled = true
     @Environment(PlayerDragState.self) private var drag
     @Environment(\.appNavigationIsShared) private var sharedNavigation
+    @Environment(\.playerReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
-        content.opacity(enabled && !sharedNavigation && drag.isPresented ? 1 - PlayerCoverGeometry.chromeOpacity(drag.progress) : 1)
+        let flightActive = !reduceMotion && drag.isMoving && drag.isReady
+        let hidden = enabled && drag.isPresented && (flightActive || !sharedNavigation)
+        content.opacity(hidden ? (flightActive ? 0 : 1 - PlayerCoverGeometry.chromeOpacity(drag.progress)) : 1)
     }
 }
 

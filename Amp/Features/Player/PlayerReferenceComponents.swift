@@ -187,6 +187,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
     var artworkHeightFraction: CGFloat? = nil
     var onStatusBarScheme: ((ColorScheme) -> Void)? = nil
     @ViewBuilder var artwork: () -> Artwork
+    @Environment(\.playerArtworkInFlight) private var artworkInFlight
 
     var animatableData: Double {
         get { blend }
@@ -347,6 +348,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                                            startPoint: .top, endPoint: .bottom)
                         }
                     }
+                    .modifier(PlayerArtworkSlotVisibility(hidden: artworkInFlight && showsStatusProtection))
                 if showsStatusProtection {
                     PlayerAdaptiveStatusBar(current: statusProfile ?? PlayerArtworkStatusProfile(solid: UIColor(dominant)),
                                             next: secondaryStatusProfile, blend: blend, size: geometry.size,
