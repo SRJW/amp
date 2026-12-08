@@ -173,6 +173,8 @@ enum PlayerBackdropPalette {
 struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
     let dominant: Color
     var secondaryDominant: Color? = nil
+    var mesh: PlayerArtworkMesh? = nil
+    var secondaryMesh: PlayerArtworkMesh? = nil
     var blend = 0.0
     var appearance = PlayerBackgroundSettings()
     var statusProfile: PlayerArtworkStatusProfile? = nil
@@ -247,58 +249,30 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                     }
 
                     if isFrosted {
-                        // STYLE 2 (image_2.png — Apple Music progressive variable-blur mirrored artwork):
-                        // 1. Deep lower canvas: vertically mirrored cover (`scaleEffect(y: -1)`) placed across
-                        //    the lower half so the bottom edge of the photo (e.g. white dress + green grass)
-                        //    continues downward behind Play/Pause and the bottom bar with heavy gaussian blur.
-                        let baseBlur = max(appearance.blur, 18)
-                        let deepBlur = max(baseBlur * 2.4, 58)
-                        let midBlur = max(baseBlur * 0.95, 22)
-                        let frostedOpacity = 0.86 + appearance.details * 0.14
-
-                        artwork()
-                            .frame(width: width, height: height * 0.72)
-                            .scaleEffect(x: 1.14, y: -1.16, anchor: .center)
-                            .offset(y: height * 0.34)
-                            .frame(width: width, height: height, alignment: .top)
-                            .blur(radius: deepBlur, opaque: true)
-                            .saturation(1.12)
-                            .opacity(frostedOpacity)
-                            .clipped()
-
-                        // 2. Mid-transition variable blur bridge (y = 38% -> 76%): medium blur (`~22 pt`)
-                        //    that bridges the sharp upper photo into the deep frosted lower field so there is
-                        //    zero hard seam at the title/buttons level.
-                        artwork()
-                            .frame(width: width, height: coverHeight * 1.16)
-                            .scaleEffect(x: 1.05, y: 1.08, anchor: .top)
-                            .blur(radius: midBlur, opaque: false)
-                            .frame(width: width, height: height, alignment: .top)
-                            .mask {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: .clear, location: max(effectiveFadeStart * 0.45, 0.28)),
-                                        .init(color: .white.opacity(0.92), location: 0.54),
-                                        .init(color: .white.opacity(0.75), location: 0.67),
-                                        .init(color: .clear, location: 0.82)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            }
-
-                        // Subtle atmospheric readability scrim over the lower controls
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: .clear, location: 0.44),
-                                .init(color: .black.opacity(0.12), location: 0.65),
-                                .init(color: .black.opacity(0.22), location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
+                        if let mesh {
+                            let blurRadius = max(appearance.blur * (PlayerArtworkMesh.defaultBlurRadius / 24.0), 0)
+                            PlayerMeshBackdropView(
+                                mesh: mesh,
+                                secondaryMesh: secondaryMesh,
+                                blend: blend,
+                                seam: coverHeight,
+                                blurRadius: blurRadius
+                            )
+                            .frame(width: width, height: height)
+                        } else {
+                            let baseBlur = max(appearance.blur, 18)
+                            let deepBlur = max(baseBlur * 2.4, 58)
+                            let frostedOpacity = 0.86 + appearance.details * 0.14
+                            artwork()
+                                .frame(width: width, height: height * 0.72)
+                                .scaleEffect(x: 1.14, y: -1.16, anchor: .center)
+                                .offset(y: height * 0.34)
+                                .frame(width: width, height: height, alignment: .top)
+                                .blur(radius: deepBlur, opaque: true)
+                                .saturation(1.12)
+                                .opacity(frostedOpacity)
+                                .clipped()
+                        }
                     } else if !isSolid {
                         // STYLE 1 (image.png — Color-sampled matte backdrop with soft lower-cover halo):
                         // When `details == 0` (the default), project a soft, localized blurred halo of the
@@ -344,12 +318,10 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                     .clipped()
                     .mask {
                         if isFrosted {
+                            let dissolveStart = (effectiveFadeStart - 0.17).clamped(0.15, 0.90)
                             LinearGradient(stops: [
-                                .init(color: .white, location: 0),
-                                .init(color: .white, location: effectiveFadeStart * 0.90),
-                                .init(color: .white.opacity(0.82), location: effectiveFadeStart + fadeSpan * 0.24),
-                                .init(color: .white.opacity(0.42), location: effectiveFadeStart + fadeSpan * 0.58),
-                                .init(color: .white.opacity(0.12), location: effectiveFadeStart + fadeSpan * 0.84),
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: dissolveStart),
                                 .init(color: .clear, location: 1)
                             ], startPoint: .top, endPoint: .bottom)
                         } else {

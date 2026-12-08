@@ -6,6 +6,7 @@ private struct ArtworkSlideFrame: Identifiable {
     let image: UIImage?
     let dominant: Color
     let statusProfile: PlayerArtworkStatusProfile?
+    let mesh: PlayerArtworkMesh?
 }
 
 struct ReferencePlayerBackdrop: View {
@@ -35,6 +36,8 @@ struct ReferencePlayerBackdrop: View {
     }
     private var base: Color { (frames.outgoing ?? frames.current)?.dominant ?? Color(argb: LyricsPalette.fallback.artworkDominant) }
     private var target: Color? { frames.moving ? frames.current?.dominant : neighbour?.dominant }
+    private var baseMesh: PlayerArtworkMesh? { (frames.outgoing ?? frames.current)?.mesh }
+    private var targetMesh: PlayerArtworkMesh? { frames.moving ? frames.current?.mesh : neighbour?.mesh }
     private var blend: Double { frames.moving ? progress : dragProgress }
     private var outgoingCover: ArtworkSlideFrame? { frames.moving ? frames.outgoing : frames.current }
     private var incomingCover: ArtworkSlideFrame? { frames.moving ? frames.current : neighbour }
@@ -58,7 +61,7 @@ struct ReferencePlayerBackdrop: View {
                     }
                 }
             } else {
-        PlayerFullBleedBackground(dominant: base, secondaryDominant: target, blend: blend, appearance: settings.playerBackground,
+        PlayerFullBleedBackground(dominant: base, secondaryDominant: target, mesh: baseMesh, secondaryMesh: targetMesh, blend: blend, appearance: settings.playerBackground,
                                   statusProfile: outgoingCover?.statusProfile, secondaryStatusProfile: incomingCover?.statusProfile,
                                   safeAreaTop: safeAreaTop,
                                   onStatusBarScheme: { router.playerStatusBarScheme = $0 }) {
@@ -130,7 +133,7 @@ struct ReferencePlayerBackdrop: View {
 
     @ViewBuilder private func wholeSurface(_ frame: ArtworkSlideFrame?) -> some View {
         if let frame, frame.image != nil {
-            PlayerFullBleedBackground(dominant: frame.dominant, appearance: settings.playerBackground,
+            PlayerFullBleedBackground(dominant: frame.dominant, mesh: frame.mesh, appearance: settings.playerBackground,
                                       safeAreaTop: safeAreaTop, showsStatusProtection: false) {
                 GeometryReader { geometry in
                     cover(frame, size: geometry.size, incoming: false, amount: 1, direction: visibleDirection)
@@ -151,17 +154,28 @@ struct ReferencePlayerBackdrop: View {
         let (loaded, sampled) = await (image, colors)
         guard !Task.isCancelled, revision == ArtworkLoader.shared.revision(for: url.path) else { return nil }
         return ArtworkSlideFrame(id: "\(url.path)|\(revision)", image: loaded, dominant: Color(argb: sampled.artworkDominant),
-                                 statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) })
+                                 statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
+                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: url.path) })
     }
 
     private func cover(_ frame: ArtworkSlideFrame, size: CGSize, incoming: Bool, amount: Double, direction: Int) -> some View {
-        ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
+        let isFrosted = settings.playerBackground.gradientStyle == .frostedArtwork
+        return ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
                           reduceMotion: reduceMotion, size: size, overscan: PlayerArtworkComposition.transitionOverscan) {
             ZStack {
                 frame.dominant
                 if let image = frame.image {
-                    PlayerAdaptiveArtwork(image: image, size: size, safeAreaTop: 0, immersive: true,
-                                          upperPalette: frame.statusProfile?.upperPalette)
+                    if isFrosted {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .scaleEffect(1 / PlayerArtworkComposition.transitionOverscan)
+                    } else {
+                        PlayerAdaptiveArtwork(image: image, size: size, safeAreaTop: 0, immersive: true,
+                                              upperPalette: frame.statusProfile?.upperPalette)
+                    }
                 }
                 else {
                     frame.dominant
