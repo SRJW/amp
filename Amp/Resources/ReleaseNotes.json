@@ -37,6 +37,10 @@
     {
       "symbol": "line.3.horizontal.decrease",
       "text": "Aligned song divider lines to stop cleanly before the alphabet index rail."
+    },
+    {
+      "symbol": "arrow.up.left.and.arrow.down.right",
+      "text": "Fixed the cover size/zoom jump during Now Playing open & minimize transitions so the artwork scales seamlessly without cropping or snapping."
     }
   ]
 }

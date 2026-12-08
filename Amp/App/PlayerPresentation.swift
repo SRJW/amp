@@ -318,7 +318,7 @@ enum PlayerCoverFeather {
 struct PlayerFlightFeather: AnimatableModifier {
     var progress: CGFloat
     let stops: [Gradient.Stop]
-    let expandedSide: CGFloat
+    let expandedSize: CGSize
     let miniSide: CGFloat
     let miniCornerRadius: CGFloat
 
@@ -331,13 +331,20 @@ struct PlayerFlightFeather: AnimatableModifier {
         let p = progress.clamped(0, 1)
         let lift = ((p - 0.55) / 0.45).clamped(0, 1)
         let feather = Double(lift * lift * (3 - 2 * lift))
-        let small = max(miniSide / max(expandedSide, 1), 0.01)
+        let side = max(expandedSize.width, 1)
+        let small = max(miniSide / side, 0.01)
         let targetRadius = miniCornerRadius / small
         // Corners stay square while the cover still sits flush with the screen edges.
         let round = 1 - ((p - 0.15) / 0.85).clamped(0, 1)
         let radius = targetRadius * round * round * (3 - 2 * round)
+        // Morph non-square covers towards 1:1 as they dock into the square MiniPlayer slot.
+        let clipHeight = expandedSize.width + (expandedSize.height - expandedSize.width) * p
+        let insetY = (expandedSize.height - clipHeight) / 2
+        let clipRect = CGRect(x: 0, y: max(insetY, 0), width: expandedSize.width, height: min(clipHeight, expandedSize.height))
         content
-            .clipShape(RoundedRectangle(cornerRadius: min(radius, expandedSide / 2), style: .continuous))
+            .clipShape(
+                Path(roundedRect: clipRect, cornerRadius: min(radius, min(clipRect.width, clipRect.height) / 2), style: .continuous)
+            )
             .mask {
                 ZStack {
                     LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
@@ -377,7 +384,7 @@ struct PlayerFlightCover: View {
         .modifier(PlayerFlightFeather(
             progress: drag.progress,
             stops: stops,
-            expandedSide: frames.expanded.width,
+            expandedSize: frames.expanded.size,
             miniSide: frames.mini.width,
             miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
         ))
@@ -438,17 +445,16 @@ final class PlayerProgressMeter: @unchecked Sendable {
 }
 
 enum PlayerMotionTiming {
-    /// iOS's own sheet/zoom deceleration: a quick lift-off followed by a long, soft landing.
-    static let duration: TimeInterval = 0.42
+    static let duration: TimeInterval = 0.36
     static func presentation(reduceMotion: Bool, duration: TimeInterval = PlayerMotionTiming.duration,
                              delta: CGFloat = 1, velocity: CGFloat? = nil) -> Animation {
         guard !reduceMotion else { return .linear(duration: 0.16) }
         guard let velocity, abs(delta) > 0.001 else {
-            return .timingCurve(0.32, 0.72, 0, 1, duration: duration)
+            return .timingCurve(0.22, 1.0, 0.36, 1.0, duration: duration)
         }
         // Continue at the released finger's speed, then decelerate on the same soft tail.
         let slope = velocity.isFinite ? max(velocity / delta, 0) : 0
-        return .timingCurve(0.25, (Double(slope) * duration * 0.25).clamped(0, 0.9), 0, 1, duration: duration)
+        return .timingCurve(0.22, (Double(slope) * duration * 0.25).clamped(0.2, 0.9), 0.36, 1.0, duration: duration)
     }
 }
 

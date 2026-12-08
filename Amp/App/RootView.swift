@@ -109,8 +109,11 @@ struct RootView: View {
                     playerMotion.travel = max(size.height * 0.65, 240)
                     if artworkFrames.expanded.width == 0, size.width > 0, size.height > 0 {
                         let coverH = PlayerArtworkComposition.artworkHeight(in: size)
+                        let imageSize = player.state.currentSong.flatMap {
+                            ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 1600, fallbackSizes: [500, 120])?.size
+                        } ?? CGSize(width: 1, height: 1)
                         let fallbackRect = PlayerArtworkComposition.playerFrame(
-                            image: CGSize(width: 1, height: 1),
+                            image: imageSize,
                             viewport: CGSize(width: size.width, height: coverH)
                         )
                         artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)

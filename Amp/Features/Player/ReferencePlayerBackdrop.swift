@@ -87,8 +87,7 @@ struct ReferencePlayerBackdrop: View {
                     if let outgoingCover { cover(outgoingCover, size: geometry.size, incoming: false, amount: blend, direction: visibleDirection) }
                     if let incomingCover { cover(incomingCover, size: geometry.size, incoming: true, amount: blend, direction: visibleDirection) }
                     let imageSize = (incomingCover ?? outgoingCover)?.image?.size ?? CGSize(width: geometry.size.width, height: geometry.size.width)
-                    let coverHeight = PlayerArtworkComposition.artworkHeight(in: geometry.size)
-                    let coverRect = PlayerArtworkComposition.playerFrame(image: imageSize, viewport: CGSize(width: geometry.size.width, height: coverHeight))
+                    let coverRect = PlayerArtworkComposition.playerFrame(image: imageSize, viewport: geometry.size)
                     Color.clear
                         .frame(width: coverRect.width, height: coverRect.height)
                         .position(x: coverRect.midX, y: coverRect.midY)
