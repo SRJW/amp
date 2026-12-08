@@ -20,19 +20,24 @@ struct PlayerArtworkMesh: Hashable, Sendable {
     static let heroFadeFraction: CGFloat = 0.42
     static let fallbackColor = Color(red: 0x12 / 255.0, green: 0x12 / 255.0, blue: 0x12 / 255.0)
 
+    enum AnchorEdge {
+        case bottom
+        case top
+    }
+
     let columns: Int
     let rows: Int
-    /// `rows × columns` ARGB values, row-major. Row 0 is the artwork's bottom edge.
+    /// `rows × columns` ARGB values, row-major. Row 0 is the artwork's anchored edge (bottom or top).
     let controlPoints: [UInt32]
     /// `textureSize × textureSize` ARGB values, smoothly resampled with `smoothstep`.
     let textureARGB: [UInt32]
 
-    init?(image: UIImage, seedString: String?) {
+    init?(image: UIImage, seedString: String?, edge: AnchorEdge = .bottom) {
         guard let cgImage = image.cgImage else { return nil }
-        self.init(cgImage: cgImage, seed: Self.seed(for: seedString))
+        self.init(cgImage: cgImage, seed: Self.seed(for: seedString), edge: edge)
     }
 
-    init?(cgImage: CGImage, seed: Int32) {
+    init?(cgImage: CGImage, seed: Int32, edge: AnchorEdge = .bottom) {
         guard let decoded = Self.decodeSRGBPixels(image: cgImage, fittingLongestSide: Self.decodePixels) else {
             return nil
         }
@@ -53,8 +58,8 @@ struct PlayerArtworkMesh: Hashable, Sendable {
 
         var y = 0
         while y < height {
-            // Flipped vertically: the bottom edge of the cover becomes row 0.
-            let rowBase = ((height - 1 - y) * rows / height) * cols
+            let sampledRow = edge == .bottom ? (height - 1 - y) : y
+            let rowBase = (sampledRow * rows / height) * cols
             var x = 0
             while x < width {
                 let cell = rowBase + x * cols / width
@@ -281,6 +286,7 @@ struct PlayerMeshBackdropView: View {
     var blend: Double = 0
     var seam: CGFloat = 0
     var blurRadius: CGFloat = PlayerArtworkMesh.defaultBlurRadius
+    var showScrim: Bool = true
 
     var body: some View {
         GeometryReader { proxy in
@@ -299,17 +305,19 @@ struct PlayerMeshBackdropView: View {
                 }
             }
             .blur(radius: blurRadius, opaque: true)
-            .overlay(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.06), location: 0),
-                        .init(color: .black.opacity(0.30), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-            )
+            .overlay {
+                if showScrim {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.06), location: 0),
+                            .init(color: .black.opacity(0.30), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
+                }
+            }
         }
         .accessibilityHidden(true)
     }

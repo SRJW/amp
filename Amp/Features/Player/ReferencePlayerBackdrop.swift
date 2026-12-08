@@ -7,6 +7,7 @@ private struct ArtworkSlideFrame: Identifiable {
     let dominant: Color
     let statusProfile: PlayerArtworkStatusProfile?
     let mesh: PlayerArtworkMesh?
+    let topMesh: PlayerArtworkMesh?
     let legacyPalette: PlayerLegacyMeshPalette?
     let coverSignature: UInt64?
 }
@@ -180,9 +181,11 @@ struct ReferencePlayerBackdrop: View {
         let (loaded, sampled) = await (image, colors)
         guard !Task.isCancelled, revision == ArtworkLoader.shared.revision(for: url.path) else { return nil }
         let signature = loaded.flatMap(Self.coverSignature(for:))
+        let seedString = signature.map(String.init) ?? url.path
         return ArtworkSlideFrame(id: "\(url.path)|\(revision)", image: loaded, dominant: Color(argb: sampled.artworkDominant),
                                  statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
-                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: signature.map(String.init) ?? url.path) },
+                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .bottom) },
+                                 topMesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .top) },
                                  legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) },
                                  coverSignature: signature)
     }
@@ -216,13 +219,17 @@ struct ReferencePlayerBackdrop: View {
     }
 
     private func cover(_ frame: ArtworkSlideFrame, size: CGSize, incoming: Bool, amount: Double, direction: Int) -> some View {
-        ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
+        let isFrosted = settings.playerBackground.gradientStyle == .frostedArtwork
+        let topBlur = max(settings.playerBackground.blur * (PlayerArtworkMesh.defaultBlurRadius / 24.0), 0)
+        return ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
                           reduceMotion: reduceMotion, size: size, overscan: PlayerArtworkComposition.transitionOverscan) {
             ZStack {
                 frame.dominant
                 if let image = frame.image {
                     PlayerAdaptiveArtwork(image: image, size: size, safeAreaTop: 0, immersive: true,
-                                          upperPalette: frame.statusProfile?.upperPalette)
+                                          upperPalette: frame.statusProfile?.upperPalette,
+                                          topMesh: isFrosted ? frame.topMesh : nil,
+                                          topMeshBlur: topBlur)
                 }
                 else {
                     frame.dominant

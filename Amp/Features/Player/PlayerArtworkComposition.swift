@@ -51,24 +51,59 @@ struct PlayerAdaptiveArtwork: View {
     let safeAreaTop: CGFloat
     var immersive = false
     var upperPalette: PlayerArtworkChromaticEdge? = nil
+    var topMesh: PlayerArtworkMesh? = nil
+    var topMeshBlur: CGFloat = PlayerArtworkMesh.defaultBlurRadius
 
     var body: some View {
         let rect = immersive ? PlayerArtworkComposition.playerFrame(image: image.size, viewport: size)
             : PlayerArtworkComposition.mainFrame(image: image.size, viewport: size, safeAreaTop: safeAreaTop)
         ZStack {
-            Image(uiImage: image).resizable().scaledToFill()
-                .frame(width: size.width, height: size.height).clipped()
-                .blur(radius: size.width * PlayerArtworkComposition.extensionBlurFraction, opaque: true)
+            if immersive, let topMesh {
+                PlayerMeshBackdropView(
+                    mesh: topMesh,
+                    seam: max(size.height - rect.minY, 0),
+                    blurRadius: topMeshBlur,
+                    showScrim: false
+                )
+                .scaleEffect(y: -1)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+            } else {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: size.width, height: size.height).clipped()
+                    .blur(radius: size.width * PlayerArtworkComposition.extensionBlurFraction, opaque: true)
+            }
             ZStack {
                 if immersive {
-                    PlayerArtworkTopExtension(image: image, palette: upperPalette ?? PlayerArtworkChromaticEdge(solid: SIMD3(repeating: 0.5)),
-                                              size: size, frame: rect)
-                        .mask {
-                            LinearGradient(stops: [.init(color: .white, location: 0),
-                                                   .init(color: .white, location: (rect.minY + rect.height * (1 - PlayerArtworkComposition.bottomFeather)) / max(size.height, 1)),
-                                                   .init(color: .clear, location: rect.maxY / max(size.height, 1)),
-                                                   .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                    Group {
+                        if topMesh != nil {
+                            let topFadeEnd = min(rect.minY + max(rect.height * 0.14, 18), rect.maxY)
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: rect.width, height: rect.height)
+                                .position(x: rect.midX, y: rect.midY)
+                                .mask {
+                                    LinearGradient(stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: .clear, location: rect.minY / max(size.height, 1)),
+                                        .init(color: .white, location: topFadeEnd / max(size.height, 1)),
+                                        .init(color: .white, location: (rect.minY + rect.height * (1 - PlayerArtworkComposition.bottomFeather)) / max(size.height, 1)),
+                                        .init(color: .clear, location: rect.maxY / max(size.height, 1)),
+                                        .init(color: .clear, location: 1)
+                                    ], startPoint: .top, endPoint: .bottom)
+                                }
+                        } else {
+                            PlayerArtworkTopExtension(image: image, palette: upperPalette ?? PlayerArtworkChromaticEdge(solid: SIMD3(repeating: 0.5)),
+                                                      size: size, frame: rect)
+                                .mask {
+                                    LinearGradient(stops: [.init(color: .white, location: 0),
+                                                           .init(color: .white, location: (rect.minY + rect.height * (1 - PlayerArtworkComposition.bottomFeather)) / max(size.height, 1)),
+                                                           .init(color: .clear, location: rect.maxY / max(size.height, 1)),
+                                                           .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+                                }
                         }
+                    }
                         .mask {
                             if rect.width < size.width - 0.5 {
                                 LinearGradient(stops: [.init(color: .clear, location: 0),
