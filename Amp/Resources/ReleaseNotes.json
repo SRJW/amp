@@ -43,6 +43,10 @@
       "text": "Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges."
     },
     {
+      "symbol": "rectangle.tophalf.inset.filled",
+      "text": "Synchronized the top Now Playing artwork extension and frosted mesh so the upper area fades in and adapts immediately with zero delay."
+    },
+    {
       "symbol": "music.note",
       "text": "Removed the music note icon before the song duration/details line in song lists."
     }

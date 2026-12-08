@@ -8,6 +8,7 @@ struct PlayerArtworkTopExtension: View {
     let palette: PlayerArtworkChromaticEdge
     let size: CGSize
     let frame: CGRect
+    @Environment(\.playerArtworkInFlight) private var artworkInFlight
 
     static func blendHeight(frame: CGRect) -> CGFloat { min(frame.width * 0.05, frame.height * 0.18) }
     static func needsExtension(frame: CGRect) -> Bool { frame.minY > 0.5 }
@@ -37,6 +38,7 @@ struct PlayerArtworkTopExtension: View {
                     } else { Color.white }
                 }
                 .position(x: frame.midX, y: frame.midY)
+                .modifier(PlayerArtworkSlotVisibility(hidden: artworkInFlight))
         }
         .frame(width: size.width, height: size.height)
         .compositingGroup()

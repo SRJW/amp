@@ -326,7 +326,9 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                             .opacity(appearance.gradient)
                     }
                     Color.black.opacity(1 - appearance.intensity)
-                }.saturation(appearance.saturation)
+                }
+                .saturation(appearance.saturation)
+                .environment(\.playerArtworkInFlight, false)
 
                 artwork()
                     .frame(width: width, height: coverHeight)
@@ -348,7 +350,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                                            startPoint: .top, endPoint: .bottom)
                         }
                     }
-                    .modifier(PlayerArtworkSlotVisibility(hidden: artworkInFlight && showsStatusProtection))
+                    .environment(\.playerArtworkInFlight, artworkInFlight && showsStatusProtection)
                 if showsStatusProtection {
                     PlayerAdaptiveStatusBar(current: statusProfile ?? PlayerArtworkStatusProfile(solid: UIColor(dominant)),
                                             next: secondaryStatusProfile, blend: blend, size: geometry.size,

@@ -53,6 +53,7 @@ struct PlayerAdaptiveArtwork: View {
     var upperPalette: PlayerArtworkChromaticEdge? = nil
     var topMesh: PlayerArtworkMesh? = nil
     var topMeshBlur: CGFloat = PlayerArtworkMesh.defaultBlurRadius
+    @Environment(\.playerArtworkInFlight) private var artworkInFlight
 
     var body: some View {
         let rect = immersive ? PlayerArtworkComposition.playerFrame(image: image.size, viewport: size)
@@ -93,6 +94,7 @@ struct PlayerAdaptiveArtwork: View {
                                         .init(color: .clear, location: 1)
                                     ], startPoint: .top, endPoint: .bottom)
                                 }
+                                .modifier(PlayerArtworkSlotVisibility(hidden: artworkInFlight))
                         } else {
                             PlayerArtworkTopExtension(image: image, palette: upperPalette ?? PlayerArtworkChromaticEdge(solid: SIMD3(repeating: 0.5)),
                                                       size: size, frame: rect)

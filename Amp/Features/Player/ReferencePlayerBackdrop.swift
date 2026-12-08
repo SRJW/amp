@@ -10,6 +10,24 @@ private struct ArtworkSlideFrame: Identifiable {
     let topMesh: PlayerArtworkMesh?
     let legacyPalette: PlayerLegacyMeshPalette?
     let coverSignature: UInt64?
+    var isFullResolution = true
+}
+
+@MainActor
+private final class ArtworkSlideFrameCache {
+    static let shared = ArtworkSlideFrameCache()
+    private var entries: [(id: String, frame: ArtworkSlideFrame)] = []
+    private let capacity = 8
+
+    func get(_ id: String) -> ArtworkSlideFrame? {
+        entries.first { $0.id == id }?.frame
+    }
+
+    func put(_ frame: ArtworkSlideFrame) {
+        entries.removeAll { $0.id == frame.id }
+        entries.insert((frame.id, frame), at: 0)
+        if entries.count > capacity { entries.removeLast(entries.count - capacity) }
+    }
 }
 
 struct ReferencePlayerBackdrop: View {
@@ -20,7 +38,7 @@ struct ReferencePlayerBackdrop: View {
     @Binding var artworkDrag: Double
     @Environment(PlayerController.self) private var player
     @Environment(\.playerReduceMotion) private var reduceMotion
-    @State private var frames = ArtworkSlideQueue<ArtworkSlideFrame>()
+    @State private var frames: ArtworkSlideQueue<ArtworkSlideFrame>
     @State private var progress = 1.0
     @State private var artworkRevision = 0
     @State private var settlement: Task<Void, Never>?
@@ -30,6 +48,42 @@ struct ReferencePlayerBackdrop: View {
     @State private var lastDragDirection = 1
     @State private var safeAreaTop: CGFloat = 0
     private static let duration = 0.88
+
+    init(song: Song?, artworkDrag: Binding<Double>) {
+        self.song = song
+        self._artworkDrag = artworkDrag
+        var initial = ArtworkSlideQueue<ArtworkSlideFrame>()
+        if let url = song?.url {
+            let revision = ArtworkLoader.shared.revision(for: url.path)
+            let expectedID = "\(url.path)|\(revision)"
+            if let cachedFrame = ArtworkSlideFrameCache.shared.get(expectedID) {
+                initial.replaceCurrent(cachedFrame)
+            } else if let cachedImage = ArtworkLoader.shared.cachedImage(
+                for: url,
+                maxPixels: 1600,
+                fallbackSizes: [600, 500, 320, 150, 144, 120]
+            ) {
+                let dominantARGB = LyricsPaletteCache.shared.cachedPalette(for: url)?.artworkDominant
+                    ?? LyricsPalette.fallback.artworkDominant
+                let signature = Self.coverSignature(for: cachedImage)
+                let seedString = signature.map(String.init) ?? url.path
+                let isFull = max(cachedImage.size.width * cachedImage.scale, cachedImage.size.height * cachedImage.scale) > 500
+                let seeded = ArtworkSlideFrame(
+                    id: expectedID,
+                    image: cachedImage,
+                    dominant: Color(argb: dominantARGB),
+                    statusProfile: PlayerArtworkStatusProfile(image: cachedImage, dominant: dominantARGB),
+                    mesh: PlayerArtworkMesh(image: cachedImage, seedString: seedString, edge: .bottom),
+                    topMesh: PlayerArtworkMesh(image: cachedImage, seedString: seedString, edge: .top),
+                    legacyPalette: PlayerLegacyMeshPalette(image: cachedImage),
+                    coverSignature: signature,
+                    isFullResolution: isFull && LyricsPaletteCache.shared.cachedPalette(for: url) != nil
+                )
+                initial.replaceCurrent(seeded)
+            }
+        }
+        self._frames = State(initialValue: initial)
+    }
 
     private var dragDirection: Int { artworkDrag == 0 ? lastDragDirection : (artworkDrag < 0 ? 1 : -1) }
     private var dragProgress: Double { min(abs(artworkDrag), 1) }
@@ -118,26 +172,35 @@ struct ReferencePlayerBackdrop: View {
             let direction = player.artworkDirection
             guard let url = song?.url else { settle(); frames = ArtworkSlideQueue(); return }
             let expectedID = "\(url.path)|\(ArtworkLoader.shared.revision(for: url.path))"
-            // A swipe already displays this decoded cover. Reuse it without waiting for
-            // another asynchronous load while the released finger's frame is held still.
-            let cached = [nextCover, previousCover].compactMap { $0 }.first { $0.id == expectedID }
-            let loaded = cached == nil ? await load(url) : cached
-            guard let frame = loaded, !Task.isCancelled else { return }
-            let sameCover = !frames.moving && (
-                (frame.coverSignature != nil && frame.coverSignature == frames.current?.coverSignature) ||
-                (frame.image == nil && frames.current != nil && frames.current?.image == nil)
-            )
-            if sameCover {
-                frames.replaceCurrent(frame)
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
-                progress = 1
+            let frame: ArtworkSlideFrame
+            if let current = frames.current, current.id == expectedID, current.isFullResolution {
+                frame = current
             } else {
-                let start = direction == dragDirection ? dragProgress : 0
-                let began = frames.offer(frame, direction: direction)
-                if began { animatePair(from: start) }
-                else if !frames.moving {
+                // A swipe already displays this decoded cover. Reuse it without waiting for
+                // another asynchronous load while the released finger's frame is held still.
+                let cached = [nextCover, previousCover].compactMap { $0 }.first { $0.id == expectedID }
+                    ?? ArtworkSlideFrameCache.shared.get(expectedID)
+                let loaded = cached == nil ? await load(url) : cached
+                guard let resolved = loaded, !Task.isCancelled else { return }
+                frame = resolved
+                ArtworkSlideFrameCache.shared.put(frame)
+                let sameTrackOrCover = !frames.moving && (
+                    frames.current?.id == expectedID ||
+                    (frame.coverSignature != nil && frame.coverSignature == frames.current?.coverSignature) ||
+                    (frame.image == nil && frames.current != nil && frames.current?.image == nil)
+                )
+                if sameTrackOrCover {
+                    frames.replaceCurrent(frame)
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
                     progress = 1
+                } else {
+                    let start = direction == dragDirection ? dragProgress : 0
+                    let began = frames.offer(frame, direction: direction)
+                    if began { animatePair(from: start) }
+                    else if !frames.moving {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
+                        progress = 1
+                    }
                 }
             }
             // Decode only the two adjacent covers, outside the gesture's input callbacks.
