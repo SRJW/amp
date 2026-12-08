@@ -115,6 +115,8 @@ enum SongAlphabetMetrics {
     static let trailingInset: CGFloat = 2
     static let rowHeight: CGFloat = 13.0
     static let maximumHeight: CGFloat = 350
+    /// Global Y where the song list begins (below Title + Search + Play/Shuffle buttons, aligned with 'A').
+    static let listTopY: CGFloat = 300
     /// Clears the CategoryHeader (Title + Search + Play/Shuffle buttons) so the rail starts alongside the list rows.
     static let topClearance: CGFloat = 216
     /// RootView already reserves the MiniPlayer + TabBar through its safe-area inset.
@@ -164,11 +166,13 @@ struct AlphabetIndexView<ID: Hashable>: View {
         Group {
             if displayed.count > 1 {
                 GeometryReader { outer in
+                    let staticTop = max(SongAlphabetMetrics.listTopY - outer.frame(in: .global).minY, 0)
                     let maxArea = max(outer.size.height - SongAlphabetMetrics.bottomPadding, 0)
+                    let available = max(maxArea - staticTop, 0)
                     let naturalHeight = CGFloat(displayed.count) * SongAlphabetMetrics.rowHeight
-                    let railHeight = min(naturalHeight, maxArea, SongAlphabetMetrics.maximumHeight)
-                    // Apple Music's alphabet rail stays completely static on screen while scrolling.
-                    let resolvedTop = max((maxArea - railHeight) / 2, 0)
+                    let railHeight = min(naturalHeight, available, SongAlphabetMetrics.maximumHeight)
+                    // Static rail aligned with the song list (below Search & Play/Shuffle, above MiniPlayer).
+                    let resolvedTop = staticTop + max((available - railHeight) / 2, 0)
                     index(letters: displayed, anchors: anchors, railHeight: railHeight)
                         .frame(width: SongAlphabetMetrics.width, height: railHeight)
                         .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)

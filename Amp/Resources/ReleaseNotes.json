@@ -32,7 +32,7 @@
     },
     {
       "symbol": "textformat.abc",
-      "text": "Alphabet index rail now stays completely static while scrolling, jumps to section letters, and keeps the large floating letter bubble."
+      "text": "Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble."
     },
     {
       "symbol": "line.3.horizontal.decrease",
