@@ -18,6 +18,12 @@ struct ArtworkSlideQueue<Frame: Identifiable> {
         return moving
     }
 
+    mutating func replaceCurrent(_ frame: Frame) {
+        current = frame
+        outgoing = nil
+        pending = nil
+    }
+
     @discardableResult
     mutating func finish() -> Bool {
         outgoing = nil

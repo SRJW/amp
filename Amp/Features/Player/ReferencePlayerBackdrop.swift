@@ -8,6 +8,7 @@ private struct ArtworkSlideFrame: Identifiable {
     let statusProfile: PlayerArtworkStatusProfile?
     let mesh: PlayerArtworkMesh?
     let legacyPalette: PlayerLegacyMeshPalette?
+    let coverSignature: UInt64?
 }
 
 struct ReferencePlayerBackdrop: View {
@@ -33,7 +34,13 @@ struct ReferencePlayerBackdrop: View {
     private var dragProgress: Double { min(abs(artworkDrag), 1) }
     private var neighbour: ArtworkSlideFrame? {
         guard neighbourOwner == frames.current?.id else { return nil }
-        return dragDirection > 0 ? nextCover : previousCover
+        let candidate = dragDirection > 0 ? nextCover : previousCover
+        if let candidate, let current = frames.current,
+           candidate.coverSignature != nil,
+           candidate.coverSignature == current.coverSignature {
+            return nil
+        }
+        return candidate
     }
     private var base: Color { (frames.outgoing ?? frames.current)?.dominant ?? Color(argb: LyricsPalette.fallback.artworkDominant) }
     private var target: Color? { frames.moving ? frames.current?.dominant : neighbour?.dominant }
@@ -109,12 +116,22 @@ struct ReferencePlayerBackdrop: View {
             let cached = [nextCover, previousCover].compactMap { $0 }.first { $0.id == expectedID }
             let loaded = cached == nil ? await load(url) : cached
             guard let frame = loaded, !Task.isCancelled else { return }
-            let start = direction == dragDirection ? dragProgress : 0
-            let began = frames.offer(frame, direction: direction)
-            if began { animatePair(from: start) }
-            else if !frames.moving {
+            let sameCover = !frames.moving && (
+                (frame.coverSignature != nil && frame.coverSignature == frames.current?.coverSignature) ||
+                (frame.image == nil && frames.current != nil && frames.current?.image == nil)
+            )
+            if sameCover {
+                frames.replaceCurrent(frame)
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
                 progress = 1
+            } else {
+                let start = direction == dragDirection ? dragProgress : 0
+                let began = frames.offer(frame, direction: direction)
+                if began { animatePair(from: start) }
+                else if !frames.moving {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
+                    progress = 1
+                }
             }
             // Decode only the two adjacent covers, outside the gesture's input callbacks.
             let state = player.state
@@ -162,10 +179,40 @@ struct ReferencePlayerBackdrop: View {
         async let colors = LyricsPaletteCache.shared.palette(for: url)
         let (loaded, sampled) = await (image, colors)
         guard !Task.isCancelled, revision == ArtworkLoader.shared.revision(for: url.path) else { return nil }
+        let signature = loaded.flatMap(Self.coverSignature(for:))
         return ArtworkSlideFrame(id: "\(url.path)|\(revision)", image: loaded, dominant: Color(argb: sampled.artworkDominant),
                                  statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
-                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: url.path) },
-                                 legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) })
+                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: signature.map(String.init) ?? url.path) },
+                                 legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) },
+                                 coverSignature: signature)
+    }
+
+    private static func coverSignature(for image: UIImage) -> UInt64? {
+        guard let cgImage = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let side = 8
+        var pixels = [UInt32](repeating: 0, count: side * side)
+        let drawn = pixels.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(
+                data: raw.baseAddress,
+                width: side,
+                height: side,
+                bitsPerComponent: 8,
+                bytesPerRow: side * 4,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            ) else { return false }
+            context.interpolationQuality = .low
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for pixel in pixels {
+            let quantized = ((pixel >> 19) & 0x1F) | (((pixel >> 11) & 0x1F) << 5) | (((pixel >> 3) & 0x1F) << 10)
+            hash ^= UInt64(quantized)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        return hash
     }
 
     private func cover(_ frame: ArtworkSlideFrame, size: CGSize, incoming: Bool, amount: Double, direction: Int) -> some View {
