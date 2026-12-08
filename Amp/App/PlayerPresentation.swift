@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import SwiftUI
+import UIKit
 
 private struct PlayerCoverProgressKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
 private struct PlayerArtworkInFlightKey: EnvironmentKey { static let defaultValue = false }
@@ -279,6 +280,114 @@ struct PlayerBackdropFade: ViewModifier {
     }
 }
 
+/// The opacity profile the full-bleed player paints over its cover slot (see
+/// `PlayerFullBleedBackground`). `s` is the vertical position normalised to the slot height.
+enum PlayerCoverFeather {
+    static func alpha(_ s: CGFloat, fadeStart: CGFloat, frosted: Bool) -> CGFloat {
+        let start = fadeStart.clamped(0, 0.96)
+        let span = 1 - start
+        let stops: [(CGFloat, CGFloat)] = frosted
+            ? [(0, 1), (start * 0.90, 1), (start + span * 0.24, 0.82), (start + span * 0.58, 0.42),
+               (start + span * 0.84, 0.12), (1, 0)]
+            : [(0, 1), (start, 1), (1, 0)]
+        let x = s.clamped(0, 1)
+        for index in 1..<stops.count {
+            let (l0, a0) = stops[index - 1], (l1, a1) = stops[index]
+            if x <= l1 {
+                let t = l1 > l0 ? (x - l0) / (l1 - l0) : 1
+                return a0 + (a1 - a0) * t
+            }
+        }
+        return stops.last?.1 ?? 1
+    }
+
+    /// Gradient stops in the flying cover's own (0…1) space reproducing the slot's fade.
+    static func stops(cover: CGRect, slotHeight: CGFloat, fadeStart: CGFloat, frosted: Bool) -> [Gradient.Stop] {
+        guard cover.height > 0, slotHeight > 0 else { return [.init(color: .white, location: 0), .init(color: .white, location: 1)] }
+        let samples = 16
+        return (0...samples).map { index in
+            let t = CGFloat(index) / CGFloat(samples)
+            let s = (cover.minY + t * cover.height) / slotHeight
+            return .init(color: .white.opacity(alpha(s, fadeStart: fadeStart, frosted: frosted)), location: t)
+        }
+    }
+}
+
+/// Blends the player's soft lower fade (fully applied while docked in Now Playing) into a
+/// solid thumbnail early in the flight, and rounds the corners towards the MiniPlayer radius.
+struct PlayerFlightFeather: AnimatableModifier {
+    var progress: CGFloat
+    let stops: [Gradient.Stop]
+    let expandedSide: CGFloat
+    let miniSide: CGFloat
+    let miniCornerRadius: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let p = progress.clamped(0, 1)
+        let lift = ((p - 0.55) / 0.45).clamped(0, 1)
+        let feather = Double(lift * lift * (3 - 2 * lift))
+        let small = max(miniSide / max(expandedSide, 1), 0.01)
+        let targetRadius = miniCornerRadius / small
+        // Corners stay square while the cover still sits flush with the screen edges.
+        let round = 1 - ((p - 0.15) / 0.85).clamped(0, 1)
+        let radius = targetRadius * round * round * (3 - 2 * round)
+        content
+            .clipShape(RoundedRectangle(cornerRadius: min(radius, expandedSide / 2), style: .continuous))
+            .mask {
+                ZStack {
+                    LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+                    Color.white.opacity(1 - feather)
+                }
+            }
+    }
+}
+
+/// The artwork that actually travels between Now Playing and the MiniPlayer.
+struct PlayerFlightCover: View {
+    let drag: PlayerDragState
+    let song: Song
+    let frames: PlayerArtworkFrames
+    let screen: CGSize
+    @Environment(AppSettings.self) private var settings
+    @State private var image: UIImage?
+    @State private var imagePath: String?
+
+    var body: some View {
+        let appearance = settings.playerBackground
+        let stops = PlayerCoverFeather.stops(
+            cover: frames.expanded,
+            slotHeight: PlayerArtworkComposition.artworkHeight(in: screen),
+            fadeStart: CGFloat(appearance.fadeStart),
+            frosted: appearance.gradientStyle == .frostedArtwork
+        )
+        Group {
+            if let image, imagePath == song.url.path {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120]) {
+                Image(uiImage: cached).resizable().scaledToFill()
+            } else {
+                SongArtworkView(song: song, maxPixels: 1600)
+            }
+        }
+        .modifier(PlayerFlightFeather(
+            progress: drag.progress,
+            stops: stops,
+            expandedSide: frames.expanded.width,
+            miniSide: frames.mini.width,
+            miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
+        ))
+        .onChange(of: song.url.path, initial: true) { _, path in
+            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120])
+            imagePath = path
+        }
+    }
+}
+
 struct MiniArtworkVisibility: ViewModifier {
     var enabled = true
     @Environment(PlayerDragState.self) private var drag
@@ -329,15 +438,17 @@ final class PlayerProgressMeter: @unchecked Sendable {
 }
 
 enum PlayerMotionTiming {
-    static let duration: TimeInterval = 0.32
+    /// iOS's own sheet/zoom deceleration: a quick lift-off followed by a long, soft landing.
+    static let duration: TimeInterval = 0.42
     static func presentation(reduceMotion: Bool, duration: TimeInterval = PlayerMotionTiming.duration,
                              delta: CGFloat = 1, velocity: CGFloat? = nil) -> Animation {
         guard !reduceMotion else { return .linear(duration: 0.16) }
         guard let velocity, abs(delta) > 0.001 else {
-            return .timingCurve(0.25, 0.1, 0.25, 1, duration: duration)
+            return .timingCurve(0.32, 0.72, 0, 1, duration: duration)
         }
+        // Continue at the released finger's speed, then decelerate on the same soft tail.
         let slope = velocity.isFinite ? max(velocity / delta, 0) : 0
-        return .timingCurve(0.25, (Double(slope) * duration * 0.25).clamped(0, 0.9), 0.6, 1, duration: duration)
+        return .timingCurve(0.25, (Double(slope) * duration * 0.25).clamped(0, 0.9), 0, 1, duration: duration)
     }
 }
 

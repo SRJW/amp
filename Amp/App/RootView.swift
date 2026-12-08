@@ -129,22 +129,19 @@ struct RootView: View {
                let song = player.state.currentSong,
                artworkFrames.expanded.width > 0,
                artworkFrames.mini.width > 0 {
-                PlayerArtworkFlight(drag: playerMotion, frames: artworkFrames) {
-                    Group {
-                        if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: [500, 120]) {
-                            Image(uiImage: cached)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            SongArtworkView(song: song, maxPixels: 1600)
-                        }
+                GeometryReader { geometry in
+                    // The MiniPlayer reports its frame in the safe-area root space, while this
+                    // overlay (and the expanded cover) live in full-screen space. Without this
+                    // conversion the cover flew to a point a status-bar height above the
+                    // MiniPlayer and then snapped down on landing.
+                    let origin = geometry.frame(in: .named(PlayerArtworkSpace.root)).origin
+                    let frames = PlayerArtworkFrames(
+                        expanded: artworkFrames.expanded,
+                        mini: artworkFrames.mini.offsetBy(dx: -origin.x, dy: -origin.y)
+                    )
+                    PlayerArtworkFlight(drag: playerMotion, frames: frames) {
+                        PlayerFlightCover(drag: playerMotion, song: song, frames: frames, screen: geometry.size)
                     }
-                    .modifier(PlayerFlightCornerClip(
-                        progress: playerMotion.progress,
-                        expandedSide: artworkFrames.expanded.width,
-                        miniSide: artworkFrames.mini.width,
-                        miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
-                    ))
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)

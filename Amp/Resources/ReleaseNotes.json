@@ -21,6 +21,14 @@
     {
       "symbol": "play.rectangle",
       "text": "Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation."
+    },
+    {
+      "symbol": "scope",
+      "text": "The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place."
+    },
+    {
+      "symbol": "wand.and.rays",
+      "text": "Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually."
     }
   ]
 }
