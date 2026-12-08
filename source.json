@@ -19,6 +19,16 @@
       "category": "music",
       "versions": [
         {
+          "version": "1.1.332",
+          "buildVersion": "332",
+          "minOSVersion": "17.0",
+          "size": 13500005,
+          "sha256": "845ade860ba791322780c0556c76397c38c314ca7b32edf5ead1750cfbc54f82",
+          "date": "2026-12-08T16:27:25Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.332/amp-v1.1.332.ipa",
+          "localizedDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
+        },
+        {
           "version": "1.1.331",
           "buildVersion": "331",
           "minOSVersion": "17.0",
@@ -57,16 +67,6 @@
           "date": "2026-12-08T01:50:33Z",
           "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.327/amp-v1.1.327.ipa",
           "localizedDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
-        },
-        {
-          "version": "1.1.326",
-          "buildVersion": "326",
-          "minOSVersion": "17.0",
-          "size": 13415395,
-          "sha256": "c240a57bf28955a0d04b001ec15e837c98f8666fedab309efd9f3b449804388e",
-          "date": "2026-12-07T01:46:22Z",
-          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.326/amp-v1.1.326.ipa",
-          "localizedDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
         }
       ],
       "appPermissions": {
@@ -77,15 +77,25 @@
           "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
         }
       },
-      "version": "1.1.331",
-      "versionDate": "2026-12-08T02:49:52Z",
+      "version": "1.1.332",
+      "versionDate": "2026-12-08T16:27:25Z",
       "versionDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh.",
-      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.331/amp-v1.1.331.ipa",
-      "size": 13471163,
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.332/amp-v1.1.332.ipa",
+      "size": 13500005,
       "minOSVersion": "17.0"
     }
   ],
   "news": [
+    {
+      "title": "amp 1.1.332",
+      "identifier": "amp-v1.1.332",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-08T16:27:25Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.332",
+      "appID": "com.amp",
+      "notify": true
+    },
     {
       "title": "amp 1.1.331",
       "identifier": "amp-v1.1.331",
@@ -123,16 +133,6 @@
       "date": "2026-12-08T01:50:33Z",
       "tintColor": "9C684E",
       "url": "https://github.com/SRJW/amp/releases/tag/v1.1.327",
-      "appID": "com.amp",
-      "notify": true
-    },
-    {
-      "title": "amp 1.1.326",
-      "identifier": "amp-v1.1.326",
-      "caption": "Novedades y correcciones de amp.",
-      "date": "2026-12-07T01:46:22Z",
-      "tintColor": "9C684E",
-      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.326",
       "appID": "com.amp",
       "notify": true
     }
