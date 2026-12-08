@@ -171,7 +171,7 @@ enum PlayerCoverGeometry {
     static func transform(progress: CGFloat, source: CGRect, destination: CGRect) -> CGAffineTransform {
         guard progress.isFinite, source.width > 0, source.height > 0, destination.width > 0, destination.height > 0 else { return .identity }
         let p = progress.clamped(0, 1)
-        let small = destination.width / source.width
+        let small = max(destination.width / source.width, destination.height / source.height)
         let scale = small + (1 - small) * p
         let x = destination.midX + (source.midX - destination.midX) * p
         let y = destination.midY + (source.midY - destination.midY) * p
@@ -331,16 +331,21 @@ struct PlayerFlightFeather: AnimatableModifier {
         let p = progress.clamped(0, 1)
         let lift = ((p - 0.55) / 0.45).clamped(0, 1)
         let feather = Double(lift * lift * (3 - 2 * lift))
-        let side = max(expandedSize.width, 1)
+        let side = max(min(expandedSize.width, expandedSize.height), 1)
         let small = max(miniSide / side, 0.01)
         let targetRadius = miniCornerRadius / small
         // Corners stay square while the cover still sits flush with the screen edges.
         let round = 1 - ((p - 0.15) / 0.85).clamped(0, 1)
         let radius = targetRadius * round * round * (3 - 2 * round)
         // Morph non-square covers towards 1:1 as they dock into the square MiniPlayer slot.
-        let clipHeight = expandedSize.width + (expandedSize.height - expandedSize.width) * p
-        let insetY = (expandedSize.height - clipHeight) / 2
-        let clipRect = CGRect(x: 0, y: max(insetY, 0), width: expandedSize.width, height: min(clipHeight, expandedSize.height))
+        let clipWidth = side + (expandedSize.width - side) * p
+        let clipHeight = side + (expandedSize.height - side) * p
+        let clipRect = CGRect(
+            x: (expandedSize.width - clipWidth) / 2,
+            y: (expandedSize.height - clipHeight) / 2,
+            width: clipWidth,
+            height: clipHeight
+        )
         content
             .clipShape(
                 Path(roundedRect: clipRect, cornerRadius: min(radius, min(clipRect.width, clipRect.height) / 2), style: .continuous)

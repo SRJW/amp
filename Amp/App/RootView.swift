@@ -119,6 +119,18 @@ struct RootView: View {
                         artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)
                     }
                 }
+                .onChange(of: player.state.currentSong?.url) { _, url in
+                    guard !playerMotion.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
+                    let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
+                    let imageSize = url.flatMap {
+                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 1600, fallbackSizes: [500, 120])?.size
+                    } ?? CGSize(width: 1, height: 1)
+                    let rect = PlayerArtworkComposition.playerFrame(
+                        image: imageSize,
+                        viewport: CGSize(width: geometry.size.width, height: coverH)
+                    )
+                    artworkFrames.collect(PlayerArtworkFrames(expanded: rect), isMoving: false, isReady: false)
+                }
             }
             .ignoresSafeArea()
             .allowsHitTesting(router.showsNowPlaying && router.presentedTool == nil)

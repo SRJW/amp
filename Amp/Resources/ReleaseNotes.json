@@ -32,7 +32,7 @@
     },
     {
       "symbol": "textformat.abc",
-      "text": "Centered the alphabet index rail cleanly (no jumping or colliding with the MiniPlayer) and scrolled to section letters while keeping the large floating letter bubble."
+      "text": "Alphabet index rail now stays completely static while scrolling, jumps to section letters, and keeps the large floating letter bubble."
     },
     {
       "symbol": "line.3.horizontal.decrease",
@@ -40,7 +40,7 @@
     },
     {
       "symbol": "arrow.up.left.and.arrow.down.right",
-      "text": "Fixed the cover size/zoom jump during Now Playing open & minimize transitions so the artwork scales seamlessly without cropping or snapping."
+      "text": "Fixed the end-of-flight cover size jump for non-square artwork and track switches during Now Playing open & minimize."
     }
   ]
 }

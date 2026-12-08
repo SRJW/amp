@@ -164,18 +164,11 @@ struct AlphabetIndexView<ID: Hashable>: View {
         Group {
             if displayed.count > 1 {
                 GeometryReader { outer in
-                    let headerTop = scrollHandle.map {
-                        max($0.visibleHeaderBottom - outer.frame(in: .global).minY, 0)
-                    } ?? topClearance
                     let maxArea = max(outer.size.height - SongAlphabetMetrics.bottomPadding, 0)
                     let naturalHeight = CGFloat(displayed.count) * SongAlphabetMetrics.rowHeight
                     let railHeight = min(naturalHeight, maxArea, SongAlphabetMetrics.maximumHeight)
-                    // Keep the rail centered in the visible list (like Apple Music's index),
-                    // only nudging down if the un-scrolled header would touch its top edge,
-                    // and never letting it drop behind the MiniPlayer.
-                    let centeredTop = max((maxArea - railHeight) / 2, 0)
-                    let maxTop = max(maxArea - railHeight, 0)
-                    let resolvedTop = min(max(centeredTop, headerTop), maxTop)
+                    // Apple Music's alphabet rail stays completely static on screen while scrolling.
+                    let resolvedTop = max((maxArea - railHeight) / 2, 0)
                     index(letters: displayed, anchors: anchors, railHeight: railHeight)
                         .frame(width: SongAlphabetMetrics.width, height: railHeight)
                         .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)
@@ -217,7 +210,6 @@ struct AlphabetIndexView<ID: Hashable>: View {
                         ? (colorScheme == .dark ? Color.white : palette.onSurface)
                         : palette.primary)
                     .frame(width: SongAlphabetMetrics.width, height: rowHeight)
-                    .scaleEffect(isActive && !reduceMotion ? 1.15 : 1.0)
             }
         }
         .contentShape(Rectangle().inset(by: -6))
