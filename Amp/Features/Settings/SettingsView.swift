@@ -706,7 +706,7 @@ private struct PlayerBackgroundSettingsView: View {
     var body: some View {
         let appearance = settings.playerBackground
         let isSolid = appearance.gradientStyle == .solidColor
-        let blurActive = !isSolid && (appearance.gradientStyle == .frostedArtwork || appearance.details > 0)
+        let blurActive = !isSolid && (appearance.gradientStyle == .frostedArtwork || appearance.gradientStyle == .legacyMesh || appearance.details > 0)
         VStack(spacing: 0) {
             pinnedPreviewHeader(appearance: appearance)
             Rectangle()
@@ -956,6 +956,26 @@ private struct PlayerBackgroundStyleSwatch: View {
                     Image(systemName: "aqi.medium")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white.opacity(0.88))
+                }
+                .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 1))
+        case .legacyMesh:
+            Circle()
+                .fill(
+                    AngularGradient(
+                        colors: [
+                            dominant,
+                            Color(red: 0.84, green: 0.43, blue: 0.47),
+                            Color(red: 0.17, green: 0.35, blue: 0.46),
+                            Color(red: 1.00, green: 0.69, blue: 0.48),
+                            dominant
+                        ],
+                        center: .center
+                    )
+                )
+                .overlay {
+                    Image(systemName: "circle.hexagongrid.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.90))
                 }
                 .overlay(Circle().strokeBorder(.white.opacity(0.24), lineWidth: 1))
         }

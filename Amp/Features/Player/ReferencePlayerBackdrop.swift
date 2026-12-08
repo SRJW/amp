@@ -7,6 +7,7 @@ private struct ArtworkSlideFrame: Identifiable {
     let dominant: Color
     let statusProfile: PlayerArtworkStatusProfile?
     let mesh: PlayerArtworkMesh?
+    let legacyPalette: PlayerLegacyMeshPalette?
 }
 
 struct ReferencePlayerBackdrop: View {
@@ -38,6 +39,8 @@ struct ReferencePlayerBackdrop: View {
     private var target: Color? { frames.moving ? frames.current?.dominant : neighbour?.dominant }
     private var baseMesh: PlayerArtworkMesh? { (frames.outgoing ?? frames.current)?.mesh }
     private var targetMesh: PlayerArtworkMesh? { frames.moving ? frames.current?.mesh : neighbour?.mesh }
+    private var baseLegacyPalette: PlayerLegacyMeshPalette? { (frames.outgoing ?? frames.current)?.legacyPalette }
+    private var targetLegacyPalette: PlayerLegacyMeshPalette? { frames.moving ? frames.current?.legacyPalette : neighbour?.legacyPalette }
     private var blend: Double { frames.moving ? progress : dragProgress }
     private var outgoingCover: ArtworkSlideFrame? { frames.moving ? frames.outgoing : frames.current }
     private var incomingCover: ArtworkSlideFrame? { frames.moving ? frames.current : neighbour }
@@ -61,7 +64,11 @@ struct ReferencePlayerBackdrop: View {
                     }
                 }
             } else {
-        PlayerFullBleedBackground(dominant: base, secondaryDominant: target, mesh: baseMesh, secondaryMesh: targetMesh, blend: blend, appearance: settings.playerBackground,
+        PlayerFullBleedBackground(dominant: base, secondaryDominant: target,
+                                  mesh: baseMesh, secondaryMesh: targetMesh,
+                                  legacyPalette: baseLegacyPalette, secondaryLegacyPalette: targetLegacyPalette,
+                                  trackKey: song?.url.path,
+                                  blend: blend, appearance: settings.playerBackground,
                                   statusProfile: outgoingCover?.statusProfile, secondaryStatusProfile: incomingCover?.statusProfile,
                                   safeAreaTop: safeAreaTop,
                                   onStatusBarScheme: { router.playerStatusBarScheme = $0 }) {
@@ -133,7 +140,9 @@ struct ReferencePlayerBackdrop: View {
 
     @ViewBuilder private func wholeSurface(_ frame: ArtworkSlideFrame?) -> some View {
         if let frame, frame.image != nil {
-            PlayerFullBleedBackground(dominant: frame.dominant, mesh: frame.mesh, appearance: settings.playerBackground,
+            PlayerFullBleedBackground(dominant: frame.dominant, mesh: frame.mesh,
+                                      legacyPalette: frame.legacyPalette, trackKey: song?.url.path,
+                                      appearance: settings.playerBackground,
                                       safeAreaTop: safeAreaTop, showsStatusProtection: false) {
                 GeometryReader { geometry in
                     cover(frame, size: geometry.size, incoming: false, amount: 1, direction: visibleDirection)
@@ -155,7 +164,8 @@ struct ReferencePlayerBackdrop: View {
         guard !Task.isCancelled, revision == ArtworkLoader.shared.revision(for: url.path) else { return nil }
         return ArtworkSlideFrame(id: "\(url.path)|\(revision)", image: loaded, dominant: Color(argb: sampled.artworkDominant),
                                  statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
-                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: url.path) })
+                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: url.path) },
+                                 legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) })
     }
 
     private func cover(_ frame: ArtworkSlideFrame, size: CGSize, incoming: Bool, amount: Double, direction: Int) -> some View {

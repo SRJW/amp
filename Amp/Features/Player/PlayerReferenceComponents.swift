@@ -175,6 +175,9 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
     var secondaryDominant: Color? = nil
     var mesh: PlayerArtworkMesh? = nil
     var secondaryMesh: PlayerArtworkMesh? = nil
+    var legacyPalette: PlayerLegacyMeshPalette? = nil
+    var secondaryLegacyPalette: PlayerLegacyMeshPalette? = nil
+    var trackKey: String? = nil
     var blend = 0.0
     var appearance = PlayerBackgroundSettings()
     var statusProfile: PlayerArtworkStatusProfile? = nil
@@ -208,7 +211,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
             LinearGradient(colors: [base, base, base.opacity(0.18)],
                            startPoint: .top, endPoint: .bottom)
                 .background(Color(red: 0.10, green: 0.045, blue: 0.035))
-        case .frostedArtwork:
+        case .frostedArtwork, .legacyMesh:
             Color(uiColor: muted(color)).opacity(0.70)
                 .background(Color(red: 0.08, green: 0.07, blue: 0.08))
         case .solidColor:
@@ -219,6 +222,7 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
     var body: some View {
         GeometryReader { geometry in
             let isFrosted = appearance.gradientStyle == .frostedArtwork
+            let isLegacyMesh = appearance.gradientStyle == .legacyMesh
             let isSolid = appearance.gradientStyle == .solidColor
             let effectiveFadeStart = appearance.fadeStart.clamped(0, 0.96)
             let fadeSpan = 1 - effectiveFadeStart
@@ -273,6 +277,16 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                                 .opacity(frostedOpacity)
                                 .clipped()
                         }
+                    } else if isLegacyMesh {
+                        let blurRadius = max(appearance.blur * (64.0 / 24.0), 0)
+                        PlayerLegacyMeshBackdropView(
+                            palette: legacyPalette,
+                            secondaryPalette: secondaryLegacyPalette,
+                            blend: blend,
+                            trackKey: trackKey,
+                            blurRadius: blurRadius
+                        )
+                        .frame(width: width, height: height)
                     } else if !isSolid {
                         // STYLE 1 (image.png — Color-sampled matte backdrop with soft lower-cover halo):
                         // When `details == 0` (the default), project a soft, localized blurred halo of the
