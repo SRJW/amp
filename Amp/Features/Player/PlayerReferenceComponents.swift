@@ -318,10 +318,12 @@ struct PlayerFullBleedBackground<Artwork: View>: View, Animatable {
                     .clipped()
                     .mask {
                         if isFrosted {
-                            let dissolveStart = (effectiveFadeStart - 0.17).clamped(0.15, 0.90)
                             LinearGradient(stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: dissolveStart),
+                                .init(color: .white, location: 0),
+                                .init(color: .white, location: effectiveFadeStart * 0.90),
+                                .init(color: .white.opacity(0.82), location: effectiveFadeStart + fadeSpan * 0.24),
+                                .init(color: .white.opacity(0.42), location: effectiveFadeStart + fadeSpan * 0.58),
+                                .init(color: .white.opacity(0.12), location: effectiveFadeStart + fadeSpan * 0.84),
                                 .init(color: .clear, location: 1)
                             ], startPoint: .top, endPoint: .bottom)
                         } else {

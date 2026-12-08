@@ -159,23 +159,13 @@ struct ReferencePlayerBackdrop: View {
     }
 
     private func cover(_ frame: ArtworkSlideFrame, size: CGSize, incoming: Bool, amount: Double, direction: Int) -> some View {
-        let isFrosted = settings.playerBackground.gradientStyle == .frostedArtwork
-        return ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
+        ArtworkSlideLayer(progress: amount, direction: direction, incoming: incoming,
                           reduceMotion: reduceMotion, size: size, overscan: PlayerArtworkComposition.transitionOverscan) {
             ZStack {
                 frame.dominant
                 if let image = frame.image {
-                    if isFrosted {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: size.width, height: size.height)
-                            .clipped()
-                            .scaleEffect(1 / PlayerArtworkComposition.transitionOverscan)
-                    } else {
-                        PlayerAdaptiveArtwork(image: image, size: size, safeAreaTop: 0, immersive: true,
-                                              upperPalette: frame.statusProfile?.upperPalette)
-                    }
+                    PlayerAdaptiveArtwork(image: image, size: size, safeAreaTop: 0, immersive: true,
+                                          upperPalette: frame.statusProfile?.upperPalette)
                 }
                 else {
                     frame.dominant
