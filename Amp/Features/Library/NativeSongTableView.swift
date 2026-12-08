@@ -291,7 +291,16 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             let ip = self.rowIndexPaths[index]
             guard ip.section < self.tableView.numberOfSections,
                   ip.row < self.tableView.numberOfRows(inSection: ip.section) else { return }
-            self.tableView.scrollToRow(at: ip, at: position, animated: animated)
+            if self.showsSectionHeaders && position == .top && ip.row == 0
+                && ip.section < self.sections.count && !self.sections[ip.section].letter.isEmpty {
+                let headerY = self.tableView.rectForHeader(inSection: ip.section).minY
+                let minY = -self.tableView.adjustedContentInset.top
+                let maxY = max(minY, self.tableView.contentSize.height + self.tableView.adjustedContentInset.bottom - self.tableView.bounds.height)
+                let targetY = min(max(headerY - self.tableView.adjustedContentInset.top, minY), maxY)
+                self.tableView.setContentOffset(CGPoint(x: self.tableView.contentOffset.x, y: targetY), animated: animated)
+            } else {
+                self.tableView.scrollToRow(at: ip, at: position, animated: animated)
+            }
         }
 
         let targetRowHeight = typography.songHeight(details: showsFileDetails)
@@ -421,6 +430,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         let isHighlighted = row.song.id == highlightedSongID
         let isSelected = selectedIDs.contains(row.song.id)
         let trailingPad: CGFloat = showsAlphabetPadding ? SongAlphabetMetrics.width : 4
+        let hairlineTrailingPad: CGFloat = showsAlphabetPadding ? (SongAlphabetMetrics.width + SongAlphabetMetrics.trailingInset) : Spacing.md
+        let showsHairline = index < rows.count - 1
         let songActions = actions
         cell.configure(
             row: row,
@@ -430,7 +441,9 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             isSelected: isSelected,
             typography: typography,
             showsFileDetails: showsFileDetails,
+            showsHairline: showsHairline,
             trailingInset: trailingPad,
+            hairlineTrailingInset: hairlineTrailingPad,
             palette: palette,
             artworkChangeVersion: artworkChangeVersion,
             menuProvider: { [weak self] in
@@ -608,6 +621,7 @@ private final class NativeSongCell: UITableViewCell {
 
     private var selectionWidthConstraint: NSLayoutConstraint!
     private var trailingConstraint: NSLayoutConstraint!
+    private var hairlineTrailingConstraint: NSLayoutConstraint!
     private var moreWidthConstraint: NSLayoutConstraint!
     private var artworkTask: Task<Void, Never>?
     private var currentArtworkKey = ""
@@ -721,6 +735,7 @@ private final class NativeSongCell: UITableViewCell {
         selectionWidthConstraint = selectionImageView.widthAnchor.constraint(equalToConstant: 0)
         moreWidthConstraint = moreButton.widthAnchor.constraint(equalToConstant: 36)
         trailingConstraint = moreButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -6)
+        hairlineTrailingConstraint = hairlineView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Spacing.md)
 
         NSLayoutConstraint.activate([
             rowContentView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Spacing.md),
@@ -756,7 +771,7 @@ private final class NativeSongCell: UITableViewCell {
             moreButton.heightAnchor.constraint(equalToConstant: 44),
 
             hairlineView.leadingAnchor.constraint(equalTo: textStack.leadingAnchor),
-            hairlineView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Spacing.md),
+            hairlineTrailingConstraint,
             hairlineView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             hairlineView.heightAnchor.constraint(equalToConstant: 0.5),
         ])
@@ -780,7 +795,9 @@ private final class NativeSongCell: UITableViewCell {
         isSelected: Bool,
         typography: NativeTypography = NativeTypography(),
         showsFileDetails: Bool,
+        showsHairline: Bool = true,
         trailingInset: CGFloat,
+        hairlineTrailingInset: CGFloat = Spacing.md,
         palette: AppPalette,
         artworkChangeVersion: Int,
         menuProvider: @escaping () -> UIMenu
@@ -793,7 +810,9 @@ private final class NativeSongCell: UITableViewCell {
         let surfaceVariant = UIColor(palette.surfaceVariant)
 
         contentView.backgroundColor = isHighlighted ? primary.withAlphaComponent(PlayerButtonConstants.highlightOpacity) : .clear
-        hairlineView.backgroundColor = onSurface.withAlphaComponent(0.13)
+        hairlineView.isHidden = !showsHairline
+        hairlineView.backgroundColor = onSurface.withAlphaComponent(0.11)
+        hairlineTrailingConstraint.constant = -hairlineTrailingInset
         artworkContainer.layer.borderColor = onSurface.withAlphaComponent(0.08).cgColor
 
         selectionWidthConstraint.constant = selecting ? 36 : 0

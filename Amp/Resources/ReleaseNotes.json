@@ -29,6 +29,14 @@
     {
       "symbol": "wand.and.rays",
       "text": "Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually."
+    },
+    {
+      "symbol": "textformat.abc",
+      "text": "Centered the alphabet index rail cleanly (no jumping or colliding with the MiniPlayer) and scrolled to section letters while keeping the large floating letter bubble."
+    },
+    {
+      "symbol": "line.3.horizontal.decrease",
+      "text": "Aligned song divider lines to stop cleanly before the alphabet index rail."
     }
   ]
 }

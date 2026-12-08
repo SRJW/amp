@@ -113,8 +113,8 @@ enum SongAlphabet {
 enum SongAlphabetMetrics {
     static let width: CGFloat = 18
     static let trailingInset: CGFloat = 2
-    static let rowHeight: CGFloat = 14.5
-    static let maximumHeight: CGFloat = 385
+    static let rowHeight: CGFloat = 13.0
+    static let maximumHeight: CGFloat = 350
     /// Clears the CategoryHeader (Title + Search + Play/Shuffle buttons) so the rail starts alongside the list rows.
     static let topClearance: CGFloat = 216
     /// RootView already reserves the MiniPlayer + TabBar through its safe-area inset.
@@ -164,12 +164,18 @@ struct AlphabetIndexView<ID: Hashable>: View {
         Group {
             if displayed.count > 1 {
                 GeometryReader { outer in
-                    let top = scrollHandle.map {
+                    let headerTop = scrollHandle.map {
                         max($0.visibleHeaderBottom - outer.frame(in: .global).minY, 0)
                     } ?? topClearance
+                    let maxArea = max(outer.size.height - SongAlphabetMetrics.bottomPadding, 0)
                     let naturalHeight = CGFloat(displayed.count) * SongAlphabetMetrics.rowHeight
-                    let availableHeight = max(outer.size.height - top - SongAlphabetMetrics.bottomPadding, 0)
-                    let railHeight = min(naturalHeight, availableHeight, SongAlphabetMetrics.maximumHeight)
+                    let railHeight = min(naturalHeight, maxArea, SongAlphabetMetrics.maximumHeight)
+                    // Keep the rail centered in the visible list (like Apple Music's index),
+                    // only nudging down if the un-scrolled header would touch its top edge,
+                    // and never letting it drop behind the MiniPlayer.
+                    let centeredTop = max((maxArea - railHeight) / 2, 0)
+                    let maxTop = max(maxArea - railHeight, 0)
+                    let resolvedTop = min(max(centeredTop, headerTop), maxTop)
                     index(letters: displayed, anchors: anchors, railHeight: railHeight)
                         .frame(width: SongAlphabetMetrics.width, height: railHeight)
                         .animation(reduceMotion ? nil : .easeOut(duration: SongAlphabetMetrics.bubbleDuration), value: scrubbing)
@@ -183,9 +189,11 @@ struct AlphabetIndexView<ID: Hashable>: View {
                             active = displayed[index]
                             if let id = anchors[displayed[index]] { scrollTo(id) }
                         }
-                        .frame(height: availableHeight)
-                        .padding(.top, top)
+                        .padding(.top, resolvedTop)
                         .padding(.trailing, SongAlphabetMetrics.trailingInset)
+                        .frame(width: SongAlphabetMetrics.width + SongAlphabetMetrics.trailingInset,
+                               height: outer.size.height,
+                               alignment: .topLeading)
                 }
                 .frame(width: SongAlphabetMetrics.width + SongAlphabetMetrics.trailingInset)
             }
