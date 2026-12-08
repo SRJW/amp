@@ -20,7 +20,8 @@ struct NowPlayingView: View {
     @State private var artworkDrag = 0.0
     @State private var artworkGestureMode = 0
     @State private var artworkGestureEntry: UUID?
-    @State private var artworkDominant: UInt32 = LyricsPalette.fallback.artworkDominant
+    @State private var artworkDominant: UInt32? = nil
+    @State private var artworkDominantPath: String? = nil
     @State private var artworkRevision = 0
     let drag: PlayerDragState
     @State private var showsQueue = false
@@ -34,11 +35,22 @@ struct NowPlayingView: View {
     @State private var optionsSourceFrame: CGRect = .zero
     @GestureState private var artworkGestureActive = false
 
+    private var effectiveDominant: UInt32 {
+        if let path = player.state.currentSong?.url.path, artworkDominantPath == path, let artworkDominant {
+            return artworkDominant
+        }
+        if let url = player.state.currentSong?.url,
+           let cached = LyricsPaletteCache.shared.cachedPalette(for: url) {
+            return cached.artworkDominant
+        }
+        return artworkDominant ?? LyricsPalette.fallback.artworkDominant
+    }
+
     private var artworkControls: PlayerBackdropPalette.ControlColors? {
         guard playerArtworkPresent, settings.customTheme == nil else { return nil }
         let bg = settings.playerBackground
         return PlayerBackdropPalette.controlColors(
-            for: Color(argb: artworkDominant),
+            for: Color(argb: effectiveDominant),
             style: bg.gradientStyle,
             scheme: themeScheme,
             colorStyle: bg.controlColorStyle
@@ -90,7 +102,7 @@ struct NowPlayingView: View {
                     }
                 }
                 .foregroundStyle(playerInk)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: artworkDominant)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: effectiveDominant)
             } else {
                 ZStack {
                     EmptyState(message: "Nothing is playing. Pick a song from your library.", systemImage: "music.note")
@@ -129,6 +141,7 @@ struct NowPlayingView: View {
             let sampled = await LyricsPaletteCache.shared.palette(for: artworkURL)
             guard !Task.isCancelled else { return }
             artworkDominant = sampled.artworkDominant
+            artworkDominantPath = artworkURL.path
         }
         .onChange(of: artworkGestureActive) { _, active in
             guard !active else { return }
@@ -151,7 +164,7 @@ struct NowPlayingView: View {
         .overlay {
             if showsSleepTimer {
                 SleepTimerOverlay(
-                    dominantColor: Color(argb: artworkDominant),
+                    dominantColor: Color(argb: effectiveDominant),
                     controlColors: artworkControls
                 ) {
                     showsSleepTimer = false
@@ -216,7 +229,7 @@ struct NowPlayingView: View {
 
     private var nowPlayingSheetPalette: AppPalette {
         guard playerArtworkPresent, settings.customTheme == nil else { return palette }
-        return palette.tinted(for: Color(argb: artworkDominant), scheme: themeScheme)
+        return palette.tinted(for: Color(argb: effectiveDominant), scheme: themeScheme)
     }
 
     private func artworkInteraction(width: CGFloat) -> some View {

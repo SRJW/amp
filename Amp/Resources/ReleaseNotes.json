@@ -44,7 +44,7 @@
     },
     {
       "symbol": "rectangle.tophalf.inset.filled",
-      "text": "Synchronized the top Now Playing artwork extension and frosted mesh so the upper area fades in and adapts immediately with zero delay."
+      "text": "Synchronized top and bottom Now Playing artwork edge fades plus control palette colors so the entire cover blends seamlessly on frame 0 with zero delay."
     },
     {
       "symbol": "music.note",

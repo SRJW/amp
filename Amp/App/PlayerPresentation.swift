@@ -335,7 +335,7 @@ struct PlayerFlightFeather: AnimatableModifier {
 
     func body(content: Content) -> some View {
         let p = progress.clamped(0, 1)
-        let lift = ((p - 0.60) / 0.40).clamped(0, 1)
+        let lift = ((p - 0.25) / 0.53).clamped(0, 1)
         let feather = Double(lift * lift * (3 - 2 * lift))
         let side = max(min(expandedSize.width, expandedSize.height), 1)
         let small = max(miniSide / side, 0.01)
