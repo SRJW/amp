@@ -19,6 +19,16 @@
       "category": "music",
       "versions": [
         {
+          "version": "1.1.334",
+          "buildVersion": "334",
+          "minOSVersion": "17.0",
+          "size": 13508016,
+          "sha256": "201b02cba6e4b3ccf5e2dd96746b97a3afd2d05cd8f02e4c6b91705e72f3936a",
+          "date": "2026-12-08T17:31:26Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.334/amp-v1.1.334.ipa",
+          "localizedDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually."
+        },
+        {
           "version": "1.1.333",
           "buildVersion": "333",
           "minOSVersion": "17.0",
@@ -57,16 +67,6 @@
           "date": "2026-12-08T02:37:09Z",
           "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.330/amp-v1.1.330.ipa",
           "localizedDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
-        },
-        {
-          "version": "1.1.329",
-          "buildVersion": "329",
-          "minOSVersion": "17.0",
-          "size": 13455981,
-          "sha256": "b6b7df581d5a23fce34ecb6fa5987b4d06c12c51b28fdfa7283816c9a32ac7a1",
-          "date": "2026-12-08T02:12:49Z",
-          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.329/amp-v1.1.329.ipa",
-          "localizedDescription": "Novedades\n• 24-bit badge is now shown in song rows when a lossless track is 24-bit.\n• Info & tags now estimates BPM automatically when no BPM tag is embedded.\n\nCorrecciones\n• Fixed playback stalling at 0:00 on track changes; removed Smart Blend and AVAudioUnitTimePitch.\n• Songs transferred over Wi-Fi and USB/Finder appear immediately without manual refresh."
         }
       ],
       "appPermissions": {
@@ -77,15 +77,25 @@
           "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
         }
       },
-      "version": "1.1.333",
-      "versionDate": "2026-12-08T16:59:38Z",
-      "versionDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.",
-      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.333/amp-v1.1.333.ipa",
-      "size": 13504391,
+      "version": "1.1.334",
+      "versionDate": "2026-12-08T17:31:26Z",
+      "versionDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.",
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.334/amp-v1.1.334.ipa",
+      "size": 13508016,
       "minOSVersion": "17.0"
     }
   ],
   "news": [
+    {
+      "title": "amp 1.1.334",
+      "identifier": "amp-v1.1.334",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-08T17:31:26Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.334",
+      "appID": "com.amp",
+      "notify": true
+    },
     {
       "title": "amp 1.1.333",
       "identifier": "amp-v1.1.333",
@@ -123,16 +133,6 @@
       "date": "2026-12-08T02:37:09Z",
       "tintColor": "9C684E",
       "url": "https://github.com/SRJW/amp/releases/tag/v1.1.330",
-      "appID": "com.amp",
-      "notify": true
-    },
-    {
-      "title": "amp 1.1.329",
-      "identifier": "amp-v1.1.329",
-      "caption": "Novedades y correcciones de amp.",
-      "date": "2026-12-08T02:12:49Z",
-      "tintColor": "9C684E",
-      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.329",
       "appID": "com.amp",
       "notify": true
     }
