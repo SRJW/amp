@@ -11,6 +11,10 @@
     {
       "symbol": "arrow.down.right.and.arrow.up.left",
       "text": "Added animated cover flight between Now Playing and the MiniPlayer."
+    },
+    {
+      "symbol": "tag",
+      "text": "Added full ID3v2.4 tag, lyrics, and embedded cover writing for AIFF/AIF/AIFC files."
     }
   ],
   "fixes": [

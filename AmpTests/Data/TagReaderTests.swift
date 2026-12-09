@@ -100,6 +100,31 @@ enum TagFixtures {
         return file
     }
 
+    static func aiff(formType: String = "AIFF", withID3 v4: Bool? = nil, oddChunk: Data? = nil, audio: Data = Data(repeating: 0x2A, count: 64)) -> Data {
+        func chunk(_ id: String, _ body: Data) -> Data {
+            var out = Data(id.utf8) + be32(body.count) + body
+            if body.count % 2 == 1 { out.append(0) }
+            return out
+        }
+        var chunks = Data()
+        // Minimal 18-byte COMM chunk (2 channels, 32 frames, 16-bit, 44.1 kHz).
+        chunks += chunk("COMM", Data(repeating: 0, count: 18))
+        if let oddChunk {
+            chunks += chunk("ANNO", oddChunk)
+        }
+        chunks += chunk("SSND", Data(repeating: 0, count: 8) + audio)
+        if let v4 {
+            let frames = [
+                textFrame("TIT2", "Closer", v4: v4),
+                textFrame("TPE1", "Old Artist", v4: v4),
+                textFrame("TALB", "Old Album", v4: v4),
+                textFrame(v4 ? "TDRC" : "TYER", "2016", v4: v4),
+            ]
+            chunks += chunk("ID3 ", id3Tag(frames, v4: v4))
+        }
+        return Data("FORM".utf8) + be32(4 + chunks.count) + Data(formType.utf8) + chunks
+    }
+
     static func write(_ data: Data, name: String) -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent(name)
         try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

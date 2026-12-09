@@ -72,7 +72,8 @@ enum TagWriteError: LocalizedError, Equatable {
     }
 }
 
-/// Writes tags into MP3 (ID3v2.4), MP4/M4A (iTunes atoms) and FLAC (Vorbis comments, PICTURE).
+/// Writes tags into MP3 (ID3v2.4), MP4/M4A (iTunes atoms), FLAC (Vorbis comments, PICTURE),
+/// WAV (RIFF "id3 " + LIST/INFO) and AIFF/AIFC (FORM "ID3 ").
 /// The original is never touched until a verified edited copy exists:
 ///  1. the file is rewritten into a temporary copy next to it, with only the requested changes;
 ///  2. the copy is read back with [TagReader] and every requested field checked;
@@ -101,6 +102,7 @@ enum TagWriter {
             case .mp4: try MP4Writer.rewrite(source, request, into: output)
             case .flac: try FLACWriter.rewrite(source, request, into: output)
             case .wav: try RIFFWriter.rewrite(source, request, into: output)
+            case .aiff: try AIFFWriter.rewrite(source, request, into: output)
             case .other(let ext): throw TagWriteError.unsupportedFormat(ext.isEmpty ? "unknown" : ext)
             }
         }
@@ -117,7 +119,7 @@ enum TagWriter {
     }
 
     enum Format: Equatable {
-        case mp3, mp4, flac, wav
+        case mp3, mp4, flac, wav, aiff
         case other(String)
     }
 
@@ -129,6 +131,8 @@ enum TagWriter {
         case "m4a", "mp4", "aac", "alac", "m4b": return head.ascii(4, 4) == "ftyp" ? .mp4 : .other(ext)
         case "flac": return .flac
         case "wav", "wave": return head.ascii(0, 4) == "RIFF" ? .wav : .other(ext)
+        case "aif", "aiff", "aifc":
+            return head.ascii(0, 4) == "FORM" && (head.ascii(8, 4) == "AIFF" || head.ascii(8, 4) == "AIFC") ? .aiff : .other(ext)
         default: return .other(ext)
         }
     }
@@ -838,7 +842,7 @@ enum RIFFWriter {
         return data
     }
 
-    private static func existingFrames(_ source: ByteSource, body: UInt64, size: UInt64) throws -> [ID3Writer.Frame] {
+    static func existingFrames(_ source: ByteSource, body: UInt64, size: UInt64) throws -> [ID3Writer.Frame] {
         let temp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temp) }
         FileManager.default.createFile(atPath: temp.path, contents: nil)
@@ -884,6 +888,67 @@ enum RIFFWriter {
             guard let value, !value.isEmpty else { continue }
             data.append(chunk(id, Data(value.utf8) + Data([0])))
         }
+        return data
+    }
+}
+
+// MARK: - AIFF
+
+/// Rewrites an AIFF/AIFC file's metadata as an embedded "ID3 " chunk (ID3v2.4, with artwork).
+/// Audio ("COMM", "SSND") and every other chunk are copied byte for byte.
+enum AIFFWriter {
+    static func rewrite(_ source: ByteSource, _ request: TagWriteRequest, into output: FileHandle) throws {
+        let head = source.read(12, at: 0)
+        let formType = head.ascii(8, 4)
+        guard head.ascii(0, 4) == "FORM", formType == "AIFF" || formType == "AIFC" else {
+            throw TagWriteError.unsupportedFormat("aif (not a FORM/AIFF file)")
+        }
+        var frames: [ID3Writer.Frame] = []
+        var offset: UInt64 = 12
+        var kept: [(offset: UInt64, length: UInt64, needsPad: Bool)] = []
+        while offset + 8 <= source.size {
+            let header = source.read(8, at: offset)
+            let id = header.ascii(0, 4)
+            let size = UInt64(header.uint32BE(4))
+            let body = offset + 8
+            let padded = size + (size % 2)
+            let unpaddedEnd = min(body + size, source.size)
+            let end = min(body + padded, source.size)
+            if id.uppercased() == "ID3 " {
+                frames = try RIFFWriter.existingFrames(source, body: body, size: size)
+            } else {
+                let length = end - offset
+                let needsPad = size % 2 == 1 && end == unpaddedEnd && length % 2 == 1
+                kept.append((offset, length, needsPad))
+            }
+            offset = body + padded
+        }
+        frames = ID3Writer.apply(request, to: frames)
+        let id3Body = ID3Writer.tag(frames)
+
+        try output.write(contentsOf: Data("FORM".utf8) + Data.be32(0) + Data(formType.utf8))
+        var total: UInt64 = 4
+        for chunk in kept {
+            try TagWriter.copyRest(source, from: chunk.offset, to: chunk.offset + chunk.length, into: output)
+            total += chunk.length
+            if chunk.needsPad {
+                try output.write(contentsOf: Data([0]))
+                total += 1
+            }
+        }
+        let id3Chunk = chunk("ID3 ", id3Body)
+        try output.write(contentsOf: id3Chunk)
+        total += UInt64(id3Chunk.count)
+        guard total <= UInt64(UInt32.max) else {
+            throw TagWriteError.io("the file is larger than 4 GB (AIFF limit)")
+        }
+        try output.seek(toOffset: 4)
+        try output.write(contentsOf: Data.be32(Int(total)))
+    }
+
+    private static func chunk(_ id: String, _ body: Data) -> Data {
+        var data = Data(id.utf8) + Data.be32(body.count) + body
+        if body.count % 2 == 1 { data.append(0) }
         return data
     }
 }

@@ -241,13 +241,14 @@ final class TagWriterTests: XCTestCase {
         XCTAssertEqual(stco.uint32BE(20), 1250, "Chunks after moov must shift by delta")
     }
 
-    func testEmbeddingLineByLineLyricsRoundTripsInMp3M4aAndFlac() throws {
+    func testEmbeddingLineByLineLyricsRoundTripsInMp3M4aFlacAndAiff() throws {
         let lrc = LyricsFormatter.lineByLineLRC(from: "[00:05.00]<00:05.00>First <00:05.40>line\n[00:12.50]Second line", offsetMs: 250)
         XCTAssertEqual(lrc, "[00:05.25]First line\n[00:12.75]Second line")
         let fixtures: [(String, Data)] = [
             ("mp3", TagFixtures.mp3(v4: true) + audio),
             ("m4a", TagFixtures.m4a()),
             ("flac", TagFixtures.flac() + audio),
+            ("aif", TagFixtures.aiff(withID3: true, audio: audio)),
         ]
         for (ext, data) in fixtures {
             let url = TagFixtures.write(data, name: "lyrics-embed.\(ext)")
@@ -261,5 +262,79 @@ final class TagWriterTests: XCTestCase {
             XCTAssertEqual(lines.map(\.text), ["First line", "Second line"], ext)
             XCTAssertEqual(lines.map(\.timeMs), [5_250, 12_750], ext)
         }
+    }
+
+    func testAiffAndAifcCreateUpdateAndClearTagsAndArtworkKeepingAudio() throws {
+        let cases: [(ext: String, formType: String, existingV4: Bool?)] = [
+            ("aif", "AIFF", nil),
+            ("aiff", "AIFF", false),
+            ("aifc", "AIFC", true),
+        ]
+        for entry in cases {
+            let url = TagFixtures.write(
+                TagFixtures.aiff(formType: entry.formType, withID3: entry.existingV4, oddChunk: Data("odd".utf8), audio: audio),
+                name: "song.\(entry.ext)"
+            )
+            var request = TagWriteRequest()
+            request.title = "Closer"
+            request.artist = "The Chainsmokers"
+            request.album = "Collage"
+            request.year = 2016
+            request.genre = "House; Pop"
+            request.bpm = 125
+            request.trackNumber = 1
+            request.discNumber = 1
+            request.artwork = png()
+            try TagWriter.write(request, to: url)
+
+            let tags = TagReader.read(url)
+            XCTAssertEqual(tags.title, "Closer", entry.ext)
+            XCTAssertEqual(tags.artist, "The Chainsmokers", entry.ext)
+            XCTAssertEqual(tags.album, "Collage", entry.ext)
+            XCTAssertEqual(tags.year, 2016, entry.ext)
+            XCTAssertEqual(tags.genres, ["House", "Pop"], entry.ext)
+            XCTAssertEqual(usableBpm(tags.bpmText), 125, entry.ext)
+            XCTAssertEqual(tags.trackNumber, 1, entry.ext)
+            XCTAssertEqual(tags.discNumber, 1, entry.ext)
+            let art = try XCTUnwrap(TagReader.artwork(url), entry.ext)
+            XCTAssertEqual(Array(art.prefix(2)), [0xFF, 0xD8], entry.ext)
+
+            let fileData = try Data(contentsOf: url)
+            XCTAssertEqual(fileData.ascii(0, 4), "FORM", entry.ext)
+            XCTAssertEqual(fileData.ascii(8, 4), entry.formType, entry.ext)
+            XCTAssertEqual(Int(fileData.uint32BE(4)), fileData.count - 8, entry.ext)
+            XCTAssertNotNil(fileData.range(of: audio), entry.ext)
+            XCTAssertNotNil(fileData.range(of: Data("ANNO".utf8)), entry.ext)
+
+            var clear = TagWriteRequest()
+            clear.clearArtwork = true
+            clear.clearGenre = true
+            try TagWriter.write(clear, to: url)
+            let cleared = TagReader.read(url)
+            XCTAssertFalse(cleared.hasArtwork, entry.ext)
+            XCTAssertEqual(cleared.genres, [], entry.ext)
+            XCTAssertEqual(cleared.title, "Closer", entry.ext)
+            XCTAssertNotNil(try Data(contentsOf: url).range(of: audio), entry.ext)
+        }
+    }
+
+    func testAiffMissingTrailingPadByteIsRestoredBeforeId3Chunk() throws {
+        // Construct a minimal FORM/AIFF ending with an odd-sized ANNO chunk missing its trailing 0x00 pad byte.
+        let comm = Data("COMM".utf8) + Data.be32(18) + Data(repeating: 0, count: 18)
+        let ssndBody = Data(repeating: 0, count: 8) + audio
+        let ssnd = Data("SSND".utf8) + Data.be32(ssndBody.count) + ssndBody
+        let oddAnno = Data("ANNO".utf8) + Data.be32(3) + Data("abc".utf8) // missing pad byte
+        let body = Data("AIFF".utf8) + comm + ssnd + oddAnno
+        let raw = Data("FORM".utf8) + Data.be32(body.count) + body
+        let url = TagFixtures.write(raw, name: "unpadded.aif")
+
+        var request = TagWriteRequest()
+        request.title = "Padded OK"
+        try TagWriter.write(request, to: url)
+
+        XCTAssertEqual(TagReader.read(url).title, "Padded OK")
+        let data = try Data(contentsOf: url)
+        XCTAssertEqual(Int(data.uint32BE(4)), data.count - 8)
+        XCTAssertNotNil(data.range(of: audio))
     }
 }
