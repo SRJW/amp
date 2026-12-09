@@ -6,6 +6,7 @@ struct CollectionTransitionTrackList: View {
     let tracks: [StudioTrack]
     var showTrackNumbers = false
     var albumStyle = false
+    var showConnectors: Bool? = nil
     var songActions: SongActions? = nil
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
@@ -19,6 +20,7 @@ struct CollectionTransitionTrackList: View {
         let slots = collection.kind == .playlist ? tracks.compactMap(\.occurrence.slot) : nil
         let pairs = collectionTransitionPairs(collection, tracks: tracks, config: transitions.config)
         let rowActions = songActions ?? router.songActions(actions, source: PlaybackSource(collection))
+        let displaysConnectors = showConnectors ?? !albumStyle
         LazyVStack(spacing: 0) {
             if albumStyle && !tracks.isEmpty {
                 Rectangle()
@@ -51,7 +53,7 @@ struct CollectionTransitionTrackList: View {
                     }
                     .id(anchorID)
                 }
-                if !albumStyle && pairs.indices.contains(index) {
+                if displaysConnectors && pairs.indices.contains(index) {
                     CollectionTransitionConnector(pair: pairs[index]) {
                         draft = EditorDraft.open(.pair(pairs[index]), config: transitions.config)
                     }
@@ -100,14 +102,10 @@ private struct AlbumTrackRow: View {
                             .foregroundStyle(palette.onSurfaceVariant)
                             .lineLimit(1)
                     }
-                    HStack(spacing: 4) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 9, weight: .semibold))
-                        Text(SongRowText.fileDetails(song))
-                            .font(.system(size: 11, weight: .medium))
-                            .lineLimit(1)
-                    }
-                    .foregroundStyle(palette.primary.opacity(0.78))
+                    Text(SongRowText.fileDetails(song))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(palette.primary.opacity(0.78))
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }

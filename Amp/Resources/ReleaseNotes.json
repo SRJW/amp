@@ -48,7 +48,11 @@
     },
     {
       "symbol": "music.note",
-      "text": "Removed the music note icon before the song duration/details line in song lists."
+      "text": "Removed the music note icon before song duration/details across Songs, Albums, Playlists, and all track lists."
+    },
+    {
+      "symbol": "photo.stack",
+      "text": "Mixed-cover and Unknown Album track lists now show each song's own cover art matching MiniPlayer and Now Playing."
     }
   ]
 }

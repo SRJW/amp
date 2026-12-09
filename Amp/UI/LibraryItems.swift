@@ -144,8 +144,6 @@ struct TrackRow: View {
                             .lineLimit(1)
                         if showsFileDetails {
                             HStack(spacing: 4) {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 9, weight: .semibold))
                                 Text(SongRowText.fileDetails(song))
                                     .font(.system(size: 11, weight: .medium))
                                     .lineLimit(1)

@@ -90,11 +90,13 @@ struct AlbumDetailView: View {
                             onOpenArtist: album.artistId != 0 ? { router.open(.artist(album.artistId)) } : nil
                         )
                         ScopedTagRepairSummary(songs: songs)
+                        let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
                         CollectionTransitionTrackList(
                             collection: origin,
                             tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
-                            showTrackNumbers: true,
-                            albumStyle: true
+                            showTrackNumbers: !showsTrackArtwork,
+                            albumStyle: !showsTrackArtwork,
+                            showConnectors: false
                         )
                         AlbumFooterSummary(album: album, songs: songs)
                             .padding(.bottom, Spacing.md)
