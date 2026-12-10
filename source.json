@@ -19,6 +19,16 @@
       "category": "music",
       "versions": [
         {
+          "version": "1.1.348",
+          "buildVersion": "348",
+          "minOSVersion": "17.0",
+          "size": 13567372,
+          "sha256": "9049f3c3830d575e5513159a9500feb579aeec892d698b5cd86bdcfecdbbb287",
+          "date": "2026-12-10T01:02:20Z",
+          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.348/amp-v1.1.348.ipa",
+          "localizedDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n• Added full ID3v2.4 tag, lyrics, and embedded cover writing for AIFF/AIF/AIFC files.\n• Indexed songs, albums, and artists with artwork in iOS Spotlight for instant playback, plus Open In support for external audio files.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.\n• Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble.\n• Aligned song divider lines to stop cleanly before the alphabet index rail.\n• Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges.\n• Synchronized top and bottom Now Playing artwork edge fades plus control palette colors so the entire cover blends seamlessly on frame 0 with zero delay.\n• Removed the music note icon before song duration/details across Songs, Albums, Playlists, and all track lists.\n• Mixed-cover and Unknown Album track lists now show each song's own cover art matching MiniPlayer and Now Playing."
+        },
+        {
           "version": "1.1.346",
           "buildVersion": "346",
           "minOSVersion": "17.0",
@@ -57,16 +67,6 @@
           "date": "2026-12-08T22:39:03Z",
           "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.341/amp-v1.1.341.ipa",
           "localizedDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.\n• Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble.\n• Aligned song divider lines to stop cleanly before the alphabet index rail.\n• Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges.\n• Synchronized the top Now Playing artwork extension and frosted mesh so the upper area fades in and adapts immediately with zero delay.\n• Removed the music note icon before the song duration/details line in song lists."
-        },
-        {
-          "version": "1.1.340",
-          "buildVersion": "340",
-          "minOSVersion": "17.0",
-          "size": 13515532,
-          "sha256": "d26c2584cf72a91f98bd4d6ed4adb3dbbffe106cb224be989425baf6a3b767d2",
-          "date": "2026-12-08T22:10:26Z",
-          "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.340/amp-v1.1.340.ipa",
-          "localizedDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.\n• Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble.\n• Aligned song divider lines to stop cleanly before the alphabet index rail.\n• Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges.\n• Removed the music note icon before the song duration/details line in song lists."
         }
       ],
       "appPermissions": {
@@ -77,15 +77,25 @@
           "NSLocalNetworkUsageDescription": "Wi-Fi Transfer receives music from your computer's browser over your own Wi-Fi. Nothing goes through the internet."
         }
       },
-      "version": "1.1.346",
-      "versionDate": "2026-12-09T20:51:59Z",
-      "versionDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n• Added full ID3v2.4 tag, lyrics, and embedded cover writing for AIFF/AIF/AIFC files.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.\n• Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble.\n• Aligned song divider lines to stop cleanly before the alphabet index rail.\n• Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges.\n• Synchronized top and bottom Now Playing artwork edge fades plus control palette colors so the entire cover blends seamlessly on frame 0 with zero delay.\n• Removed the music note icon before song duration/details across Songs, Albums, Playlists, and all track lists.\n• Mixed-cover and Unknown Album track lists now show each song's own cover art matching MiniPlayer and Now Playing.",
-      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.346/amp-v1.1.346.ipa",
-      "size": 13524011,
+      "version": "1.1.348",
+      "versionDate": "2026-12-10T01:02:20Z",
+      "versionDescription": "Novedades\n• Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom).\n• Added Legacy mesh backdrop style in Settings with 4 cover-derived color blobs.\n• Added animated cover flight between Now Playing and the MiniPlayer.\n• Added full ID3v2.4 tag, lyrics, and embedded cover writing for AIFF/AIF/AIFC files.\n• Indexed songs, albums, and artists with artwork in iOS Spotlight for instant playback, plus Open In support for external audio files.\n\nCorrecciones\n• Skipped cover slide transition when skipping between tracks on the same album.\n• Fixed double-cover ghosting, offset, and stutter during Now Playing minimize animation.\n• The minimized cover now lands exactly on the MiniPlayer artwork instead of overshooting and snapping into place.\n• Smoother Now Playing ↔ MiniPlayer animation: softer iOS-style curve, cover keeps its fade at lift-off and rounds its corners gradually.\n• Alphabet index rail is now static, aligned with the song list below Search & Play/Shuffle, jumps to section letters, and keeps the large floating letter bubble.\n• Aligned song divider lines to stop cleanly before the alphabet index rail.\n• Fixed Now Playing ↔ MiniPlayer cover clipping, internal zoom, and end-of-flight snap so artwork scales proportionally without cutting off edges.\n• Synchronized top and bottom Now Playing artwork edge fades plus control palette colors so the entire cover blends seamlessly on frame 0 with zero delay.\n• Removed the music note icon before song duration/details across Songs, Albums, Playlists, and all track lists.\n• Mixed-cover and Unknown Album track lists now show each song's own cover art matching MiniPlayer and Now Playing.",
+      "downloadURL": "https://github.com/SRJW/amp/releases/download/v1.1.348/amp-v1.1.348.ipa",
+      "size": 13567372,
       "minOSVersion": "17.0"
     }
   ],
   "news": [
+    {
+      "title": "amp 1.1.348",
+      "identifier": "amp-v1.1.348",
+      "caption": "Novedades y correcciones de amp.",
+      "date": "2026-12-10T01:02:20Z",
+      "tintColor": "9C684E",
+      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.348",
+      "appID": "com.amp",
+      "notify": true
+    },
     {
       "title": "amp 1.1.346",
       "identifier": "amp-v1.1.346",
@@ -123,16 +133,6 @@
       "date": "2026-12-08T22:39:03Z",
       "tintColor": "9C684E",
       "url": "https://github.com/SRJW/amp/releases/tag/v1.1.341",
-      "appID": "com.amp",
-      "notify": true
-    },
-    {
-      "title": "amp 1.1.340",
-      "identifier": "amp-v1.1.340",
-      "caption": "Novedades y correcciones de amp.",
-      "date": "2026-12-08T22:10:26Z",
-      "tintColor": "9C684E",
-      "url": "https://github.com/SRJW/amp/releases/tag/v1.1.340",
       "appID": "com.amp",
       "notify": true
     }
