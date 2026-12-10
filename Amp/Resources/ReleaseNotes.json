@@ -15,6 +15,10 @@
     {
       "symbol": "tag",
       "text": "Added full ID3v2.4 tag, lyrics, and embedded cover writing for AIFF/AIF/AIFC files."
+    },
+    {
+      "symbol": "magnifyingglass.circle",
+      "text": "Indexed songs, albums, and artists with artwork in iOS Spotlight for instant playback, plus Open In support for external audio files."
     }
   ],
   "fixes": [

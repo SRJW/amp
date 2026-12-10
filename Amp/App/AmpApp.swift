@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -6,6 +7,7 @@ struct AmpApp: App {
     @State private var services = AppServices.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var playerLaunch = PlayerLaunchGate()
+    @State private var spotlightLaunch = SpotlightLaunchGate()
 
     var body: some Scene {
         WindowGroup {
@@ -25,10 +27,17 @@ struct AmpApp: App {
                 .environment(services.transitions)
                 .modifier(AppStatusBarAppearance(settings: services.settings, router: services.router))
                 .onOpenURL { url in
-                    logLifecycle("onOpenURL scheme=\(url.scheme ?? "nil") accepted=\(PlayerLaunchRequest(url: url) != nil)")
-                    guard let request = PlayerLaunchRequest(url: url) else { return }
-                    playerLaunch.request(request)
-                    openRequestedPlayer()
+                    if let request = PlayerLaunchRequest(url: url) {
+                        logLifecycle("onOpenURL scheme=\(url.scheme ?? "nil") accepted=true")
+                        playerLaunch.request(request)
+                        openRequestedPlayer()
+                    } else if url.isFileURL {
+                        logLifecycle("onOpenURL file=\(url.lastPathComponent)")
+                        spotlightLaunch.request(.openFile(url))
+                        performPendingSpotlightAction()
+                    } else {
+                        logLifecycle("onOpenURL scheme=\(url.scheme ?? "nil") accepted=false")
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: PlayerLaunchSignal.notification)) { _ in
                     if PlayerLaunchSignal.consume() {
@@ -38,6 +47,13 @@ struct AmpApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: HomeScreenQuickActionManager.didRequestNotification)) { _ in
                     performPendingQuickAction()
+                }
+                .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                    guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                          let target = SpotlightTarget(identifier: identifier) else { return }
+                    logLifecycle("onContinueUserActivity type=spotlight id=\(identifier)")
+                    spotlightLaunch.request(.target(target))
+                    performPendingSpotlightAction()
                 }
                 .onContinueUserActivity("com.amp.nowplaying") { _ in
                     logLifecycle("onContinueUserActivity type=com.amp.nowplaying")
@@ -60,6 +76,7 @@ struct AmpApp: App {
                     if ready {
                         openRequestedPlayer()
                         performPendingQuickAction()
+                        performPendingSpotlightAction()
                         services.player.refreshSystemPlayback()
                     }
                 }
@@ -70,6 +87,7 @@ struct AmpApp: App {
                         if PlayerLaunchSignal.consume() { playerLaunch.request() }
                         openRequestedPlayer()
                         performPendingQuickAction()
+                        performPendingSpotlightAction()
                         services.player.refreshSystemPlayback()
                     } else if phase == .background {
                         HomeScreenQuickActionManager.shared.refreshShortcutItems()
@@ -100,6 +118,81 @@ struct AmpApp: App {
         case .wifiTransfer:
             services.router.open(.wifiTransfer)
         }
+    }
+
+    private func performPendingSpotlightAction() {
+        guard services.databaseOpenError == nil else { return }
+        guard let action = spotlightLaunch.take(restored: services.player.restoreFinished) else { return }
+        switch action {
+        case .target(let target):
+            switch target {
+            case .song(let id):
+                if let song = services.library.songs.first(where: { $0.id == id })
+                    ?? (try? services.database.allSongs())?.first(where: { $0.id == id }) {
+                    playSpotlightSong(song)
+                }
+            case .album(let id):
+                guard services.library.album(id) != nil else { return }
+                services.router.activate(.library)
+                services.router.open(.album(id))
+            case .artist(let id):
+                guard services.library.artist(id) != nil else { return }
+                services.router.activate(.library)
+                services.router.open(.artist(id))
+            }
+        case .openFile(let url):
+            if let relPath = LibraryPaths.relativePath(of: url),
+               let existing = services.library.songs.first(where: { $0.path == relPath }) {
+                playSpotlightSong(existing)
+                return
+            }
+            let database = services.database
+            let library = services.library
+            Task {
+                let resolvedPath: String? = await Task.detached(priority: .userInitiated) {
+                    let accessing = url.startAccessingSecurityScopedResource()
+                    defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                    let targetRelPath: String
+                    if let existingRel = LibraryPaths.relativePath(of: url) {
+                        targetRelPath = existingRel
+                    } else {
+                        let folder = LibraryPaths.musicFolder
+                        let destination = uniqueDestination(for: url.lastPathComponent, in: folder)
+                        let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
+                        defer { try? FileManager.default.removeItem(at: staging) }
+                        do {
+                            try FileManager.default.copyItem(at: url, to: staging)
+                            try FileManager.default.moveItem(at: staging, to: destination)
+                        } catch {
+                            return nil
+                        }
+                        targetRelPath = LibraryPaths.relativePath(of: destination) ?? destination.lastPathComponent
+                    }
+                    _ = try? LibraryScanner(database: database).scan()
+                    return targetRelPath
+                }.value
+                guard let resolvedPath else { return }
+                library.reload()
+                if let song = library.songs.first(where: { $0.path == resolvedPath })
+                    ?? (try? database.allSongs())?.first(where: { $0.path == resolvedPath }) {
+                    playSpotlightSong(song)
+                }
+            }
+        }
+    }
+
+    private func playSpotlightSong(_ song: Song) {
+        if services.player.currentSongID != song.id {
+            if services.settings.continuousPlayback {
+                let resolved = ContinuousPlayback.queue(startingAt: song, allSongs: services.library.songs, facts: services.library.browseFacts)
+                services.actions.play(resolved.songs, startIndex: resolved.startIndex, origin: nil, source: .library)
+            } else {
+                services.actions.play([song], startIndex: 0)
+            }
+        } else if !services.player.state.isPlaying {
+            services.player.play()
+        }
+        services.router.openPlayer()
     }
 
     private func openRequestedPlayer() {

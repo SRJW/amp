@@ -127,6 +127,46 @@ final class ArtworkLoader: @unchecked Sendable {
         return cache.object(forKey: makeFileKey(path: path, maxPixels: maxPixels, revision: rev) as NSString)
     }
 
+    /// Returns a compact JPEG thumbnail suitable for CoreSpotlight without polluting NSCache.
+    func spotlightThumbnailData(for url: URL, maxPixels: Int = 180) -> Data? {
+        let path = url.path
+        let rev = revision(for: path)
+        let missKey = "\(path)|\(rev)"
+        if misses.object(forKey: missKey as NSString) != nil { return nil }
+        if let mem = cachedImage(for: url, maxPixels: maxPixels, fallbackSizes: [300, 320, 600]) {
+            let scaled = max(mem.size.width * mem.scale, mem.size.height * mem.scale) > CGFloat(maxPixels)
+                ? mem.jpegData(compressionQuality: 0.85).flatMap { Self.downsample($0, maxPixels: maxPixels) }
+                : mem
+            return scaled?.jpegData(compressionQuality: 0.78)
+        }
+        let thumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
+        if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
+            return disk
+        }
+        guard let raw = TagReader.artwork(url),
+              let image = Self.downsample(raw, maxPixels: maxPixels) else {
+            misses.setObject(1, forKey: missKey as NSString)
+            return nil
+        }
+        return image.jpegData(compressionQuality: 0.78)
+    }
+
+    /// Returns a compact JPEG thumbnail for a custom artist/playlist image file on disk.
+    func spotlightThumbnailData(atPath path: String, maxPixels: Int = 180) -> Data? {
+        guard !path.isEmpty else { return nil }
+        if let mem = cachedImage(atPath: path, maxPixels: maxPixels) {
+            return mem.jpegData(compressionQuality: 0.78)
+        }
+        let rev = revision(for: path)
+        let thumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
+        if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
+            return disk
+        }
+        guard let raw = FileManager.default.contents(atPath: path),
+              let image = Self.downsample(raw, maxPixels: maxPixels) else { return nil }
+        return image.jpegData(compressionQuality: 0.78)
+    }
+
     /// Low-priority background warmup for upcoming rows/tiles during fast scrolling.
     func prefetch(urls: [URL], maxPixels: Int) {
         guard !urls.isEmpty else { return }

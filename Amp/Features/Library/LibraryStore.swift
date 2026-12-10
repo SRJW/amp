@@ -57,6 +57,8 @@ final class LibraryStore {
     @ObservationIgnored private var pendingReload: Task<Void, Never>?
     @ObservationIgnored private var pendingNeedsCatalog = false
     @ObservationIgnored private var reloadGeneration: UInt64 = 0
+    @ObservationIgnored private let spotlight = SpotlightIndexer()
+    @ObservationIgnored private var didSyncSpotlightOnce = false
 
     var isScanning: Bool { scanProgress != nil }
 
@@ -296,6 +298,10 @@ final class LibraryStore {
             if !coverURLs.isEmpty {
                 ArtworkLoader.shared.prefetch(urls: coverURLs, maxPixels: 320)
             }
+        }
+        if catalog != nil && (catalogDidChange || !didSyncSpotlightOnce) {
+            didSyncSpotlightOnce = true
+            spotlight.scheduleSync(songs: songs, albums: albums, artists: artists, albumCoverSong: albumCoverSong)
         }
     }
 
