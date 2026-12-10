@@ -197,7 +197,7 @@ final class SpotlightIndexer {
     private var lastSnapshot: (songs: [Song], albums: [Album], artists: [Artist], albumCoverSong: [Int64: Song])?
     private var artworkObserver: NSObjectProtocol?
 
-    private static var manifestURL: URL {
+    private nonisolated static var manifestURL: URL {
         LibraryPaths.supportFolder.appendingPathComponent("spotlight-manifest.json")
     }
 
