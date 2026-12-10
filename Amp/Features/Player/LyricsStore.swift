@@ -150,7 +150,9 @@ final class LyricsStore {
             }
         }
         if preferredFileSongs.contains(song.id) { online = OnlineView(songId: song.id, lookup: .idle); publish(); return }
-        if online?.songId != song.id { startLookup(refresh: false) }
+        if online?.songId != song.id || (online?.lookup.isSearching == true && lookupTask == nil) {
+            startLookup(refresh: false)
+        }
         publish()
     }
 
@@ -331,6 +333,7 @@ final class LyricsStore {
                 }
             }
             guard !Task.isCancelled, self.song?.lyricsTrack == song.lyricsTrack else { return }
+            lookupTask = nil
             online = view(of: result, songId: song.id, previous: keep)
             publish()
         }

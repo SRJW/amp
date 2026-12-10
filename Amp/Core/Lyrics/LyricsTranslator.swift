@@ -10,7 +10,7 @@ final class LyricsTranslationStore {
 
     struct CachedTranslation: Codable {
         let targetLanguage: String
-        let textHash: Int
+        let textHash: UInt64
         let sameLanguage: Bool
         let lines: [Int: String]
     }
@@ -20,6 +20,7 @@ final class LyricsTranslationStore {
     private(set) var translatedLines: [Int: String] = [:]
     private(set) var isSameLanguage = false
     private(set) var isTranslating = false
+    private(set) var translationFailed = false
 
     @ObservationIgnored private var memoryCache: [String: CachedTranslation] = [:]
     @ObservationIgnored private var activeTask: Task<Void, Never>?
@@ -28,12 +29,33 @@ final class LyricsTranslationStore {
         LibraryPaths.cachesFolder.appendingPathComponent("lyrics-translations", isDirectory: true)
     }
 
-    static func resolvedLanguageCode(for choice: AppLanguage) -> String {
+    /// Deterministic 64-bit FNV-1a hash so disk cache survives process-randomized String.hashValue.
+    nonisolated static func stableHash(_ text: String) -> UInt64 {
+        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0000_0100_0000_01B3
+        }
+        return hash
+    }
+
+    static func resolvedLanguageCode(for choice: AppLanguage, detectedSource: String? = nil) -> String {
         if choice != .system {
             return normalizedCode(choice.rawValue)
         }
-        let preferred = Locale.preferredLanguages.first ?? Locale.current.language.languageCode?.identifier ?? "en"
-        return normalizedCode(preferred)
+        var seen = Set<String>()
+        let preferred = Locale.preferredLanguages
+            .map { normalizedCode($0) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        if let primary = preferred.first {
+            if let detectedSource,
+               detectedSource.caseInsensitiveCompare(primary) == .orderedSame,
+               let secondary = preferred.dropFirst().first(where: { $0.caseInsensitiveCompare(detectedSource) != .orderedSame }) {
+                return secondary
+            }
+            return primary
+        }
+        return normalizedCode(Locale.current.language.languageCode?.identifier ?? "en")
     }
 
     nonisolated static func normalizedCode(_ raw: String) -> String {
@@ -63,13 +85,15 @@ final class LyricsTranslationStore {
         translatedLines = [:]
         isSameLanguage = false
         isTranslating = false
+        translationFailed = false
     }
 
     func prepare(songId: Int64, lines: [LyricLine], targetLanguage: AppLanguage) {
-        let targetCode = Self.resolvedLanguageCode(for: targetLanguage)
         let rawLines = lines.map(\.text)
         let joined = rawLines.filter { !$0.isBlank && $0 != "♪" }.joined(separator: "\n")
-        let hash = joined.hashValue
+        let detected = Self.detectedLanguageCode(for: joined)
+        let targetCode = Self.resolvedLanguageCode(for: targetLanguage, detectedSource: detected)
+        let hash = Self.stableHash(joined)
         let key = "\(songId)|\(targetCode)|\(hash)"
 
         if activeSongId == songId, activeLanguage == targetCode, !isTranslating,
@@ -82,6 +106,7 @@ final class LyricsTranslationStore {
         activeLanguage = targetCode
         translatedLines = [:]
         isSameLanguage = false
+        translationFailed = false
 
         if joined.isBlank {
             isTranslating = false
@@ -96,9 +121,8 @@ final class LyricsTranslationStore {
             return
         }
 
-        // Skip translation when the lyrics are already in the user's target language.
-        if let detected = Self.detectedLanguageCode(for: joined),
-           detected.caseInsensitiveCompare(targetCode) == .orderedSame {
+        // Skip translation only when the lyrics match every resolved preferred language.
+        if let detected, detected.caseInsensitiveCompare(targetCode) == .orderedSame {
             let entry = CachedTranslation(targetLanguage: targetCode, textHash: hash, sameLanguage: true, lines: [:])
             memoryCache[key] = entry
             saveToDisk(entry, key: key)
@@ -119,6 +143,8 @@ final class LyricsTranslationStore {
                 self.memoryCache[key] = entry
                 self.saveToDisk(entry, key: key)
                 self.translatedLines = result
+            } else {
+                self.translationFailed = true
             }
         }
     }
@@ -128,7 +154,7 @@ final class LyricsTranslationStore {
         return Self.cacheDirectory.appendingPathComponent("\(safe).json")
     }
 
-    private func loadFromDisk(key: String, hash: Int) -> CachedTranslation? {
+    private func loadFromDisk(key: String, hash: UInt64) -> CachedTranslation? {
         let url = diskURL(for: key)
         guard let data = try? Data(contentsOf: url),
               let decoded = try? JSONDecoder().decode(CachedTranslation.self, from: data),
@@ -147,6 +173,22 @@ final class LyricsTranslationStore {
         }
     }
 
+    /// Parses indexed `[0] translated text` responses back into original line indices.
+    nonisolated static func parseIndexedLines(_ translated: String, expecting indices: [Int]) -> [Int: String] {
+        let validSet = Set(indices)
+        var parsed: [Int: String] = [:]
+        for rawLine in translated.components(separatedBy: .newlines) {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("["),
+                  let close = trimmed.firstIndex(of: "]"),
+                  let idx = Int(trimmed[trimmed.index(after: trimmed.startIndex)..<close].trimmingCharacters(in: .whitespaces)),
+                  validSet.contains(idx) else { continue }
+            let body = String(trimmed[trimmed.index(after: close)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !body.isEmpty { parsed[idx] = body }
+        }
+        return parsed
+    }
+
     nonisolated private static func translateLines(_ lines: [String], to targetCode: String) async -> [Int: String] {
         var indexed: [(Int, String)] = []
         indexed.reserveCapacity(lines.count)
@@ -158,26 +200,37 @@ final class LyricsTranslationStore {
         guard !indexed.isEmpty else { return [:] }
 
         var output: [Int: String] = [:]
-        let chunkSize = 24
+        let chunkSize = 20
         for start in stride(from: 0, to: indexed.count, by: chunkSize) {
             if Task.isCancelled { return [:] }
             let chunk = Array(indexed[start..<min(start + chunkSize, indexed.count)])
-            let joined = chunk.map(\.1).joined(separator: "\n")
-            guard let translatedChunk = await fetchTranslation(joined, to: targetCode) else { continue }
-            let split = translatedChunk.components(separatedBy: "\n")
-            if split.count == chunk.count {
-                for (offset, item) in chunk.enumerated() {
-                    let t = split[offset].trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !t.isEmpty, t.caseInsensitiveCompare(item.1) != .orderedSame {
-                        output[item.0] = t
+            let taggedPayload = chunk.map { "[\($0.0)] \($0.1)" }.joined(separator: "\n")
+            if let translatedChunk = await fetchTranslation(taggedPayload, to: targetCode) {
+                let mapped = parseIndexedLines(translatedChunk, expecting: chunk.map(\.0))
+                if !mapped.isEmpty {
+                    for (idx, original) in chunk {
+                        if let text = mapped[idx], text.caseInsensitiveCompare(original) != .orderedSame {
+                            output[idx] = text
+                        }
                     }
+                    // Retry only any few missed lines as one small unprefixed sub-batch if counts line up.
+                    let missed = chunk.filter { mapped[$0.0] == nil }
+                    if !missed.isEmpty, missed.count <= 6,
+                       let retryText = await fetchTranslation(missed.map(\.1).joined(separator: "\n"), to: targetCode) {
+                        let split = retryText.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                        if split.count == missed.count {
+                            for (offset, item) in missed.enumerated() where split[offset].caseInsensitiveCompare(item.1) != .orderedSame {
+                                output[item.0] = split[offset]
+                            }
+                        }
+                    }
+                    continue
                 }
-            } else {
-                // Fallback line-by-line if a line count mismatch occurs
-                for item in chunk {
-                    if Task.isCancelled { return [:] }
-                    if let single = await fetchTranslation(item.1, to: targetCode) {
-                        let t = single.trimmingCharacters(in: .whitespacesAndNewlines)
+                // Fallback plain newline mapping when markers were stripped.
+                let split = translatedChunk.components(separatedBy: "\n")
+                if split.count == chunk.count {
+                    for (offset, item) in chunk.enumerated() {
+                        let t = split[offset].trimmingCharacters(in: .whitespacesAndNewlines)
                         if !t.isEmpty, t.caseInsensitiveCompare(item.1) != .orderedSame {
                             output[item.0] = t
                         }
@@ -189,28 +242,35 @@ final class LyricsTranslationStore {
     }
 
     nonisolated private static func fetchTranslation(_ text: String, to targetCode: String) async -> String? {
-        var components = URLComponents(string: "https://translate.googleapis.com/translate_a/single")
-        components?.queryItems = [
-            URLQueryItem(name: "client", value: "gtx"),
-            URLQueryItem(name: "sl", value: "auto"),
-            URLQueryItem(name: "tl", value: targetCode),
-            URLQueryItem(name: "dt", value: "t"),
-            URLQueryItem(name: "q", value: text),
+        let hosts = [
+            "https://translate.googleapis.com/translate_a/single",
+            "https://clients5.google.com/translate_a/single",
         ]
-        guard let url = components?.url else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 10)
-        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
-              let segments = json.first as? [Any] else { return nil }
-        var combined = ""
-        for seg in segments {
-            if let pair = seg as? [Any], let piece = pair.first as? String {
-                combined += piece
+        for base in hosts {
+            var components = URLComponents(string: base)
+            components?.queryItems = [
+                URLQueryItem(name: "client", value: "gtx"),
+                URLQueryItem(name: "sl", value: "auto"),
+                URLQueryItem(name: "tl", value: targetCode),
+                URLQueryItem(name: "dt", value: "t"),
+                URLQueryItem(name: "q", value: text),
+            ]
+            guard let url = components?.url else { continue }
+            var request = URLRequest(url: url, timeoutInterval: 10)
+            request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [Any],
+                  let segments = json.first as? [Any] else { continue }
+            var combined = ""
+            for seg in segments {
+                if let pair = seg as? [Any], let piece = pair.first as? String {
+                    combined += piece
+                }
             }
+            if !combined.isEmpty { return combined }
         }
-        return combined.isEmpty ? nil : combined
+        return nil
     }
 }

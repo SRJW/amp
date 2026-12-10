@@ -82,6 +82,7 @@ struct PanInteraction: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var owner: PanInteraction
+        weak var panRecognizer: UIPanGestureRecognizer?
         init(_ owner: PanInteraction) { self.owner = owner }
 
         private func sample(_ pan: UIPanGestureRecognizer) -> Sample {
@@ -127,6 +128,7 @@ struct PanInteraction: UIViewRepresentable {
         }
 
         @objc func tap(_ recognizer: UITapGestureRecognizer) {
+            if let panState = panRecognizer?.state, panState == .began || panState == .changed { return }
             if recognizer.state == .ended { owner.tap(recognizer.location(in: recognizer.view)) }
         }
     }
@@ -139,9 +141,11 @@ struct PanInteraction: UIViewRepresentable {
         view.backgroundColor = .clear
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = true
         pan.delegate = context.coordinator
+        context.coordinator.panRecognizer = pan
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
-        tap.require(toFail: pan)
+        tap.cancelsTouchesInView = false
         view.addGestureRecognizer(pan)
         view.addGestureRecognizer(tap)
         if touchDown != nil {
@@ -156,7 +160,9 @@ struct PanInteraction: UIViewRepresentable {
 
     func updateUIView(_ view: UIView, context: Context) {
         context.coordinator.owner = self
-        (view as? GestureView)?.configuration = accessibility
+        if let gestureView = view as? GestureView, (gestureView.configuration != nil || accessibility != nil) {
+            gestureView.configuration = accessibility
+        }
     }
 }
 

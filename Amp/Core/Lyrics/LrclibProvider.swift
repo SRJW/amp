@@ -79,7 +79,8 @@ actor LrclibProvider: OnlineLyricsProvider {
     private var unavailableReason = "service unavailable"
     private var tail: Task<Void, Never>?
 
-    init(http: HTTPClient = URLSessionHTTPClient(cachePolicy: .reloadIgnoringLocalCacheData), now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+    init(http: HTTPClient = URLSessionHTTPClient(cachePolicy: .reloadIgnoringLocalCacheData, timeout: 10),
+         now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
          minGapMs: Int64 = 400) {
         self.http = http
         self.now = now

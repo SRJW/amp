@@ -141,6 +141,24 @@ struct LyricsOptionsMenu<LabelContent: View>: View {
                         systemImage: "character.bubble"
                     )
                 }
+                Menu {
+                    Button {
+                        settings.lyricsTranslationLanguage = .system
+                        settings.lyricsTranslationEnabled = true
+                    } label: {
+                        Label(L("System default"), systemImage: settings.lyricsTranslationLanguage == .system ? "checkmark" : "")
+                    }
+                    ForEach(AppLanguage.supportedLanguages) { lang in
+                        Button {
+                            settings.lyricsTranslationLanguage = lang
+                            settings.lyricsTranslationEnabled = true
+                        } label: {
+                            Label(lang.nativeName, systemImage: settings.lyricsTranslationLanguage == lang ? "checkmark" : "")
+                        }
+                    }
+                } label: {
+                    Label(L("Target language"), systemImage: "globe")
+                }
             }
             if let onClose {
                 Divider()
@@ -248,6 +266,29 @@ private struct LyricsPanelContent: View {
                     .padding(.horizontal, compact ? Spacing.lg : Spacing.heroGutter)
                     .padding(.vertical, Spacing.xs)
             }
+            if translationEnabled, lyrics?.parsed != nil, translator.activeSongId == song.id {
+                if translator.isTranslating {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small).tint(immersive ? .white : nil)
+                        Text(L("Translating lyrics…"))
+                            .font(.caption.weight(.medium))
+                    }
+                    .foregroundStyle(immersive ? Color.white.opacity(0.8) : palette.onSurfaceVariant)
+                    .padding(.vertical, 4)
+                } else if translator.translationFailed {
+                    Text(L("Translation unavailable right now"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(immersive ? Color.white.opacity(0.72) : palette.onSurfaceVariant)
+                        .padding(.vertical, 4)
+                } else if translator.isSameLanguage {
+                    Text(L("Songs already in the selected language are shown normally without translation."))
+                        .font(.caption)
+                        .foregroundStyle(immersive ? Color.white.opacity(0.68) : palette.onSurfaceVariant)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, Spacing.lg)
+                        .padding(.vertical, 4)
+                }
+            }
             if let lyrics, let parsed = lyrics.parsed {
                 switch parsed {
                 case .synced(let lines):
@@ -257,9 +298,9 @@ private struct LyricsPanelContent: View {
                 case .plain(let lines): plain(lines, translations: activeTranslations)
                 }
             } else if let onExpand {
-                lookupLine(lyrics?.lookup ?? .idle, onExpand)
+                lookupLine(lyrics?.lookup ?? .searching, onExpand)
             } else {
-                status(lyrics?.lookup ?? .idle)
+                status(lyrics?.lookup ?? .searching)
             }
         }
         .sheet(item: $timingContext) { context in
@@ -270,7 +311,7 @@ private struct LyricsPanelContent: View {
         .onChange(of: song.id) { _, _ in timingContext = nil }
         .onChange(of: store.current?.sourceID) { _, _ in timingContext = nil }
         .task(id: song.id) { store.shown(song) }
-        .task(id: "\(song.id)|\(translationEnabled)|\(targetLang.rawValue)|\(lyrics?.text?.hashValue ?? 0)") {
+        .task(id: "\(song.id)|\(translationEnabled)|\(targetLang.rawValue)|\(LyricsTranslationStore.stableHash(lyrics?.text ?? ""))") {
             guard translationEnabled, let parsed = lyrics?.parsed else {
                 if !translationEnabled { translator.clear() }
                 return
@@ -531,7 +572,7 @@ struct SyncedLyricsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.playerInMotion) private var playerInMotion
     @Environment(\.visualWorkBudget) private var budget
-    @State private var visible = false
+    @State private var visible = true
 
     var body: some View {
         let wordTimed = lines.contains { !($0.words?.isEmpty ?? true) }

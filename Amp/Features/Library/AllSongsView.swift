@@ -167,8 +167,14 @@ struct AllSongsView: View {
                         if !query.trimmed.isEmpty && settings.continuousPlayback {
                             let resolved = ContinuousPlayback.queue(startingAt: song, allSongs: library.songs, facts: library.browseFacts)
                             actions.play(resolved.songs, startIndex: resolved.startIndex, origin: nil, source: .library)
-                        } else if let list = effectiveSongs {
-                            actions.play(list, startIndex: index, origin: nil, source: playbackSource)
+                        } else {
+                            let list = effectiveSongs ?? scopedSongs
+                            let startIndex = (list.indices.contains(index) && list[index].id == song.id)
+                                ? index
+                                : (list.firstIndex(where: { $0.id == song.id }) ?? 0)
+                            if !list.isEmpty {
+                                actions.play(list, startIndex: startIndex, origin: nil, source: playbackSource)
+                            }
                         }
                     } else if !player.state.isPlaying {
                         player.play()

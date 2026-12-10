@@ -145,6 +145,8 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
         tableView.allowsSelection = true
+        tableView.delaysContentTouches = false
+        tableView.canCancelContentTouches = true
         tableView.showsVerticalScrollIndicator = false
         tableView.keyboardDismissMode = .interactive
         tableView.rowHeight = 70
@@ -259,10 +261,11 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             || self.typography != typography
             || self.palette != palette
             || self.colorScheme != colorScheme
-            || self.artworkChangeVersion != artworkChangeVersion
         let visibleStateChanged = self.currentSongID != currentSongID
             || self.highlightedSongID != highlightedSongID
             || self.selectedIDs != selectedIDs
+            || self.artworkChangeVersion != artworkChangeVersion
+        let shouldUpdateHeader = structureChanged || searchChanged || !visibleStateChanged
 
         self.rows = rows
         self.currentSongID = currentSongID
@@ -308,17 +311,19 @@ final class NativeSongTableController<Header: View>: UITableViewController, UITa
             tableView.rowHeight = targetRowHeight
         }
 
-        headerHost.rootView = NativeHostedHeader(content: header, palette: palette, typography: typography)
-        emptyLabel.font = typography.font(15, style: .subheadline)
-        if searchChanged && !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: SearchPresentation.duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-                self.layoutHeaderIfNeeded(force: false)
-                self.tableView.layoutIfNeeded()
-                self.syncHeaderBottomClearance()
+        if shouldUpdateHeader {
+            headerHost.rootView = NativeHostedHeader(content: header, palette: palette, typography: typography)
+            emptyLabel.font = typography.font(15, style: .subheadline)
+            if searchChanged && !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(withDuration: SearchPresentation.duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                    self.layoutHeaderIfNeeded(force: false)
+                    self.tableView.layoutIfNeeded()
+                    self.syncHeaderBottomClearance()
+                }
+            } else {
+                layoutHeaderIfNeeded(force: false)
+                syncHeaderBottomClearance()
             }
-        } else {
-            layoutHeaderIfNeeded(force: false)
-            syncHeaderBottomClearance()
         }
         updateEmptyState(isLoading: isLoading, message: emptyMessage, icon: emptyIcon)
 

@@ -175,9 +175,9 @@ struct SongList: View {
             if songs.isEmpty {
                 EmptyState(message: emptyMessage, systemImage: emptyIcon)
             }
-            ForEach(songs) { song in
+            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
                 let thumbURL = showTrackNumbers ? song.url : library.listThumbnailURL(for: song)
-                let trackRank = showTrackNumbers ? songs.firstIndex(where: { $0.id == song.id }).map { $0 + 1 } : nil
+                let trackRank = showTrackNumbers ? (index + 1) : nil
                 VStack(spacing: 0) {
                     if let selection {
                         Button {
@@ -203,8 +203,7 @@ struct SongList: View {
                                     let resolved = ContinuousPlayback.queue(startingAt: song, allSongs: library.songs, facts: library.browseFacts)
                                     actions.play(resolved.songs, startIndex: resolved.startIndex, origin: nil, source: .library)
                                 } else {
-                                    let startIndex = songs.firstIndex(where: { $0.id == song.id }) ?? 0
-                                    actions.play(songs, startIndex: startIndex, origin: origin, source: source)
+                                    actions.play(songs, startIndex: index, origin: origin, source: source)
                                 }
                             } else if !player.state.isPlaying {
                                 player.play()
@@ -218,7 +217,7 @@ struct SongList: View {
                     if !showTrackNumbers {
                         prefetchThrottle.appearCount &+= 1
                         if prefetchThrottle.appearCount % 4 == 0 {
-                            prefetchAhead(after: song)
+                            prefetchAhead(afterIndex: index)
                         }
                     }
                 }
@@ -227,8 +226,8 @@ struct SongList: View {
         .scrollTargetLayout()
     }
 
-    private func prefetchAhead(after song: Song) {
-        guard let index = songs.firstIndex(where: { $0.id == song.id }), index + 1 < songs.count else { return }
+    private func prefetchAhead(afterIndex index: Int) {
+        guard index + 1 < songs.count else { return }
         let end = min(index + 21, songs.count)
         let urls = songs[(index + 1)..<end].map { library.listThumbnailURL(for: $0) }
         ArtworkLoader.shared.prefetch(urls: urls, maxPixels: 144)

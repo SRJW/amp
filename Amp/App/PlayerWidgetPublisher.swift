@@ -2,72 +2,100 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-@MainActor
 enum PlayerWidgetPublisher {
-    private static var previous: PlayerWidgetSnapshot?
-    private static var previousImage: UIImage?
-    private(set) static var lastError: String?
+    private final class WorkerState: @unchecked Sendable {
+        var previous: PlayerWidgetSnapshot?
+        var previousImage: UIImage?
+    }
 
+    @MainActor private static var publishGeneration: UInt64 = 0
+    private static let workerQueue = DispatchQueue(label: "amp.widget.publish", qos: .utility)
+    private static let workerState = WorkerState()
+    @MainActor private(set) static var lastError: String?
+
+    @MainActor
     static func publish(song: Song?, playing: Bool, positionMs: Int64 = 0, durationMs: Int64? = nil,
-                        waveform: [UInt8]? = nil, forceReload: Bool = false) {
+                        waveform: [UInt8]? = nil, database: LibraryDatabase? = nil, forceReload: Bool = false) {
         guard let folder = PlayerWidgetSnapshot.folder else {
             lastError = "The installed signature does not provide a shared App Group for amp and its widget. Preserve the extension and provision the same group for both when signing."
             return
         }
-        if previous == nil { previous = PlayerWidgetSnapshot.load() }
         let image = song.flatMap { ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 600, fallbackSizes: [1200, 400, 300, 150, 120, 80]) }
-        var value = PlayerWidgetSnapshot(title: song?.title ?? "amp", artist: song?.artist ?? "Open your music",
-                                         isPlaying: playing, songID: song?.id, hasArtwork: image != nil)
-        value.album = song?.album
-        value.durationMs = durationMs ?? song?.durationMs
-        value.positionMs = positionMs
-        let ext = song?.url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
-        value.formatBadge = ext.isEmpty ? nil : ext
-        value.waveform = waveform
-        value.artworkFileName = previous?.songID == song?.id ? previous?.artworkFileName : nil
-        if let song, let image {
-            if previous?.songID == song.id, image === previousImage, let existing = previous?.palette {
-                value.palette = existing
+        let cachedPalette = song.flatMap { LyricsPaletteCache.shared.cachedPalette(for: $0.url) }
+        publishGeneration &+= 1
+        let gen = publishGeneration
+
+        workerQueue.async {
+            if workerState.previous == nil { workerState.previous = PlayerWidgetSnapshot.load() }
+            let previous = workerState.previous
+            let previousImage = workerState.previousImage
+            let resolvedWaveform: [UInt8]?
+            if let waveform {
+                resolvedWaveform = waveform
+            } else if let song, let database {
+                let raw = (try? database.cachedWaveform(songId: song.id))?.levels
+                resolvedWaveform = raw.flatMap { PlayerWidgetSnapshot.downsampleWaveform($0, bars: 30) }
             } else {
-                value.palette = makePalette(for: song, image: image)
+                resolvedWaveform = nil
             }
-        }
-        value = value.retainingArtwork(from: previous) { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
-        let now = Date()
-        let elapsed = previous?.isPlaying == true ? now.timeIntervalSince(previous?.updatedAt ?? now) * 1000 : 0
-        let expected = Double(previous?.positionMs ?? positionMs) + elapsed
-        let seeked = abs(Double(positionMs) - expected) > 2000
-        guard forceReload || !value.samePlaybackState(as: previous) || image !== previousImage || seeked else { return }
-        value.updatedAt = now
-        do {
-            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: folder.path)
-            if image !== previousImage || (image != nil && value.artworkFileName == nil) {
-                if let image, let data = thumbnail(image).jpegData(compressionQuality: 0.6) {
-                    let name = "cover-\(UUID().uuidString).jpg"
-                    try data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                    value.artworkFileName = name
+            var value = PlayerWidgetSnapshot(title: song?.title ?? "amp", artist: song?.artist ?? "Open your music",
+                                             isPlaying: playing, songID: song?.id, hasArtwork: image != nil)
+            value.album = song?.album
+            value.durationMs = durationMs ?? song?.durationMs
+            value.positionMs = positionMs
+            let ext = song?.url.pathExtension.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+            value.formatBadge = ext.isEmpty ? nil : ext
+            value.waveform = resolvedWaveform
+            value.artworkFileName = previous?.songID == song?.id ? previous?.artworkFileName : nil
+            if let song, let image {
+                if previous?.songID == song.id, image === previousImage, let existing = previous?.palette {
+                    value.palette = existing
                 } else {
-                    value.hasArtwork = value.artworkFileName != nil
+                    value.palette = makePalette(for: song, image: image, cachedPalette: cachedPalette)
                 }
             }
-            // Commit metadata only after its own uniquely named artwork has been written.
-            let data = try JSONEncoder().encode(value)
-            try data.write(to: folder.appendingPathComponent("player.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            try? data.write(to: folder.appendingPathComponent("player-last-good.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            previous = value
-            previousImage = image
-            lastError = nil
-            for kind in PlayerWidgetSnapshot.playbackKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
-            pruneArtwork(in: folder, keeping: value.artworkFileName)
-        } catch {
-            lastError = "Couldn't share the current song with the widget: \(error.localizedDescription)"
+            value = value.retainingArtwork(from: previous) { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+            let now = Date()
+            let elapsed = previous?.isPlaying == true ? now.timeIntervalSince(previous?.updatedAt ?? now) * 1000 : 0
+            let expected = Double(previous?.positionMs ?? positionMs) + elapsed
+            let seeked = abs(Double(positionMs) - expected) > 2000
+            guard forceReload || !value.samePlaybackState(as: previous) || image !== previousImage || seeked else { return }
+            value.updatedAt = now
+            do {
+                try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: folder.path)
+                if image !== previousImage || (image != nil && value.artworkFileName == nil) {
+                    if let image, let data = thumbnail(image).jpegData(compressionQuality: 0.6) {
+                        let name = "cover-\(UUID().uuidString).jpg"
+                        try data.write(to: folder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                        value.artworkFileName = name
+                    } else {
+                        value.hasArtwork = value.artworkFileName != nil
+                    }
+                }
+                // Commit metadata only after its own uniquely named artwork has been written.
+                let data = try JSONEncoder().encode(value)
+                try data.write(to: folder.appendingPathComponent("player.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                try? data.write(to: folder.appendingPathComponent("player-last-good.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                workerState.previous = value
+                workerState.previousImage = image
+                Task { @MainActor in
+                    if publishGeneration == gen { lastError = nil }
+                }
+                for kind in PlayerWidgetSnapshot.playbackKinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+                pruneArtwork(in: folder, keeping: value.artworkFileName)
+            } catch {
+                let message = "Couldn't share the current song with the widget: \(error.localizedDescription)"
+                Task { @MainActor in
+                    if publishGeneration == gen { lastError = message }
+                }
+            }
         }
     }
 
-    private static func makePalette(for song: Song, image: UIImage) -> WidgetArtworkPalette {
+    private nonisolated static func makePalette(for song: Song, image: UIImage, cachedPalette: LyricsPalette?) -> WidgetArtworkPalette {
         let sampled: LyricsPalette
-        if let cached = LyricsPaletteCache.shared.cachedPalette(for: song.url) {
-            sampled = cached
+        if let cachedPalette {
+            sampled = cachedPalette
         } else if let cgImage = image.cgImage, let pixels = samplePixels(cgImage) {
             sampled = LyricsPalette.fromPixels(pixels)
         } else {

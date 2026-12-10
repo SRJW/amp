@@ -65,6 +65,18 @@
     {
       "symbol": "bolt.horizontal.circle",
       "text": "Fixed incomplete Spotlight indexing so every song becomes searchable immediately on launch before background cover thumbnails finish."
+    },
+    {
+      "symbol": "quote.bubble",
+      "text": "Fixed Expanded Lyrics getting stuck on blurred artwork, restarted interrupted lookups, and added 10s provider timeouts."
+    },
+    {
+      "symbol": "character.bubble",
+      "text": "Fixed lyrics translations with persistent deterministic caching, bilingual language fallback, indexed batch parsing, and an inline Target language menu."
+    },
+    {
+      "symbol": "hand.tap",
+      "text": "Improved app-wide scrolling and tap responsiveness: single-tap playback now triggers immediately across Songs, Albums, Playlists, and Search without background artwork reloads or MainActor widget work."
     }
   ]
 }

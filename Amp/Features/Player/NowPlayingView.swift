@@ -889,24 +889,13 @@ struct ExpandedLyrics: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.playerReduceMotion) private var reduceMotion
     @State private var artworkPalette = ArtworkPaletteState()
-    @State private var contentAppeared = false
     @State private var isDismissing = false
     @State private var dragOffset: CGFloat = 0
 
     private func dismissAnimated() {
         guard !isDismissing else { return }
         isDismissing = true
-        if reduceMotion {
-            onDismiss()
-            return
-        }
-        withAnimation(.easeIn(duration: 0.20)) {
-            contentAppeared = false
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(100))
-            onDismiss()
-        }
+        onDismiss()
     }
 
     var body: some View {
@@ -914,8 +903,8 @@ struct ExpandedLyrics: View {
         let sampled = artworkPalette.palette(for: state.currentSong?.url).forScheme(.dark)
         let colors = LyricsColors(sampled)
         let dismissProgress = min(max(dragOffset / 240.0, 0.0), 1.0)
-        let contentOpacity = (contentAppeared ? 1.0 : 0.0) * max(0.0, 1.0 - dismissProgress * 1.35)
-        let backdropOpacity = max(0.0, 1.0 - max(0.0, dismissProgress - 0.14) * 1.05)
+        let contentOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - dismissProgress * 1.35)
+        let backdropOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - max(0.0, dismissProgress - 0.14) * 1.05)
         GeometryReader { geo in
             let width = geo.size.width
             let topInset = geo.safeAreaInsets.top
@@ -1118,21 +1107,12 @@ struct ExpandedLyrics: View {
                     }
                 }
                 .frame(width: width, height: geo.size.height, alignment: .top)
-                .offset(y: (contentAppeared || reduceMotion ? 0 : 12) + dragOffset * 0.18)
+                .offset(y: dragOffset * 0.18)
                 .opacity(contentOpacity)
             }
             .frame(width: width, height: geo.size.height, alignment: .top)
         }
         .preferredColorScheme(.dark)
-        .onAppear {
-            if reduceMotion {
-                contentAppeared = true
-            } else {
-                withAnimation(.easeOut(duration: 0.34).delay(0.14)) {
-                    contentAppeared = true
-                }
-            }
-        }
         .task(id: state.currentSong?.url) {
             guard let url = state.currentSong?.url else { return }
             let revision = ArtworkLoader.shared.revision(for: url.path)
