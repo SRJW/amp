@@ -886,6 +886,8 @@ struct ExpandedLyrics: View {
     let next: () -> Void
     let onDismiss: () -> Void
     @Environment(PlayerController.self) private var player
+    @Environment(LibraryStore.self) private var library
+    @Environment(LibraryActions.self) private var actions
     @Environment(AppSettings.self) private var settings
     @Environment(\.playerReduceMotion) private var reduceMotion
     @State private var artworkPalette = ArtworkPaletteState()
@@ -898,9 +900,26 @@ struct ExpandedLyrics: View {
         onDismiss()
     }
 
+    private func controlCircle(size: CGFloat = 42, active: Bool = false) -> some View {
+        Circle()
+            .fill(Color.black.opacity(active ? 0.34 : 0.24))
+            .overlay(
+                Circle()
+                    .fill(Color.white.opacity(active ? 0.22 : 0.10))
+            )
+            .overlay(
+                Circle()
+                    .strokeBorder(Color.white.opacity(active ? 0.42 : 0.18), lineWidth: 0.75)
+            )
+            .frame(width: size, height: size)
+    }
+
     var body: some View {
         let state = player.state
-        let sampled = artworkPalette.palette(for: state.currentSong?.url).forScheme(.dark)
+        let liveSong = state.currentSong.map { song in
+            library.songs.first(where: { $0.id == song.id }) ?? song
+        }
+        let sampled = artworkPalette.palette(for: liveSong?.url).forScheme(.dark)
         let colors = LyricsColors(sampled)
         let dismissProgress = min(max(dragOffset / 240.0, 0.0), 1.0)
         let contentOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - dismissProgress * 1.35)
@@ -910,31 +929,30 @@ struct ExpandedLyrics: View {
             let topInset = geo.safeAreaInsets.top
             let bottomInset = geo.safeAreaInsets.bottom
             let totalHeight = geo.size.height + topInset + bottomInset
-            let heroTotalHeight = totalHeight * 0.58
-            let seamSpacerHeight = max(totalHeight * 0.48 - topInset, 120)
+            let heroTotalHeight = totalHeight * 0.54
+            let seamSpacerHeight = max(totalHeight * 0.43 - topInset, 120)
 
             ZStack(alignment: .top) {
-                // Phase 1 bridge: luminous cover-tinted color canvas that melts Now Playing into Lyrics
-                // smoothly in the album's dominant hue before the Lyrics hero blooms into view.
+                // Phase 1 bridge: lightweight ambient album-tinted backdrop.
                 ZStack {
                     Color(argb: sampled.artworkDominant)
                     LinearGradient(colors: colors.gradient, startPoint: .top, endPoint: .bottom)
                         .opacity(0.92)
-                    if let song = state.currentSong {
-                        SongArtworkView(url: song.url, maxPixels: 320)
+                    if let song = liveSong {
+                        SongArtworkView(url: song.url, maxPixels: 120)
                             .frame(width: width, height: totalHeight)
                             .scaleEffect(1.38)
-                            .saturation(1.18)
-                            .blur(radius: 48)
-                            .opacity(0.92)
+                            .saturation(1.15)
+                            .blur(radius: 34)
+                            .opacity(0.60)
                             .frame(width: width, height: totalHeight)
                             .clipped()
                     }
                     LinearGradient(
                         stops: [
-                            .init(color: Color.black.opacity(0.06), location: 0.00),
-                            .init(color: Color.black.opacity(0.18), location: 0.50),
-                            .init(color: Color.black.opacity(0.28), location: 1.00),
+                            .init(color: Color.black.opacity(0.08), location: 0.00),
+                            .init(color: Color.black.opacity(0.20), location: 0.52),
+                            .init(color: Color.black.opacity(0.38), location: 1.00),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -945,165 +963,192 @@ struct ExpandedLyrics: View {
                 .opacity(backdropOpacity)
                 .ignoresSafeArea()
 
-                // Phase 2: Full-bleed dissolving hero artwork emerging cleanly out of the album-color bridge.
-                if let song = state.currentSong {
-                    ZStack {
-                        // Soft feathered transition bridge behind the dissolve band.
-                        SongArtworkView(url: song.url, maxPixels: 600)
-                            .frame(width: width, height: heroTotalHeight)
-                            .clipped()
-                            .blur(radius: 18)
-                            .mask(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.45),
-                                        .init(color: .white.opacity(0.85), location: 0.72),
-                                        .init(color: .clear, location: 1.00),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                // Phase 2: Full-bleed hero artwork dissolving smoothly downward into the blurred color canvas.
+                if let song = liveSong {
+                    SongArtworkView(url: song.url, maxPixels: 800)
+                        .frame(width: width, height: heroTotalHeight)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .white, location: 0.00),
+                                    .init(color: .white, location: 0.50),
+                                    .init(color: .white.opacity(0.84), location: 0.63),
+                                    .init(color: .white.opacity(0.45), location: 0.76),
+                                    .init(color: .white.opacity(0.14), location: 0.89),
+                                    .init(color: .clear, location: 1.00),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
-                        // Sharp top artwork dissolving smoothly downward.
-                        SongArtworkView(url: song.url, maxPixels: 1200)
-                            .frame(width: width, height: heroTotalHeight)
-                            .clipped()
-                            .mask(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .white, location: 0.00),
-                                        .init(color: .white, location: 0.55),
-                                        .init(color: .white.opacity(0.82), location: 0.67),
-                                        .init(color: .white.opacity(0.42), location: 0.79),
-                                        .init(color: .white.opacity(0.12), location: 0.90),
-                                        .init(color: .clear, location: 1.00),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                    }
-                    .frame(width: width, height: heroTotalHeight)
-                    .clipped()
-                    .opacity(contentOpacity)
-                    .ignoresSafeArea(edges: .top)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 14)
-                            .onChanged { value in
-                                let dy = value.translation.height
-                                let dx = value.translation.width
-                                if dy > 0 && dy > abs(dx) {
-                                    dragOffset = dy
-                                }
-                            }
-                            .onEnded { value in
-                                let dx = value.translation.width
-                                let dy = value.translation.height
-                                if abs(dx) > abs(dy) && abs(dx) > 48 {
-                                    withAnimation(.easeOut(duration: 0.2)) { dragOffset = 0 }
-                                    if dx < 0 { next() } else { previous() }
-                                } else if dy > 65 || value.predictedEndTranslation.height > 180 {
-                                    dismissAnimated()
-                                } else {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                        dragOffset = 0
+                        )
+                        .frame(width: width, height: heroTotalHeight)
+                        .clipped()
+                        .opacity(contentOpacity)
+                        .ignoresSafeArea(edges: .top)
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 14)
+                                .onChanged { value in
+                                    let dy = value.translation.height
+                                    let dx = value.translation.width
+                                    if dy > 0 && dy > abs(dx) {
+                                        dragOffset = dy
                                     }
                                 }
-                            }
-                    )
+                                .onEnded { value in
+                                    let dx = value.translation.width
+                                    let dy = value.translation.height
+                                    if abs(dx) > abs(dy) && abs(dx) > 48 {
+                                        withAnimation(.easeOut(duration: 0.2)) { dragOffset = 0 }
+                                        if dx < 0 { next() } else { previous() }
+                                    } else if dy > 65 || value.predictedEndTranslation.height > 180 {
+                                        dismissAnimated()
+                                    } else {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                            dragOffset = 0
+                                        }
+                                    }
+                                }
+                        )
                 }
 
-                // Foreground vertical layout strictly locked to viewport width:
-                // transparent hero zone -> seam header (Title/Artist menu + Pause) -> synced lyrics.
-                VStack(spacing: 0) {
-                    Color.clear
-                        .frame(height: seamSpacerHeight)
-                        .allowsHitTesting(false)
+                // Foreground layout: top-right utilities, lyrics below the feathered cover seam,
+                // bottom-left Artist/Title menu, and bottom-right vertical transport + favorite stack.
+                ZStack(alignment: .top) {
+                    VStack(spacing: 0) {
+                        Color.clear
+                            .frame(height: seamSpacerHeight)
+                            .allowsHitTesting(false)
 
-                    HStack(alignment: .center, spacing: 12) {
-                        if let song = state.currentSong {
-                            LyricsOptionsMenu(song: song, onClose: dismissAnimated) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(song.title)
-                                        .font(.system(size: 16, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .shadow(color: .black.opacity(0.28), radius: 6, y: 1)
-                                        .lineLimit(1)
-                                    Text(song.artist)
-                                        .font(.system(size: 13, weight: .regular))
-                                        .foregroundStyle(Color.white.opacity(0.76))
-                                        .shadow(color: .black.opacity(0.24), radius: 4, y: 1)
-                                        .lineLimit(1)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                            }
+                        if let song = liveSong {
+                            LyricsPanel(song: song, immersive: true)
+                                .frame(width: width)
+                                .frame(maxHeight: .infinity)
+                                .mask(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .clear, location: 0.00),
+                                            .init(color: .white, location: 0.05),
+                                            .init(color: .white, location: 0.88),
+                                            .init(color: .clear, location: 1.00),
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .padding(.bottom, 74)
                         } else {
                             Spacer()
                         }
-
-                        HStack(spacing: 10) {
-                            Button {
-                                settings.lyricsTranslationEnabled.toggle()
-                            } label: {
-                                Text("文A")
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundStyle(settings.lyricsTranslationEnabled ? .white : Color.white.opacity(0.75))
-                                    .padding(.horizontal, 10)
-                                    .frame(height: 32)
-                                    .background(
-                                        Capsule()
-                                            .fill(Color.white.opacity(settings.lyricsTranslationEnabled ? 0.24 : 0.10))
-                                    )
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(Color.white.opacity(settings.lyricsTranslationEnabled ? 0.45 : 0.16), lineWidth: 0.75)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L("Translate lyrics"))
-
-                            Button { player.togglePlayPause() } label: {
-                                Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 18, weight: .bold))
-                                    .contentTransition(.symbolEffect(.replace))
-                                    .foregroundStyle(.white)
-                                    .shadow(color: .black.opacity(0.28), radius: 6, y: 1)
-                                    .frame(width: 44, height: 44, alignment: .trailing)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
-                        }
                     }
-                    .padding(.horizontal, 26)
-                    .frame(width: width)
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 14)
-                            .onChanged { value in
-                                if value.translation.height > 0 && value.translation.height > abs(value.translation.width) {
-                                    dragOffset = value.translation.height
-                                }
-                            }
-                            .onEnded { value in
-                                if value.translation.height > 55 || value.predictedEndTranslation.height > 160 {
-                                    dismissAnimated()
-                                } else {
-                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                                        dragOffset = 0
-                                    }
-                                }
-                            }
-                    )
 
-                    if let song = state.currentSong {
-                        LyricsPanel(song: song, immersive: true)
-                            .frame(width: width)
-                            .frame(maxHeight: .infinity)
-                    } else {
+                    // Top-right cover controls: translation toggle and collapse button.
+                    HStack(spacing: 8) {
                         Spacer()
+                        Button {
+                            settings.lyricsTranslationEnabled.toggle()
+                        } label: {
+                            Text("文A")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(settings.lyricsTranslationEnabled ? .white : Color.white.opacity(0.84))
+                                .frame(width: 36, height: 36)
+                                .background(controlCircle(size: 36, active: settings.lyricsTranslationEnabled))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("Translate lyrics"))
+
+                        Button {
+                            dismissAnimated()
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 36, height: 36)
+                                .background(controlCircle(size: 36))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L("Close"))
+                    }
+                    .padding(.top, 8)
+                    .padding(.trailing, 20)
+
+                    // Bottom bar: Artist/Title options menu on bottom-left + floating vertical controls on bottom-right.
+                    VStack {
+                        Spacer()
+                        HStack(alignment: .bottom, spacing: 14) {
+                            if let song = liveSong {
+                                LyricsOptionsMenu(song: song, onClose: dismissAnimated) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(song.artist)
+                                            .font(.system(size: 13, weight: .regular))
+                                            .foregroundStyle(Color.white.opacity(0.78))
+                                            .shadow(color: .black.opacity(0.28), radius: 4, y: 1)
+                                            .lineLimit(1)
+                                        Text(song.title)
+                                            .font(.system(size: 17, weight: .bold))
+                                            .foregroundStyle(.white)
+                                            .shadow(color: .black.opacity(0.32), radius: 6, y: 1)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 4)
+                                    .contentShape(Rectangle())
+                                }
+                            } else {
+                                Spacer()
+                            }
+
+                            VStack(spacing: 10) {
+                                if let song = liveSong {
+                                    Button {
+                                        actions.toggleFavorite(song)
+                                    } label: {
+                                        Image(systemName: song.isFavorite ? "heart.fill" : "heart")
+                                            .font(.system(size: 16, weight: .semibold))
+                                            .foregroundStyle(.white)
+                                            .frame(width: 42, height: 42)
+                                            .background(controlCircle(size: 42, active: song.isFavorite))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(song.isFavorite ? L("Unfavorite") : L("Favorite"))
+                                }
+
+                                Button { previous() } label: {
+                                    Image(systemName: "backward.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 42, height: 42)
+                                        .background(controlCircle(size: 42))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L("Previous"))
+
+                                Button { player.togglePlayPause() } label: {
+                                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 16, weight: .bold))
+                                        .contentTransition(.symbolEffect(.replace))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 42, height: 42)
+                                        .background(controlCircle(size: 42))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(state.isPlaying ? L("Pause") : L("Play"))
+
+                                Button { next() } label: {
+                                    Image(systemName: "forward.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 42, height: 42)
+                                        .background(controlCircle(size: 42))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(L("Next"))
+                            }
+                        }
+                        .padding(.leading, 24)
+                        .padding(.trailing, 18)
+                        .padding(.bottom, 16)
                     }
                 }
                 .frame(width: width, height: geo.size.height, alignment: .top)

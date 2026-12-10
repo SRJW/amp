@@ -405,8 +405,10 @@ private struct LyricsPanelContent: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, compact ? Spacing.lg : Spacing.heroGutter)
-            .padding(.vertical, Spacing.lg)
+            .padding(.leading, compact ? Spacing.lg : (immersive ? 24 : Spacing.heroGutter))
+            .padding(.trailing, compact ? Spacing.lg : (immersive ? 76 : Spacing.heroGutter))
+            .padding(.top, Spacing.lg)
+            .padding(.bottom, immersive ? 120 : Spacing.lg)
         }
         .scrollIndicators(.hidden)
     }
@@ -577,14 +579,14 @@ struct SyncedLyricsView: View {
     var body: some View {
         let wordTimed = lines.contains { !($0.words?.isEmpty ?? true) }
         let wantsSmoothSweep = (wordTimed || immersive) && budget.allowsDecorativeMotion && !reduceMotion
-        let interval = wantsSmoothSweep ? 0.08 : 0.25
+        let interval = wantsSmoothSweep ? 0.14 : 0.25
         TimelineView(.animation(minimumInterval: interval,
                                 paused: !player.state.isPlaying || !visible || scenePhase != .active || playerInMotion)) { _ in
             let position = LyricsTimingPreferences.lyricsPosition(playbackMs: player.currentPositionMs(), offsetMs: offsetMs)
             let currentLine = lyrics.lineAt(position)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: compact ? Spacing.md : (immersive ? 26 : Spacing.lg)) {
+                    LazyVStack(alignment: .leading, spacing: compact ? Spacing.md : (immersive ? 22 : Spacing.lg)) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                             Button { player.seek(to: LyricsTimingPreferences.playbackPosition(lyricMs: line.timeMs, offsetMs: offsetMs)) } label: {
                                 lineText(line, index: index, current: currentLine, position: position)
@@ -596,17 +598,18 @@ struct SyncedLyricsView: View {
                             .id(index)
                         }
                     }
-                    .padding(.horizontal, compact ? Spacing.lg : (immersive ? 26 : Spacing.heroGutter))
-                    .padding(.top, compact ? Spacing.lg : (immersive ? 26 : 120))
-                    .padding(.bottom, compact ? 200 : (immersive ? 180 : 120))
+                    .padding(.leading, compact ? Spacing.lg : (immersive ? 24 : Spacing.heroGutter))
+                    .padding(.trailing, compact ? Spacing.lg : (immersive ? 76 : Spacing.heroGutter))
+                    .padding(.top, compact ? Spacing.lg : (immersive ? 18 : 120))
+                    .padding(.bottom, compact ? 200 : (immersive ? 140 : 120))
                 }
                 .scrollIndicators(.hidden)
                 .mask {
                     if immersive {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0.00),
-                            .init(color: .white, location: 0.14),
-                            .init(color: .white, location: 0.82),
+                            .init(color: .white, location: 0.10),
+                            .init(color: .white, location: 0.88),
                             .init(color: .clear, location: 1.00),
                         ], startPoint: .top, endPoint: .bottom)
                     } else {
@@ -626,15 +629,14 @@ struct SyncedLyricsView: View {
         .reportsScrollVisibility { visible = $0 }
     }
 
-    /// In the card the current line sits nearer the top; in immersive mode it frames one blurred past line above.
     private var anchor: UnitPoint {
         if compact { return UnitPoint(x: 0.5, y: 0.25) }
-        return immersive ? UnitPoint(x: 0.5, y: 0.32) : .center
+        return immersive ? UnitPoint(x: 0.5, y: 0.24) : .center
     }
 
     private func wordColor(_ index: Int, sung: Int) -> Color {
         if immersive {
-            return index <= sung ? Color.white : Color.white.opacity(0.50)
+            return index <= sung ? Color.white : Color.white.opacity(0.55)
         }
         if index < sung { return palette.onSurface }
         return index == sung ? palette.primary : palette.onSurfaceVariant
@@ -655,7 +657,7 @@ struct SyncedLyricsView: View {
         let litCount = min(Int(ceil(progress * Double(tokens.count))), tokens.count)
         return tokens.enumerated().reduce(Text("")) { acc, pair in
             let suffix = pair.offset == tokens.count - 1 ? "" : " "
-            let color: Color = pair.offset < litCount ? .white : Color.white.opacity(0.50)
+            let color: Color = pair.offset < litCount ? .white : Color.white.opacity(0.55)
             return acc + Text(String(pair.element) + suffix).foregroundColor(color)
         }
     }
@@ -675,35 +677,26 @@ struct SyncedLyricsView: View {
             styled = immersive ? immersiveLineSweep(text, index: index, position: position) : base.foregroundColor(palette.onSurface)
         } else if immersive {
             let opacity: Double
-            if index == current - 1 { opacity = 0.34 }
-            else if index == current + 1 { opacity = 0.42 }
-            else if distance == 2 { opacity = 0.30 }
-            else { opacity = 0.22 }
+            if index == current - 1 { opacity = 0.28 }
+            else if index == current + 1 { opacity = 0.44 }
+            else if distance == 2 { opacity = 0.28 }
+            else { opacity = 0.18 }
             styled = base.foregroundColor(Color.white.opacity(opacity))
         } else {
             let fade = compact ? 1 : max(1 - Double(distance) * 0.15, 0.45)
             styled = base.foregroundColor(palette.onSurfaceVariant.opacity(fade))
         }
-        let blurRadius: CGFloat
-        if immersive && !isCurrent && !reduceMotion && budget.allowsDecorativeMotion && distance <= 5 {
-            if index == current - 1 { blurRadius = 3.0 }
-            else if index == current + 1 { blurRadius = 2.6 }
-            else if distance == 2 { blurRadius = 3.2 }
-            else { blurRadius = 3.6 }
-        } else {
-            blurRadius = 0
-        }
         let translationColor: Color = {
             if immersive {
                 if isCurrent { return palette.primary.opacity(0.95) }
-                let opacity: Double = index == current - 1 ? 0.30 : (index == current + 1 ? 0.38 : (distance == 2 ? 0.25 : 0.18))
+                let opacity: Double = index == current - 1 ? 0.24 : (index == current + 1 ? 0.36 : (distance == 2 ? 0.24 : 0.16))
                 return Color.white.opacity(opacity)
             }
             return isCurrent ? palette.primary : palette.onSurfaceVariant.opacity(compact ? 0.8 : max(0.85 - Double(distance) * 0.14, 0.35))
         }()
         return VStack(alignment: .leading, spacing: compact ? 2 : 5) {
             styled
-                .font(compact ? .headline : (immersive ? .system(size: 31, weight: .bold) : .title2.weight(.bold)))
+                .font(compact ? .headline : (immersive ? .system(size: 30, weight: .bold) : .title2.weight(.bold)))
                 .tracking(immersive ? -0.4 : 0)
                 .lineSpacing(immersive ? 1 : 0)
             if let translated = translations[index], !line.text.isEmpty {
@@ -713,7 +706,6 @@ struct SyncedLyricsView: View {
                     .lineSpacing(immersive ? 1 : 0)
             }
         }
-        .blur(radius: blurRadius)
         .scaleEffect(isCurrent || compact || immersive ? 1 : 0.96, anchor: .leading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isCurrent)
     }

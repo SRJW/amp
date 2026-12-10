@@ -19,6 +19,10 @@
     {
       "symbol": "magnifyingglass.circle",
       "text": "Indexed songs, albums, and artists with artwork in iOS Spotlight for instant playback, plus Open In support for external audio files."
+    },
+    {
+      "symbol": "quote.bubble",
+      "text": "Redesigned fullscreen Lyrics keeping the feathered artwork fade with lighter GPU rendering, top collapse & translation buttons, bottom Artist/Title menu, and floating Favorite/transport controls."
     }
   ],
   "fixes": [
