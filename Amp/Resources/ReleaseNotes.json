@@ -61,6 +61,10 @@
     {
       "symbol": "photo.stack",
       "text": "Mixed-cover and Unknown Album track lists now show each song's own cover art matching MiniPlayer and Now Playing."
+    },
+    {
+      "symbol": "bolt.horizontal.circle",
+      "text": "Fixed incomplete Spotlight indexing so every song becomes searchable immediately on launch before background cover thumbnails finish."
     }
   ]
 }

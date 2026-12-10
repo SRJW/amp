@@ -1,5 +1,6 @@
 import CoreSpotlight
 import Foundation
+import UIKit
 import UniformTypeIdentifiers
 
 /// Deep-link target embedded in CoreSpotlight item identifiers.
@@ -69,6 +70,14 @@ struct SpotlightEntrySpec: Equatable, Sendable {
         case song = "amp.songs"
         case album = "amp.albums"
         case artist = "amp.artists"
+
+        var priorityOrder: Int {
+            switch self {
+            case .song: 0
+            case .album: 1
+            case .artist: 2
+            }
+        }
     }
 
     let identifier: String
@@ -189,12 +198,26 @@ struct SpotlightEntrySpec: Equatable, Sendable {
 }
 
 /// Synchronizes Amp's music catalog (songs, albums, artists) with iOS CoreSpotlight
-/// using incremental diffs and compact artwork thumbnails so Spotlight launches playback directly.
+/// using a serial two-pass pipeline:
+///  1. Immediately index all missing/changed items with cached thumbnails so 100% of songs appear right away.
+///  2. Enrich any remaining uncached thumbnails in small background batches without starving Pass 1.
 @MainActor
 final class SpotlightIndexer {
-    private var syncTask: Task<Void, Never>?
-    private var generation: UInt64 = 0
-    private var lastSnapshot: (songs: [Song], albums: [Album], artists: [Artist], albumCoverSong: [Int64: Song])?
+    private struct Snapshot {
+        let songs: [Song]
+        let albums: [Album]
+        let artists: [Artist]
+        let albumCoverSong: [Int64: Song]
+    }
+
+    private static let manifestVersion = "v2"
+    private static let metaPrefix = "\(manifestVersion)|meta|"
+    private static let fullPrefix = "\(manifestVersion)|full|"
+
+    private var coalesceTask: Task<Void, Never>?
+    private var isWorkerRunning = false
+    private var lastSnapshot: Snapshot?
+    private var pendingSnapshot: Snapshot?
     private var artworkObserver: NSObjectProtocol?
 
     private nonisolated static var manifestURL: URL {
@@ -222,28 +245,44 @@ final class SpotlightIndexer {
     }
 
     func scheduleSync(songs: [Song], albums: [Album], artists: [Artist], albumCoverSong: [Int64: Song]) {
-        lastSnapshot = (songs, albums, artists, albumCoverSong)
+        let snapshot = Snapshot(songs: songs, albums: albums, artists: artists, albumCoverSong: albumCoverSong)
+        lastSnapshot = snapshot
+        pendingSnapshot = snapshot
         guard Self.isEnabled else { return }
+        guard !isWorkerRunning else { return }
 
-        generation &+= 1
-        let currentGen = generation
-        let albumLabel = L("Album")
-        let artistLabel = L("Artist")
-        syncTask?.cancel()
-        syncTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled, let self, self.generation == currentGen else { return }
+        coalesceTask?.cancel()
+        coalesceTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self else { return }
+            await self.drainPendingSnapshots()
+        }
+    }
+
+    private func drainPendingSnapshots() async {
+        guard !isWorkerRunning else { return }
+        isWorkerRunning = true
+        defer { isWorkerRunning = false }
+
+        while let snapshot = pendingSnapshot {
+            pendingSnapshot = nil
+            let albumLabel = L("Album")
+            let artistLabel = L("Artist")
+            let bgTask = UIApplication.shared.beginBackgroundTask(withName: "AmpSpotlightIndex")
             let specs = Self.buildSpecs(
-                songs: songs,
-                albums: albums,
-                artists: artists,
-                albumCoverSong: albumCoverSong,
+                songs: snapshot.songs,
+                albums: snapshot.albums,
+                artists: snapshot.artists,
+                albumCoverSong: snapshot.albumCoverSong,
                 albumLabel: albumLabel,
                 artistLabel: artistLabel
             )
             await Task.detached(priority: .utility) {
-                await Self.applySpecs(specs, isCancelled: { Task.isCancelled })
+                await Self.applySpecs(specs)
             }.value
+            if bgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTask)
+            }
         }
     }
 
@@ -290,58 +329,126 @@ final class SpotlightIndexer {
         return specs
     }
 
-    private nonisolated static func applySpecs(_ specs: [SpotlightEntrySpec], isCancelled: @Sendable () -> Bool) async {
+    private nonisolated static func applySpecs(_ specs: [SpotlightEntrySpec]) async {
         let specsByID = Dictionary(specs.map { ($0.identifier, $0) }, uniquingKeysWith: { first, _ in first })
-        let desired = specsByID.mapValues(\.signature)
         var manifest = loadManifest()
-        let diff = SpotlightIndexDiff.compute(previous: manifest, desired: desired)
-        guard !diff.removedIdentifiers.isEmpty || !diff.changedIdentifiers.isEmpty else { return }
+
+        let baseSignatures = specsByID.mapValues(\.signature)
+        let previousBase = manifest.mapValues { stripStagePrefix($0) }
+        let baseDiff = SpotlightIndexDiff.compute(previous: previousBase, desired: baseSignatures)
 
         let index = CSSearchableIndex.default()
 
-        // 1. Delete removed items in chunks.
+        // 1. Delete removed items cleanly.
         let deleteBatchSize = 200
-        for start in stride(from: 0, to: diff.removedIdentifiers.count, by: deleteBatchSize) {
-            if isCancelled() { return }
-            let end = min(start + deleteBatchSize, diff.removedIdentifiers.count)
-            let batch = Array(diff.removedIdentifiers[start..<end])
+        for start in stride(from: 0, to: baseDiff.removedIdentifiers.count, by: deleteBatchSize) {
+            let end = min(start + deleteBatchSize, baseDiff.removedIdentifiers.count)
+            let batch = Array(baseDiff.removedIdentifiers[start..<end])
             do {
                 try await deleteItems(batch, on: index)
                 for id in batch { manifest.removeValue(forKey: id) }
             } catch {
-                return
+                continue
             }
         }
-        if !diff.removedIdentifiers.isEmpty {
+        if !baseDiff.removedIdentifiers.isEmpty {
             saveManifest(manifest)
         }
 
-        // 2. Index new/changed items in small batches so thumbnails don't spike memory.
-        let indexBatchSize = 40
-        for start in stride(from: 0, to: diff.changedIdentifiers.count, by: indexBatchSize) {
-            if isCancelled() { return }
-            let end = min(start + indexBatchSize, diff.changedIdentifiers.count)
-            let batchIDs = diff.changedIdentifiers[start..<end]
-            let items: [CSSearchableItem] = autoreleasepool {
+        // Order all updates so Songs are indexed first, then Albums, then Artists.
+        let prioritizedChanged = baseDiff.changedIdentifiers.sorted { lhs, rhs in
+            let lo = specsByID[lhs]?.kind.priorityOrder ?? 3
+            let ro = specsByID[rhs]?.kind.priorityOrder ?? 3
+            if lo != ro { return lo < ro }
+            return lhs < rhs
+        }
+
+        // 2. Pass 1 (Fast): Index all missing/changed items immediately using only cached artwork.
+        let pass1BatchSize = 120
+        for start in stride(from: 0, to: prioritizedChanged.count, by: pass1BatchSize) {
+            let end = min(start + pass1BatchSize, prioritizedChanged.count)
+            let batchIDs = Array(prioritizedChanged[start..<end])
+            let built: [(id: String, item: CSSearchableItem, hasThumb: Bool)] = autoreleasepool {
                 batchIDs.compactMap { id in
                     guard let spec = specsByID[id] else { return nil }
-                    return makeSearchableItem(from: spec)
+                    let (item, hasThumb) = makeSearchableItem(from: spec, allowDiskAudioRead: false)
+                    return (id, item, hasThumb)
                 }
             }
-            guard !items.isEmpty else { continue }
-            do {
-                try await indexItems(items, on: index)
-                for id in batchIDs {
-                    if let sig = desired[id] { manifest[id] = sig }
+            let succeededIDs = await indexResiliently(built.map { ($0.id, $0.item) }, on: index)
+            if !succeededIDs.isEmpty {
+                let thumbMap = Dictionary(built.map { ($0.id, $0.hasThumb) }, uniquingKeysWith: { first, _ in first })
+                for id in succeededIDs {
+                    guard let sig = baseSignatures[id] else { continue }
+                    let prefix = (thumbMap[id] == true) ? fullPrefix : metaPrefix
+                    manifest[id] = prefix + sig
                 }
                 saveManifest(manifest)
-            } catch {
-                return
             }
+        }
+
+        // 3. Pass 2 (Background Enrichment): Extract remaining uncached thumbnails and attach to Spotlight.
+        let needsArtworkIDs = specs.compactMap { spec -> String? in
+            guard let sig = baseSignatures[spec.identifier],
+                  manifest[spec.identifier] == metaPrefix + sig else { return nil }
+            return spec.identifier
+        }
+        let pass2BatchSize = 20
+        for start in stride(from: 0, to: needsArtworkIDs.count, by: pass2BatchSize) {
+            let end = min(start + pass2BatchSize, needsArtworkIDs.count)
+            let batchIDs = Array(needsArtworkIDs[start..<end])
+            let built: [(id: String, item: CSSearchableItem, hasThumb: Bool)] = autoreleasepool {
+                batchIDs.compactMap { id in
+                    guard let spec = specsByID[id] else { return nil }
+                    let (item, hasThumb) = makeSearchableItem(from: spec, allowDiskAudioRead: true)
+                    return (id, item, hasThumb)
+                }
+            }
+            let withArt = built.filter(\.hasThumb)
+            var failedIDs = Set<String>()
+            if !withArt.isEmpty {
+                let succeeded = Set(await indexResiliently(withArt.map { ($0.id, $0.item) }, on: index))
+                for entry in withArt where !succeeded.contains(entry.id) {
+                    failedIDs.insert(entry.id)
+                }
+            }
+            for entry in built where !failedIDs.contains(entry.id) {
+                if let sig = baseSignatures[entry.id] {
+                    manifest[entry.id] = fullPrefix + sig
+                }
+            }
+            saveManifest(manifest)
         }
     }
 
-    private nonisolated static func makeSearchableItem(from spec: SpotlightEntrySpec) -> CSSearchableItem {
+    private nonisolated static func stripStagePrefix(_ stored: String) -> String {
+        if stored.hasPrefix(fullPrefix) {
+            return String(stored.dropFirst(fullPrefix.count))
+        }
+        if stored.hasPrefix(metaPrefix) {
+            return String(stored.dropFirst(metaPrefix.count))
+        }
+        return stored
+    }
+
+    private nonisolated static func indexResiliently(_ entries: [(id: String, item: CSSearchableItem)], on index: CSSearchableIndex) async -> [String] {
+        guard !entries.isEmpty else { return [] }
+        do {
+            try await indexItems(entries.map(\.item), on: index)
+            return entries.map(\.id)
+        } catch {
+            // Fall back per-item so one problematic item never stalls the rest of the catalog.
+            var succeeded: [String] = []
+            for entry in entries {
+                if (try? await indexItems([entry.item], on: index)) != nil {
+                    succeeded.append(entry.id)
+                }
+            }
+            return succeeded
+        }
+    }
+
+    private nonisolated static func makeSearchableItem(from spec: SpotlightEntrySpec, allowDiskAudioRead: Bool) -> (CSSearchableItem, Bool) {
         let contentType: UTType = spec.kind == .artist ? .content : .audio
         let attributes = CSSearchableItemAttributeSet(contentType: contentType)
         attributes.title = spec.title
@@ -354,11 +461,13 @@ final class SpotlightIndexer {
         attributes.audioTrackNumber = spec.trackNumber.map { NSNumber(value: $0) }
         attributes.keywords = spec.keywords
 
+        var thumbData: Data?
         if let path = spec.imageFilePath {
-            attributes.thumbnailData = ArtworkLoader.shared.spotlightThumbnailData(atPath: path, maxPixels: 180)
+            thumbData = ArtworkLoader.shared.spotlightThumbnailData(atPath: path, maxPixels: 120, allowDiskFileRead: allowDiskAudioRead)
         } else if let url = spec.audioArtworkURL {
-            attributes.thumbnailData = ArtworkLoader.shared.spotlightThumbnailData(for: url, maxPixels: 180)
+            thumbData = ArtworkLoader.shared.spotlightThumbnailData(for: url, maxPixels: 120, allowAudioRead: allowDiskAudioRead)
         }
+        attributes.thumbnailData = thumbData
 
         let item = CSSearchableItem(
             uniqueIdentifier: spec.identifier,
@@ -366,7 +475,7 @@ final class SpotlightIndexer {
             attributeSet: attributes
         )
         item.expirationDate = .distantFuture
-        return item
+        return (item, thumbData != nil)
     }
 
     private nonisolated static func indexItems(_ items: [CSSearchableItem], on index: CSSearchableIndex) async throws {

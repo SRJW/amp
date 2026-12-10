@@ -128,43 +128,67 @@ final class ArtworkLoader: @unchecked Sendable {
     }
 
     /// Returns a compact JPEG thumbnail suitable for CoreSpotlight without polluting NSCache.
-    func spotlightThumbnailData(for url: URL, maxPixels: Int = 180) -> Data? {
+    /// Pass `allowAudioRead: false` to return only already-cached memory/disk thumbnails.
+    func spotlightThumbnailData(for url: URL, maxPixels: Int = 120, allowAudioRead: Bool = true) -> Data? {
         let path = url.path
         let rev = revision(for: path)
         let missKey = "\(path)|\(rev)"
         if misses.object(forKey: missKey as NSString) != nil { return nil }
-        if let mem = cachedImage(for: url, maxPixels: maxPixels, fallbackSizes: [300, 320, 600]) {
-            let scaled = max(mem.size.width * mem.scale, mem.size.height * mem.scale) > CGFloat(maxPixels)
-                ? mem.jpegData(compressionQuality: 0.85).flatMap { Self.downsample($0, maxPixels: maxPixels) }
-                : mem
-            return scaled?.jpegData(compressionQuality: 0.78)
+        if let mem = cachedImage(for: url, maxPixels: maxPixels, fallbackSizes: [120, 144, 180, 300, 320, 600]) {
+            return encodeSpotlightJPEG(mem, maxPixels: maxPixels)
         }
-        let thumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
-        if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
-            return disk
+        for size in [maxPixels, 144, 180, 300, 320] {
+            let thumbURL = diskThumbnailURL(path: path, maxPixels: size, revision: rev)
+            if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
+                if size <= maxPixels { return disk }
+                if let downsampled = Self.downsample(disk, maxPixels: maxPixels)?.jpegData(compressionQuality: 0.72) {
+                    return downsampled
+                }
+            }
         }
-        guard let raw = TagReader.artwork(url),
+        guard allowAudioRead,
+              let raw = TagReader.artwork(url),
               let image = Self.downsample(raw, maxPixels: maxPixels) else {
-            misses.setObject(1, forKey: missKey as NSString)
+            if allowAudioRead { misses.setObject(1, forKey: missKey as NSString) }
             return nil
         }
-        return image.jpegData(compressionQuality: 0.78)
+        let targetThumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
+        writeDiskThumbnail(image, to: targetThumbURL)
+        return image.jpegData(compressionQuality: 0.72)
     }
 
     /// Returns a compact JPEG thumbnail for a custom artist/playlist image file on disk.
-    func spotlightThumbnailData(atPath path: String, maxPixels: Int = 180) -> Data? {
+    func spotlightThumbnailData(atPath path: String, maxPixels: Int = 120, allowDiskFileRead: Bool = true) -> Data? {
         guard !path.isEmpty else { return nil }
         if let mem = cachedImage(atPath: path, maxPixels: maxPixels) {
-            return mem.jpegData(compressionQuality: 0.78)
+            return encodeSpotlightJPEG(mem, maxPixels: maxPixels)
         }
         let rev = revision(for: path)
-        let thumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
-        if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
-            return disk
+        for size in [maxPixels, 144, 180, 320, 400] {
+            let thumbURL = diskThumbnailURL(path: path, maxPixels: size, revision: rev)
+            if let disk = try? Data(contentsOf: thumbURL, options: [.mappedIfSafe]), !disk.isEmpty {
+                if size <= maxPixels { return disk }
+                if let downsampled = Self.downsample(disk, maxPixels: maxPixels)?.jpegData(compressionQuality: 0.72) {
+                    return downsampled
+                }
+            }
         }
-        guard let raw = FileManager.default.contents(atPath: path),
+        guard allowDiskFileRead,
+              let raw = FileManager.default.contents(atPath: path),
               let image = Self.downsample(raw, maxPixels: maxPixels) else { return nil }
-        return image.jpegData(compressionQuality: 0.78)
+        let targetThumbURL = diskThumbnailURL(path: path, maxPixels: maxPixels, revision: rev)
+        writeDiskThumbnail(image, to: targetThumbURL)
+        return image.jpegData(compressionQuality: 0.72)
+    }
+
+    private func encodeSpotlightJPEG(_ image: UIImage, maxPixels: Int) -> Data? {
+        let longest = max(image.size.width * image.scale, image.size.height * image.scale)
+        if longest > CGFloat(maxPixels),
+           let raw = image.jpegData(compressionQuality: 0.85),
+           let smaller = Self.downsample(raw, maxPixels: maxPixels) {
+            return smaller.jpegData(compressionQuality: 0.72)
+        }
+        return image.jpegData(compressionQuality: 0.72)
     }
 
     /// Low-priority background warmup for upcoming rows/tiles during fast scrolling.
