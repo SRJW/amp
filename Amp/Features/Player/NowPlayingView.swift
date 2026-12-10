@@ -889,7 +889,10 @@ struct ExpandedLyrics: View {
     @Environment(LibraryStore.self) private var library
     @Environment(LibraryActions.self) private var actions
     @Environment(AppSettings.self) private var settings
+    @Environment(\.palette) private var palette
     @Environment(\.playerReduceMotion) private var reduceMotion
+    @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
+    @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
     @State private var artworkPalette = ArtworkPaletteState()
     @State private var isDismissing = false
     @State private var dragOffset: CGFloat = 0
@@ -900,18 +903,39 @@ struct ExpandedLyrics: View {
         onDismiss()
     }
 
-    private func controlCircle(size: CGFloat = 42, active: Bool = false) -> some View {
-        Circle()
-            .fill(Color.black.opacity(active ? 0.34 : 0.24))
-            .overlay(
-                Circle()
-                    .fill(Color.white.opacity(active ? 0.22 : 0.10))
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(Color.white.opacity(active ? 0.42 : 0.18), lineWidth: 0.75)
-            )
+    private func lyricsTransportButton(
+        _ symbol: String,
+        label: String,
+        size: CGFloat,
+        circleFill: Color,
+        iconColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Group {
+                if symbol == "backward.fill" || symbol == "forward.fill" {
+                    Image(systemName: symbol)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(
+                            width: size * PlayerLayoutMetrics.triangleWidthInCircle,
+                            height: size * PlayerLayoutMetrics.triangleWidthInCircle
+                        )
+                } else {
+                    Image(systemName: symbol)
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                        .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.8), value: symbol)
+                }
+            }
+            .font(.system(size: size * 0.43, weight: .black))
+            .foregroundStyle(iconColor)
             .frame(width: size, height: size)
+            .background { if !glassButtons { Circle().fill(circleFill) } }
+            .glassIf(glassButtons, in: Circle(), interactive: true)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PlayerTransportPressStyle(reduceMotion: reduceMotion))
+        .accessibilityLabel(label)
     }
 
     var body: some View {
@@ -921,6 +945,25 @@ struct ExpandedLyrics: View {
         }
         let sampled = artworkPalette.palette(for: liveSong?.url).forScheme(.dark)
         let colors = LyricsColors(sampled)
+        let artworkControls: PlayerBackdropPalette.ControlColors? = (liveSong != nil && settings.customTheme == nil)
+            ? PlayerBackdropPalette.controlColors(
+                for: Color(argb: sampled.artworkDominant),
+                style: settings.playerBackground.gradientStyle,
+                scheme: .dark,
+                colorStyle: settings.playerBackground.controlColorStyle
+            )
+            : nil
+        let themedControls = settings.customTheme != nil || settings.theme == .artwork
+        let circleOpacity = settings.playerBackground.buttonOpacity.clamped(0, 1)
+        let baseFill: Color = artworkControls?.buttonFill ?? (themedControls ? palette.filledButton : .black)
+        let circleFill: Color = baseFill.opacity(circleOpacity)
+        let iconColor: Color = glassButtons ? .white : (circleOpacity < 0.35
+            ? (artworkControls?.accentInk ?? .white)
+            : (artworkControls?.buttonIcon ?? (themedControls ? palette.onFilledButton : .white)))
+        let scale = PlayerControlPreferences.clamped(buttonScale)
+        let controlSize = 44 * min(max(scale, 0.85), 1.15)
+        let topButtonSize: CGFloat = 38
+        let playIntent = state.isPlaying || state.status == .buffering
         let dismissProgress = min(max(dragOffset / 240.0, 0.0), 1.0)
         let contentOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - dismissProgress * 1.35)
         let backdropOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - max(0.0, dismissProgress - 0.14) * 1.05)
@@ -1013,7 +1056,7 @@ struct ExpandedLyrics: View {
                         )
                 }
 
-                // Foreground layout: top-right utilities, lyrics below the feathered cover seam,
+                // Foreground layout: top-right translation toggle, lyrics below the feathered cover seam,
                 // bottom-left Artist/Title menu, and bottom-right vertical transport + favorite stack.
                 ZStack(alignment: .top) {
                     VStack(spacing: 0) {
@@ -1043,37 +1086,33 @@ struct ExpandedLyrics: View {
                         }
                     }
 
-                    // Top-right cover controls: translation toggle and collapse button.
-                    HStack(spacing: 8) {
+                    // Top-right cover control: translation toggle styled after Now Playing controls.
+                    HStack {
                         Spacer()
                         Button {
                             settings.lyricsTranslationEnabled.toggle()
                         } label: {
                             Text("文A")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(settings.lyricsTranslationEnabled ? .white : Color.white.opacity(0.84))
-                                .frame(width: 36, height: 36)
-                                .background(controlCircle(size: 36, active: settings.lyricsTranslationEnabled))
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(iconColor.opacity(settings.lyricsTranslationEnabled ? 1.0 : 0.84))
+                                .frame(width: topButtonSize, height: topButtonSize)
+                                .background { if !glassButtons { Circle().fill(circleFill) } }
+                                .overlay {
+                                    if settings.lyricsTranslationEnabled {
+                                        Circle()
+                                            .strokeBorder(iconColor.opacity(0.55), lineWidth: 1.25)
+                                    }
+                                }
+                                .glassIf(glassButtons, in: Circle(), interactive: true)
+                                .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PlayerTransportPressStyle(reduceMotion: reduceMotion))
                         .accessibilityLabel(L("Translate lyrics"))
-
-                        Button {
-                            dismissAnimated()
-                        } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 36, height: 36)
-                                .background(controlCircle(size: 36))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(L("Close"))
                     }
                     .padding(.top, 8)
                     .padding(.trailing, 20)
 
-                    // Bottom bar: Artist/Title options menu on bottom-left + floating vertical controls on bottom-right.
+                    // Bottom bar: Artist/Title options menu on bottom-left + PlayNow-styled vertical controls on bottom-right.
                     VStack {
                         Spacer()
                         HStack(alignment: .bottom, spacing: 14) {
@@ -1101,49 +1140,45 @@ struct ExpandedLyrics: View {
 
                             VStack(spacing: 10) {
                                 if let song = liveSong {
-                                    Button {
+                                    ExpandedLyricsFavoriteButton(
+                                        songID: song.id,
+                                        isFavorite: song.isFavorite,
+                                        size: controlSize,
+                                        circleFill: circleFill,
+                                        iconColor: iconColor,
+                                        glassButtons: glassButtons,
+                                        reduceMotion: reduceMotion
+                                    ) {
                                         actions.toggleFavorite(song)
-                                    } label: {
-                                        Image(systemName: song.isFavorite ? "heart.fill" : "heart")
-                                            .font(.system(size: 16, weight: .semibold))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 42, height: 42)
-                                            .background(controlCircle(size: 42, active: song.isFavorite))
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel(song.isFavorite ? L("Unfavorite") : L("Favorite"))
                                 }
 
-                                Button { previous() } label: {
-                                    Image(systemName: "backward.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 42, height: 42)
-                                        .background(controlCircle(size: 42))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(L("Previous"))
+                                lyricsTransportButton(
+                                    "backward.fill",
+                                    label: L("Previous"),
+                                    size: controlSize,
+                                    circleFill: circleFill,
+                                    iconColor: iconColor,
+                                    action: previous
+                                )
 
-                                Button { player.togglePlayPause() } label: {
-                                    Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 16, weight: .bold))
-                                        .contentTransition(.symbolEffect(.replace))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 42, height: 42)
-                                        .background(controlCircle(size: 42))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(state.isPlaying ? L("Pause") : L("Play"))
+                                lyricsTransportButton(
+                                    playIntent ? "pause.fill" : "play.fill",
+                                    label: playIntent ? L("Pause") : L("Play"),
+                                    size: controlSize,
+                                    circleFill: circleFill,
+                                    iconColor: iconColor,
+                                    action: { player.togglePlayPause() }
+                                )
 
-                                Button { next() } label: {
-                                    Image(systemName: "forward.fill")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .frame(width: 42, height: 42)
-                                        .background(controlCircle(size: 42))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(L("Next"))
+                                lyricsTransportButton(
+                                    "forward.fill",
+                                    label: L("Next"),
+                                    size: controlSize,
+                                    circleFill: circleFill,
+                                    iconColor: iconColor,
+                                    action: next
+                                )
                             }
                         }
                         .padding(.leading, 24)
@@ -1164,6 +1199,61 @@ struct ExpandedLyrics: View {
             let next = await LyricsPaletteCache.shared.palette(for: url)
             guard !Task.isCancelled else { return }
             artworkPalette.set(next, for: url, revision: revision)
+        }
+    }
+}
+
+private struct ExpandedLyricsFavoriteButton: View {
+    let songID: Int64
+    let isFavorite: Bool
+    let size: CGFloat
+    let circleFill: Color
+    let iconColor: Color
+    let glassButtons: Bool
+    let reduceMotion: Bool
+    let action: () -> Void
+
+    @State private var optimisticFavorite: Bool?
+    @State private var addPulse = 0
+    @State private var removePulse = 0
+
+    private var displayedFavorite: Bool { optimisticFavorite ?? isFavorite }
+
+    var body: some View {
+        let active = displayedFavorite
+        Button {
+            let nextState = !active
+            optimisticFavorite = nextState
+            if nextState {
+                addPulse += 1
+                FavoriteHaptics.playAdd()
+            } else {
+                removePulse += 1
+                FavoriteHaptics.playRemove()
+            }
+            action()
+        } label: {
+            Color.clear
+                .frame(width: size, height: size)
+                .overlay {
+                    FavoriteStarIcon(
+                        isFavorite: active,
+                        size: size * 0.46,
+                        ink: iconColor,
+                        reduceMotion: reduceMotion,
+                        addPulse: addPulse,
+                        removePulse: removePulse
+                    )
+                }
+                .background { if !glassButtons { Circle().fill(circleFill) } }
+                .glassIf(glassButtons, in: Circle(), interactive: true)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlayerTransportPressStyle(reduceMotion: reduceMotion))
+        .accessibilityLabel(active ? L("Remove from favorites") : L("Add to favorites"))
+        .onChange(of: songID) { _, _ in optimisticFavorite = nil }
+        .onChange(of: isFavorite) { _, actual in
+            if optimisticFavorite == actual { optimisticFavorite = nil }
         }
     }
 }

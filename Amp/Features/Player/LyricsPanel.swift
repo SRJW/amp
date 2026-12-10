@@ -280,13 +280,6 @@ private struct LyricsPanelContent: View {
                         .font(.caption.weight(.medium))
                         .foregroundStyle(immersive ? Color.white.opacity(0.72) : palette.onSurfaceVariant)
                         .padding(.vertical, 4)
-                } else if translator.isSameLanguage {
-                    Text(L("Songs already in the selected language are shown normally without translation."))
-                        .font(.caption)
-                        .foregroundStyle(immersive ? Color.white.opacity(0.68) : palette.onSurfaceVariant)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.lg)
-                        .padding(.vertical, 4)
                 }
             }
             if let lyrics, let parsed = lyrics.parsed {

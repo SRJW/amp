@@ -22,7 +22,7 @@
     },
     {
       "symbol": "quote.bubble",
-      "text": "Redesigned fullscreen Lyrics keeping the feathered artwork fade with lighter GPU rendering, top collapse & translation buttons, bottom Artist/Title menu, and floating Favorite/transport controls."
+      "text": "Redesigned fullscreen Lyrics keeping the feathered artwork fade with lighter GPU rendering, PlayNow-matched transport/favorite star controls & haptics, and bottom Artist/Title menu."
     }
   ],
   "fixes": [

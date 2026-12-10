@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 @MainActor
-private enum FavoriteHaptics {
+enum FavoriteHaptics {
     private static let addGenerator = UINotificationFeedbackGenerator()
     private static let removeGenerator = UIImpactFeedbackGenerator(style: .light)
 
