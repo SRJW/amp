@@ -22,7 +22,7 @@ final class LyricsTranslationTests: XCTestCase {
         XCTAssertEqual(parsed[2], "Esta es la linea tres")
     }
 
-    func testExplicitTargetLanguageOverridesSystem() {
+    @MainActor func testExplicitTargetLanguageOverridesSystem() {
         XCTAssertEqual(LyricsTranslationStore.resolvedLanguageCode(for: .spanish, detectedSource: "es"), "es")
         XCTAssertEqual(LyricsTranslationStore.resolvedLanguageCode(for: .japanese, detectedSource: "en"), "ja")
     }
