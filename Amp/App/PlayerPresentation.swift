@@ -280,7 +280,19 @@ struct PlayerFlightCornerClip: AnimatableModifier {
 struct PlayerBackdropFade: ViewModifier {
     let drag: PlayerDragState
     func body(content: Content) -> some View {
-        content.modifier(PlayerChromeOpacity(progress: drag.progress))
+        content.modifier(PlayerBackdropOpacity(progress: drag.progress))
+    }
+}
+
+private struct PlayerBackdropOpacity: AnimatableModifier {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+    func body(content: Content) -> some View {
+        let p = Double(progress.clamped(0, 1))
+        content.opacity(1 - pow(1 - p, 2.2))
     }
 }
 

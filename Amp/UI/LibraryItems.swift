@@ -129,58 +129,59 @@ struct TrackRow: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                // One native recognizer pair owns playback taps and row swipes. The tap waits
-                // for the horizontal pan to fail, so releasing a swipe cannot play this song.
-                HStack(spacing: Spacing.md) {
-                    leading
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title)
-                            .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
-                            .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
-                            .lineLimit(1)
-                        Text(subtitle ?? [song.artist, song.album].filter { !$0.isBlank }.joined(separator: " · "))
-                            .font(.system(size: 13.5, weight: .regular))
-                            .foregroundStyle(palette.onSurfaceVariant)
-                            .lineLimit(1)
-                        if showsFileDetails {
-                            HStack(spacing: 4) {
-                                Text(SongRowText.fileDetails(song))
-                                    .font(.system(size: 11, weight: .medium))
-                                    .lineLimit(1)
-                                if song.isFavorite {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(palette.primary)
+                Button(action: onTap) {
+                    HStack(spacing: Spacing.md) {
+                        leading
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
+                                .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
+                                .lineLimit(1)
+                            Text(subtitle ?? [song.artist, song.album].filter { !$0.isBlank }.joined(separator: " · "))
+                                .font(.system(size: 13.5, weight: .regular))
+                                .foregroundStyle(palette.onSurfaceVariant)
+                                .lineLimit(1)
+                            if showsFileDetails {
+                                HStack(spacing: 4) {
+                                    Text(SongRowText.fileDetails(song))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .lineLimit(1)
+                                    if song.isFavorite {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 9, weight: .semibold))
+                                            .foregroundStyle(palette.primary)
+                                    }
                                 }
+                                .foregroundStyle(palette.primary.opacity(0.78))
+                            } else if song.isFavorite {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(palette.primary)
                             }
-                            .foregroundStyle(palette.primary.opacity(0.78))
-                        } else if song.isFavorite {
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(palette.primary)
                         }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 0)
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
-                .overlay {
-                    PanInteraction(canBegin: { _, delta in HorizontalGestureIntent.accepts(delta) },
-                                   change: { sample in
-                                       var transaction = Transaction()
-                                       transaction.disablesAnimations = true
-                                       withTransaction(transaction) { swipe = sample.translation.width.clamped(-112, 112) }
-                                   },
-                                   end: { sample in
-                                       resetSwipe()
-                                       switch SongSwipeAction.committed(translation: sample.translation, startedHorizontally: true) {
-                                       case .queue: actions.addToQueue(song)
-                                       case .like: actions.toggleFavorite(song)
-                                       case nil: break
-                                       }
-                                   },
-                                   cancel: resetSwipe,
-                                   tap: { _ in onTap() })
-                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                        .onChanged { value in
+                            guard HorizontalGestureIntent.accepts(value.translation) else { return }
+                            var transaction = Transaction()
+                            transaction.disablesAnimations = true
+                            withTransaction(transaction) { swipe = value.translation.width.clamped(-112, 112) }
+                        }
+                        .onEnded { value in
+                            let startedHorizontally = swipe != 0 || HorizontalGestureIntent.accepts(value.translation)
+                            resetSwipe()
+                            switch SongSwipeAction.committed(translation: value.translation, startedHorizontally: startedHorizontally) {
+                            case .queue: actions.addToQueue(song)
+                            case .like: actions.toggleFavorite(song)
+                            case nil: break
+                            }
+                        }
+                )
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(SongRowText.accessibilityLabel(song, includingFileDetails: showsFileDetails))
                 .accessibilityAddTraits(.isButton)

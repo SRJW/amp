@@ -356,7 +356,7 @@ final class LibraryStore {
             self.pendingNeedsCatalog = false
             let activeSort = ContinuousPlayback.currentSort()
             do {
-                let result: (CatalogSnapshot?, StatsSnapshot, CachedAllSongs?, CachedAllSongs?) = try await Task.detached(priority: .userInitiated) {
+                let result: (CatalogSnapshot?, StatsSnapshot, CachedAllSongs?) = try await Task.detached(priority: .userInitiated) {
                     if needsCatalog {
                         let catalog = try Self.readCatalog(from: database)
                         let stats = try Self.readStats(from: database, albums: catalog.albums, songs: catalog.songs)
@@ -364,21 +364,29 @@ final class LibraryStore {
                             songs: catalog.songs, facts: stats.browseFacts,
                             albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: activeSort
                         )
-                        let warmedRecent = activeSort == .recentlyAdded
-                            ? warmed
-                            : Self.buildCachedAllSongs(
-                                songs: catalog.songs, facts: stats.browseFacts,
-                                albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: .recentlyAdded
-                            )
-                        return (catalog, stats, warmed, warmedRecent)
+                        return (catalog, stats, warmed)
                     } else {
                         let stats = try Self.readStats(from: database, albums: cachedAlbums, songs: cachedSongs)
-                        return (nil, stats, nil, nil)
+                        return (nil, stats, nil)
                     }
                 }.value
                 guard !Task.isCancelled, self.reloadGeneration == generation else { return }
                 self.pendingReload = nil
-                self.apply(catalog: result.0, stats: result.1, precomputed: result.2, precomputedRecent: result.3)
+                self.apply(catalog: result.0, stats: result.1, precomputed: result.2)
+                if let catalog = result.0, activeSort != .recentlyAdded {
+                    let expectedRev = self.contentRevision
+                    let stats = result.1
+                    Task.detached(priority: .utility) { [weak self] in
+                        let warmedRecent = Self.buildCachedAllSongs(
+                            songs: catalog.songs, facts: stats.browseFacts,
+                            albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: .recentlyAdded
+                        )
+                        await MainActor.run {
+                            guard let self, self.contentRevision == expectedRev else { return }
+                            self.allSongsCache[warmedRecent.sortRaw] = warmedRecent
+                        }
+                    }
+                }
             } catch {
                 guard !Task.isCancelled, self.reloadGeneration == generation else { return }
                 self.pendingReload = nil
@@ -454,6 +462,8 @@ final class LibraryStore {
         }
         importSummary = nil
         importProgress = ScanProgress(total: urls.count)
+        let hadWatcher = folderWatcher != nil
+        if hadWatcher { stopWatchingMusicFolder() }
         let store = self
         Task.detached(priority: .userInitiated) {
             var failed: [String] = []
@@ -478,6 +488,7 @@ final class LibraryStore {
                 store.importSummary = L("Imported %d of %d files.", urls.count - failures.count, urls.count)
                 store.importProgress = nil
                 if !failures.isEmpty { store.report(L("Couldn't import: %@", failures.joined(separator: ", "))) }
+                if hadWatcher { store.startWatchingMusicFolder() }
                 store.scan()
             }
         }
