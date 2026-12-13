@@ -90,10 +90,14 @@ struct PlayerPresentationOpacity: AnimatableModifier {
         get { progress }
         set { progress = newValue; meter.record(progress) }
     }
-    func body(content: Content) -> some View {
-        content
-            .compositingGroup()
-            .opacity(PlayerCoverGeometry.chromeOpacity(progress))
+    @ViewBuilder func body(content: Content) -> some View {
+        if progress >= 0.999 {
+            content.opacity(1)
+        } else {
+            content
+                .compositingGroup()
+                .opacity(PlayerCoverGeometry.chromeOpacity(progress))
+        }
     }
 }
 
@@ -305,7 +309,7 @@ enum PlayerCoverFeather {
     /// vertical fade (top feather in frosted mode + bottom feather + slot backdrop mask).
     static func stops(cover: CGRect, slotHeight: CGFloat, fadeStart: CGFloat, frosted: Bool) -> [Gradient.Stop] {
         guard cover.height > 0, slotHeight > 0 else { return [.init(color: .white, location: 0), .init(color: .white, location: 1)] }
-        let samples = 20
+        let samples = 8
         let topBand = frosted ? min(max(0.14, 18 / cover.height), 1) : 0
         let bottomFeather: CGFloat = 0.12
         return (0...samples).map { index in
@@ -335,7 +339,7 @@ struct PlayerFlightFeather: AnimatableModifier {
 
     func body(content: Content) -> some View {
         let p = progress.clamped(0, 1)
-        let lift = ((p - 0.25) / 0.53).clamped(0, 1)
+        let lift = ((p - 0.04) / 0.56).clamped(0, 1)
         let feather = Double(lift * lift * (3 - 2 * lift))
         let side = max(min(expandedSize.width, expandedSize.height), 1)
         let small = max(miniSide / side, 0.01)
@@ -375,7 +379,7 @@ struct PlayerFlightCover: View {
     @State private var image: UIImage?
     @State private var imagePath: String?
 
-    private static let cacheSizes = [600, 500, 320, 150, 144, 120]
+    private static let cacheSizes = [800, 600, 500, 320, 150, 144, 120]
 
     var body: some View {
         let appearance = settings.playerBackground
@@ -388,10 +392,10 @@ struct PlayerFlightCover: View {
         Group {
             if let image, imagePath == song.url.path {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: Self.cacheSizes) {
+            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes) {
                 Image(uiImage: cached).resizable().scaledToFill()
             } else {
-                SongArtworkView(song: song, maxPixels: 1600)
+                SongArtworkView(song: song, maxPixels: 800)
             }
         }
         .frame(width: frames.expanded.width, height: frames.expanded.height)
@@ -404,7 +408,7 @@ struct PlayerFlightCover: View {
             miniCornerRadius: MiniPlayerMetrics.artworkCornerRadius
         ))
         .onChange(of: song.url.path, initial: true) { _, path in
-            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1600, fallbackSizes: Self.cacheSizes)
+            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes)
             imagePath = path
         }
     }

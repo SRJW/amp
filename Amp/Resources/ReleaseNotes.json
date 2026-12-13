@@ -27,6 +27,10 @@
   ],
   "fixes": [
     {
+      "symbol": "bolt.fill",
+      "text": "Faster app responsiveness & first-tap reliability: unmounted idle cover flight overlay, skipped permanent offscreen compositing, synced cover fade in parallel, offloaded Spotlight prep, and reduced redundant folder rescans."
+    },
+    {
       "symbol": "photo.on.rectangle",
       "text": "Skipped cover slide transition when skipping between tracks on the same album."
     },

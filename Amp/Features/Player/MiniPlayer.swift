@@ -18,7 +18,7 @@ enum MiniPlayerMetrics {
     static let playSize: CGFloat = 20
     static let buttonWidth: CGFloat = 46
     static let swipeThreshold: CGFloat = 48
-    static let dragDistance: CGFloat = 12
+    static let dragDistance: CGFloat = 18
     static let transitionDuration = 0.45
     static let reducedTransitionDuration = 0.16
     static let maximumOffset: CGFloat = 36
@@ -172,6 +172,8 @@ struct MiniPlayer: View {
                         swipeTrackChangePulse += 1
                     }
                 } else if -delta.height >= MiniPlayerMetrics.swipeThreshold, abs(delta.height) > abs(delta.width) * 1.3 {
+                    onOpen()
+                } else if max(abs(delta.width), abs(delta.height)) < 24 {
                     onOpen()
                 }
             })

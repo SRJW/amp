@@ -140,7 +140,8 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
         .overlay {
-            if playerMotion.isPresented && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
+            if playerMotion.isPresented && playerMotion.isMoving && playerMotion.isReady
+                && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
                let song = player.state.currentSong,
                artworkFrames.expanded.width > 0,
                artworkFrames.mini.width > 0 {
@@ -193,8 +194,12 @@ struct RootView: View {
         .animation(reduceMotion ? .linear(duration: 0.12) : .easeInOut(duration: 0.28), value: router.section)
         .coordinateSpace(name: PlayerArtworkSpace.root)
         .onPreferenceChange(PlayerArtworkFrameKey.self) { next in
-            artworkFrames.collect(next, isMoving: playerMotion.isMoving,
-                                  isReady: artworkFrames.expanded.width > 0 && artworkFrames.mini.width > 0)
+            var updated = artworkFrames
+            updated.collect(next, isMoving: playerMotion.isMoving,
+                            isReady: artworkFrames.expanded.width > 0 && artworkFrames.mini.width > 0)
+            if updated != artworkFrames {
+                artworkFrames = updated
+            }
         }
         .onChange(of: router.showsNowPlaying, initial: true) { _, shown in
             if shown {

@@ -110,7 +110,11 @@ struct PanInteraction: UIViewRepresentable {
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            (recognizer as? UILongPressGestureRecognizer)?.minimumPressDuration == 0
+            if recognizer is UITapGestureRecognizer || other is UITapGestureRecognizer {
+                let panState = panRecognizer?.state
+                return panState != .began && panState != .changed
+            }
+            return (recognizer as? UILongPressGestureRecognizer)?.minimumPressDuration == 0
                 || (other as? UILongPressGestureRecognizer)?.minimumPressDuration == 0
         }
 
@@ -146,6 +150,9 @@ struct PanInteraction: UIViewRepresentable {
         context.coordinator.panRecognizer = pan
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
         tap.cancelsTouchesInView = false
+        tap.delaysTouchesBegan = false
+        tap.delaysTouchesEnded = false
+        tap.delegate = context.coordinator
         view.addGestureRecognizer(pan)
         view.addGestureRecognizer(tap)
         if touchDown != nil {

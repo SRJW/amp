@@ -6,8 +6,8 @@ import Foundation
 final class MusicFolderWatcher: @unchecked Sendable {
     private static let maxWatchedDirectories = 128
     private static let debounceInterval: DispatchTimeInterval = .milliseconds(120)
-    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(600)
-    private static let maxSettleChecks = 6
+    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(800)
+    private static let maxSettleChecks = 3
 
     private let folder: URL
     private let onChange: @Sendable () -> Void
@@ -17,6 +17,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
     private var debounceWork: DispatchWorkItem?
     private var settleWork: DispatchWorkItem?
     private var settleRetriesRemaining = 0
+    private var lastRecentFileSnapshot: [String: (size: Int, modified: Date)] = [:]
     private var isRunning = false
 
     init(folder: URL = LibraryPaths.musicFolder, onChange: @escaping @Sendable () -> Void) {
@@ -45,6 +46,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
             self.settleWork?.cancel()
             self.settleWork = nil
             self.settleRetriesRemaining = 0
+            self.lastRecentFileSnapshot.removeAll()
             for source in self.sources.values {
                 source.cancel()
             }
@@ -86,6 +88,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
         // Immediately attach watchers to any newly created album/artist subdirectories before files land inside them.
         refreshWatchedDirectoriesLocked()
         settleRetriesRemaining = Self.maxSettleChecks
+        lastRecentFileSnapshot.removeAll()
         debounceWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
@@ -98,10 +101,10 @@ final class MusicFolderWatcher: @unchecked Sendable {
     }
 
     /// If a large file (e.g. FLAC/ALAC via USB/Finder, Files, or AirDrop) was still being written when the
-    /// directory event fired, run lightweight follow-up scans until the copy finishes settling.
+    /// directory event fired, run lightweight follow-up scans only while sizes/timestamps are still changing.
     private func scheduleSettleCheckIfNeededLocked() {
         settleWork?.cancel()
-        guard settleRetriesRemaining > 0, hasRecentlyModifiedFile() else { return }
+        guard settleRetriesRemaining > 0, hasActivelyChangingFileLocked() else { return }
         settleRetriesRemaining -= 1
         let followUp = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
@@ -113,20 +116,30 @@ final class MusicFolderWatcher: @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + Self.settleFollowUpInterval, execute: followUp)
     }
 
-    private func hasRecentlyModifiedFile() -> Bool {
-        let cutoff = Date().addingTimeInterval(-2.5)
+    private func hasActivelyChangingFileLocked() -> Bool {
+        let cutoff = Date().addingTimeInterval(-2.0)
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
         guard let enumerator = FileManager.default.enumerator(
             at: folder,
             includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return false }
+        var snapshot: [String: (size: Int, modified: Date)] = [:]
+        var hasZeroByte = false
         for case let url as URL in enumerator where LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            if (values.fileSize ?? 0) == 0 { return true }
-            if let modified = values.contentModificationDate, modified > cutoff { return true }
+            let size = values.fileSize ?? 0
+            if size == 0 { hasZeroByte = true }
+            if let modified = values.contentModificationDate, modified > cutoff {
+                snapshot[url.path] = (size, modified)
+            }
         }
-        return false
+        let changed = snapshot.contains { path, info in
+            guard let prev = lastRecentFileSnapshot[path] else { return true }
+            return prev.size != info.size || prev.modified != info.modified
+        }
+        lastRecentFileSnapshot = snapshot
+        return hasZeroByte || changed
     }
 
     private func collectDirectories() -> [String] {

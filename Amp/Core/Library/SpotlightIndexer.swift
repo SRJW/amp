@@ -233,7 +233,7 @@ final class SpotlightIndexer {
         artworkObserver = NotificationCenter.default.addObserver(forName: ArtworkLoader.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let snap = self.lastSnapshot else { return }
-                self.scheduleSync(songs: snap.songs, albums: snap.albums, artists: snap.artists, albumCoverSong: snap.albumCoverSong)
+                self.scheduleSync(songs: snap.songs, albums: snap.albums, artists: snap.artists, albumCoverSong: snap.albumCoverSong, delayMs: 1500)
             }
         }
     }
@@ -244,7 +244,7 @@ final class SpotlightIndexer {
         }
     }
 
-    func scheduleSync(songs: [Song], albums: [Album], artists: [Artist], albumCoverSong: [Int64: Song]) {
+    func scheduleSync(songs: [Song], albums: [Album], artists: [Artist], albumCoverSong: [Int64: Song], delayMs: Int = 250) {
         let snapshot = Snapshot(songs: songs, albums: albums, artists: artists, albumCoverSong: albumCoverSong)
         lastSnapshot = snapshot
         pendingSnapshot = snapshot
@@ -253,7 +253,7 @@ final class SpotlightIndexer {
 
         coalesceTask?.cancel()
         coalesceTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await Task.sleep(for: .milliseconds(delayMs))
             guard !Task.isCancelled, let self else { return }
             await self.drainPendingSnapshots()
         }
@@ -269,15 +269,15 @@ final class SpotlightIndexer {
             let albumLabel = L("Album")
             let artistLabel = L("Artist")
             let bgTask = UIApplication.shared.beginBackgroundTask(withName: "AmpSpotlightIndex")
-            let specs = Self.buildSpecs(
-                songs: snapshot.songs,
-                albums: snapshot.albums,
-                artists: snapshot.artists,
-                albumCoverSong: snapshot.albumCoverSong,
-                albumLabel: albumLabel,
-                artistLabel: artistLabel
-            )
             await Task.detached(priority: .utility) {
+                let specs = Self.buildSpecs(
+                    songs: snapshot.songs,
+                    albums: snapshot.albums,
+                    artists: snapshot.artists,
+                    albumCoverSong: snapshot.albumCoverSong,
+                    albumLabel: albumLabel,
+                    artistLabel: artistLabel
+                )
                 await Self.applySpecs(specs)
             }.value
             if bgTask != .invalid {
