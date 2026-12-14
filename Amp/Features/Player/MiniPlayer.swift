@@ -36,6 +36,7 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
+    @Environment(PlayerDock.self) private var dock
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,8 +63,11 @@ struct MiniPlayer: View {
                     .frame(width: ArtworkSize.miniPlayer, height: ArtworkSize.miniPlayer)
                     .clipShape(RoundedRectangle(cornerRadius: MiniPlayerMetrics.artworkCornerRadius, style: .continuous))
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.12), radius: 6, y: 2)
-                    .playerArtworkFrame(expanded: false)
-                    .modifier(MiniArtworkVisibility(enabled: router.presentedTool == nil))
+                    .opacity(dock.coversMiniArt ? 0 : 1)
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+                        guard rect.width > 0, rect.height > 0 else { return }
+                        dock.reportMiniArt(MiniArt(rect: rect, corner: MiniPlayerMetrics.artworkCornerRadius))
+                    }
             }
             VStack(spacing: 0) {
                 openButton(entry: entry, identifier: "openNowPlaying", label: MiniPlayerMetrics.openLabel) {

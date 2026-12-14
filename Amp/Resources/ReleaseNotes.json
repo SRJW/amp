@@ -28,7 +28,7 @@
   "fixes": [
     {
       "symbol": "bolt.fill",
-      "text": "Adopted native iOS zoom transition between MiniPlayer and Play Now (zero phase lag), eliminated gesture conflicts for first-tap reliability, offloaded Spotlight prep, and reduced redundant folder rescans."
+      "text": "Ported BitChord's 120Hz CADisplayLink critically-damped PlayerDock spring & cubic cover flight between MiniPlayer and Play Now, eliminated gesture conflicts, offloaded Spotlight prep, and reduced redundant folder rescans."
     },
     {
       "symbol": "photo.on.rectangle",

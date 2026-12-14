@@ -21,7 +21,7 @@ struct RootView: View {
     @State private var releases: ReleaseChecker
     @State private var chrome = LibraryChromeState()
     @State private var playerMotion = PlayerDragState()
-    @Namespace private var nowPlayingZoom
+    @State private var dock = PlayerDock()
     @State private var artworkFrames = PlayerArtworkFrames()
     @State private var visualBudget = VisualWorkBudget.current
     init(releases: ReleaseChecker = .shared) {
@@ -94,74 +94,69 @@ struct RootView: View {
             }
         }
         .overlay {
-            if !NowPlayingZoom.isSupported {
-                GeometryReader { geometry in
-                    ZStack {
-                        if playerMotion.isPresented && router.presentedTool == nil {
-                            PlayerPresentation(drag: playerMotion)
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                                .allowsHitTesting(router.presentedTool == nil)
-                                .accessibilityHidden(router.presentedTool != nil)
-                                .transition(.identity)
-                                .zIndex(1)
-                        }
-                    }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .onChange(of: geometry.size, initial: true) { _, size in
-                        playerMotion.travel = max(size.height * 0.65, 240)
-                        if artworkFrames.expanded.width == 0, size.width > 0, size.height > 0 {
-                            let coverH = PlayerArtworkComposition.artworkHeight(in: size)
-                            let imageSize = player.state.currentSong.flatMap {
-                                ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 1600, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
-                            } ?? CGSize(width: 1, height: 1)
-                            let fallbackRect = PlayerArtworkComposition.playerFrame(
-                                image: imageSize,
-                                viewport: CGSize(width: size.width, height: coverH)
-                            )
-                            artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)
-                        }
-                    }
-                    .onChange(of: player.state.currentSong?.url) { _, url in
-                        guard !playerMotion.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
-                        let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
-                        let imageSize = url.flatMap {
-                            ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 1600, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
-                        } ?? CGSize(width: 1, height: 1)
-                        let rect = PlayerArtworkComposition.playerFrame(
-                            image: imageSize,
-                            viewport: CGSize(width: geometry.size.width, height: coverH)
-                        )
-                        artworkFrames.collect(PlayerArtworkFrames(expanded: rect), isMoving: false, isReady: false)
+            GeometryReader { geometry in
+                let frame = dock.frame()
+                ZStack {
+                    if dock.isPresented && router.presentedTool == nil {
+                        NowPlayingView(drag: playerMotion)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                            .offset(y: frame.stageOffset)
+                            .opacity(frame.fade)
+                            .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+                            .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
+                            .allowsHitTesting(router.presentedTool == nil)
+                            .accessibilityHidden(router.presentedTool != nil)
+                            .transition(.identity)
+                            .zIndex(1)
                     }
                 }
-                .ignoresSafeArea()
-                .allowsHitTesting(router.showsNowPlaying && router.presentedTool == nil)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .onChange(of: geometry.size, initial: true) { _, size in
+                    dock.travel = size.height
+                    if artworkFrames.expanded.width == 0, size.width > 0, size.height > 0 {
+                        let coverH = PlayerArtworkComposition.artworkHeight(in: size)
+                        let imageSize = player.state.currentSong.flatMap {
+                            ArtworkLoader.shared.cachedImage(for: $0.url, maxPixels: 800, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
+                        } ?? CGSize(width: 1, height: 1)
+                        let fallbackRect = PlayerArtworkComposition.playerFrame(
+                            image: imageSize,
+                            viewport: CGSize(width: size.width, height: coverH)
+                        )
+                        artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)
+                    }
+                }
+                .onChange(of: player.state.currentSong?.url) { _, url in
+                    guard !dock.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
+                    let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
+                    let imageSize = url.flatMap {
+                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 800, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
+                    } ?? CGSize(width: 1, height: 1)
+                    let rect = PlayerArtworkComposition.playerFrame(
+                        image: imageSize,
+                        viewport: CGSize(width: geometry.size.width, height: coverH)
+                    )
+                    artworkFrames.collect(PlayerArtworkFrames(expanded: rect), isMoving: false, isReady: false)
+                }
             }
+            .ignoresSafeArea()
+            .allowsHitTesting(router.showsNowPlaying && router.presentedTool == nil)
         }
         .overlay {
             if let tool = router.presentedTool { toolScreen(tool).transition(.opacity) }
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
         .overlay {
-            if !NowPlayingZoom.isSupported,
-               playerMotion.isPresented && playerMotion.isMoving && playerMotion.isReady
-                && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
+            let frame = dock.frame()
+            if dock.isMoving && frame.docks && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
                let song = player.state.currentSong,
-               artworkFrames.expanded.width > 0,
-               artworkFrames.mini.width > 0 {
+               artworkFrames.expanded.width > 0 {
                 GeometryReader { geometry in
-                    // The MiniPlayer reports its frame in the safe-area root space, while this
-                    // overlay (and the expanded cover) live in full-screen space. Without this
-                    // conversion the cover flew to a point a status-bar height above the
-                    // MiniPlayer and then snapped down on landing.
-                    let origin = geometry.frame(in: .named(PlayerArtworkSpace.root)).origin
-                    let frames = PlayerArtworkFrames(
-                        expanded: artworkFrames.expanded,
-                        mini: artworkFrames.mini.offsetBy(dx: -origin.x, dy: -origin.y)
+                    PlayerDockCover(
+                        song: song,
+                        frame: frame,
+                        openRect: artworkFrames.expanded,
+                        screen: geometry.size
                     )
-                    PlayerArtworkFlight(drag: playerMotion, frames: frames) { flightFrames in
-                        PlayerFlightCover(drag: playerMotion, song: song, frames: flightFrames, screen: geometry.size)
-                    }
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
@@ -179,7 +174,7 @@ struct RootView: View {
             }
         }
         .overlay {
-            if !NowPlayingZoom.isSupported && router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil {
+            if router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil {
                 ExpandedLyrics(
                     previous: { player.skipPrevious() },
                     next: { player.skipNext() },
@@ -193,52 +188,30 @@ struct RootView: View {
                 .zIndex(5)
             }
         }
-        .fullScreenCover(isPresented: Binding(
-            get: { NowPlayingZoom.isSupported && router.showsNowPlaying && router.presentedTool == nil },
-            set: { if !$0 { router.showsNowPlaying = false } }
-        )) {
-            ZStack {
-                NowPlayingView(drag: playerMotion)
-                if router.showsLyrics {
-                    ExpandedLyrics(
-                        previous: { player.skipPrevious() },
-                        next: { player.skipNext() },
-                        onDismiss: {
-                            withAnimation(reduceMotion ? .linear(duration: 0.14) : .easeInOut(duration: 0.34)) {
-                                router.showsLyrics = false
-                            }
-                        }
-                    )
-                    .transition(.opacity)
-                    .zIndex(5)
-                }
-            }
-            .environment(\.appNavigationIsShared, false)
-            .environment(\.playerArtworkPresent, router.playerHasArtwork)
-            .modifier(AppNavigationSafeArea())
-            .modifier(NowPlayingZoomDestination())
-        }
         .animation(reduceMotion ? .linear(duration: 0.14) : .easeInOut(duration: 0.34), value: router.showsLyrics)
         .animation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration), value: router.presentedTool)
         .animation(reduceMotion ? .linear(duration: 0.12) : .easeInOut(duration: 0.28), value: router.section)
         .coordinateSpace(name: PlayerArtworkSpace.root)
         .onPreferenceChange(PlayerArtworkFrameKey.self) { next in
-            guard !NowPlayingZoom.isSupported else { return }
             var updated = artworkFrames
-            updated.collect(next, isMoving: playerMotion.isMoving,
-                            isReady: artworkFrames.expanded.width > 0 && artworkFrames.mini.width > 0)
+            updated.collect(next, isMoving: dock.isMoving,
+                            isReady: artworkFrames.expanded.width > 0)
             if updated != artworkFrames {
                 artworkFrames = updated
+                dock.layoutDidChange()
             }
         }
         .onChange(of: router.showsNowPlaying, initial: true) { _, shown in
+            dock.reduceMotionProvider = { reduceMotion }
+            dock.onDismissComplete = {
+                if router.showsNowPlaying { router.showsNowPlaying = false }
+            }
             if shown {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            } else if router.showsLyrics {
-                router.showsLyrics = false
-            }
-            if !NowPlayingZoom.isSupported {
-                playerMotion.setPresented(shown, reduceMotion: reduceMotion)
+                dock.open()
+            } else {
+                if router.showsLyrics { router.showsLyrics = false }
+                dock.close()
             }
         }
         .animation(.easeInOut(duration: 0.2), value: actions.message)
@@ -249,7 +222,7 @@ struct RootView: View {
         presentationContent
         .environment(chrome)
         .environment(playerMotion)
-        .environment(\.nowPlayingZoomNamespace, nowPlayingZoom)
+        .environment(dock)
         .environment(\.playerArtworkFrames, artworkFrames)
         .environment(\.appNavigationIsShared, true)
         .environment(\.playerArtworkPresent, router.playerHasArtwork)

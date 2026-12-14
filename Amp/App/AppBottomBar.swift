@@ -50,7 +50,6 @@ struct AppBottomBar: View {
                 }
                 .frame(height: AppNavigationMetrics.stripHeight)
                 .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: MiniPlayerMetrics.cornerRadius, isContainer: true))
-                .modifier(NowPlayingZoomSource())
                 if !keyboardVisible {
                     let drop = safeAreaBottom - AppNavigationMetrics.effectiveBottomInset(safeAreaBottom)
                     let rowHeight = showsButtons ? AppNavigationMetrics.buttonsHeight : max(AppNavigationMetrics.buttonsHeight - drop, 0)
@@ -69,12 +68,12 @@ struct AppBottomBar: View {
 struct AppFixedNavigation: View {
     @Environment(\.appKeyboardVisible) private var keyboardVisible
     @Environment(AppRouter.self) private var router
-    @Environment(PlayerDragState.self) private var playerMotion
+    @Environment(PlayerDock.self) private var dock
     @Environment(\.appNavigationBottomInset) private var bottomInset
     @Environment(\.playerReduceMotion) private var reduceMotion
 
     var body: some View {
-        let playerProgress: CGFloat = (playerMotion.isPresented && router.presentedTool == nil) ? playerMotion.progress : 0
+        let playerProgress: CGFloat = (dock.isPresented && router.presentedTool == nil) ? dock.fraction : 0
         let hiddenByLyrics = router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil
         Group {
             if !keyboardVisible {

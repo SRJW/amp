@@ -29,49 +29,6 @@ extension EnvironmentValues {
     }
 }
 
-enum NowPlayingZoom {
-    static let sourceID = "now-playing"
-    static var isSupported: Bool {
-        if #available(iOS 18.0, *) { return true }
-        return false
-    }
-}
-
-private struct NowPlayingZoomNamespaceKey: EnvironmentKey {
-    static let defaultValue: Namespace.ID? = nil
-}
-
-extension EnvironmentValues {
-    var nowPlayingZoomNamespace: Namespace.ID? {
-        get { self[NowPlayingZoomNamespaceKey.self] }
-        set { self[NowPlayingZoomNamespaceKey.self] = newValue }
-    }
-}
-
-struct NowPlayingZoomSource: ViewModifier {
-    @Environment(\.nowPlayingZoomNamespace) private var zoomNamespace
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), let zoomNamespace {
-            content.matchedTransitionSource(id: NowPlayingZoom.sourceID, in: zoomNamespace)
-        } else {
-            content
-        }
-    }
-}
-
-struct NowPlayingZoomDestination: ViewModifier {
-    @Environment(\.nowPlayingZoomNamespace) private var zoomNamespace
-
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), let zoomNamespace {
-            content.navigationTransition(.zoom(sourceID: NowPlayingZoom.sourceID, in: zoomNamespace))
-        } else {
-            content
-        }
-    }
-}
-
 enum PlayerArtworkSpace {
     static let root = "player.root"
     static let expanded = "player.expanded"
@@ -471,14 +428,10 @@ struct MiniArtworkVisibility: ViewModifier {
     @Environment(\.playerReduceMotion) private var reduceMotion
     @Environment(\.playerArtworkFrames) private var frames
     func body(content: Content) -> some View {
-        if NowPlayingZoom.isSupported {
-            content
-        } else {
-            let hasEndpoints = frames.expanded.width > 0 && frames.mini.width > 0
-            let flightActive = !reduceMotion && drag.isMoving && drag.isReady && hasEndpoints
-            let hidden = enabled && drag.isPresented && (flightActive || !sharedNavigation)
-            content.opacity(hidden ? (flightActive ? 0 : 1 - PlayerCoverGeometry.chromeOpacity(drag.progress)) : 1)
-        }
+        let hasEndpoints = frames.expanded.width > 0 && frames.mini.width > 0
+        let flightActive = !reduceMotion && drag.isMoving && drag.isReady && hasEndpoints
+        let hidden = enabled && drag.isPresented && (flightActive || !sharedNavigation)
+        content.opacity(hidden ? (flightActive ? 0 : 1 - PlayerCoverGeometry.chromeOpacity(drag.progress)) : 1)
     }
 }
 
