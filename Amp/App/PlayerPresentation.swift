@@ -90,14 +90,9 @@ struct PlayerPresentationOpacity: AnimatableModifier {
         get { progress }
         set { progress = newValue; meter.record(progress) }
     }
-    @ViewBuilder func body(content: Content) -> some View {
-        if progress >= 0.999 {
-            content.opacity(1)
-        } else {
-            content
-                .compositingGroup()
-                .opacity(PlayerCoverGeometry.chromeOpacity(progress))
-        }
+    func body(content: Content) -> some View {
+        content
+            .opacity(PlayerCoverGeometry.chromeOpacity(progress))
     }
 }
 
