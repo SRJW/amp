@@ -28,7 +28,7 @@
   "fixes": [
     {
       "symbol": "bolt.fill",
-      "text": "Ported BitChord's 120Hz CADisplayLink critically-damped PlayerDock spring & cubic cover flight between MiniPlayer and Play Now, eliminated gesture conflicts, offloaded Spotlight prep, and reduced redundant folder rescans."
+      "text": "New Poweramp-style Continuous Scene Morph between MiniPlayer and Play Now: instant in-place backdrop reveal, direct 120Hz artwork flight, and responsive pull-down dismissal."
     },
     {
       "symbol": "photo.on.rectangle",

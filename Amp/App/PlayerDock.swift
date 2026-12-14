@@ -7,48 +7,39 @@ struct MiniArt: Equatable {
     var corner: CGFloat
 }
 
-/// Closed-form critically damped spring and cubic flight geometry ported from BitChord's PlayerDock.
+/// Closed-form critically damped spring and direct continuous scene morph (Poweramp-style).
 enum PlayerDockMotion {
-    static let stiffness: Double = 195
+    static let stiffness: Double = 260
     static let settledPoints: CGFloat = 0.5
-    static let leastSettle: CGFloat = 0.15
-    static let fadeLead: CGFloat = 0.15
-    static let scrimAlpha: Double = 0.32
-    static let flickSpeed: CGFloat = 400
+    static let leastSettle: CGFloat = 0.14
+    static let scrimAlpha: Double = 0.26
+    static let flickSpeed: CGFloat = 380
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
-    static let layoutWait: Duration = .milliseconds(180)
-    static let layoutQuiet: Duration = .milliseconds(48)
+    static let layoutWait: Duration = .milliseconds(120)
+    static let layoutQuiet: Duration = .milliseconds(32)
 
     static func rect(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGRect {
-        let ride = travel > 0 ? clamp((mini.minY - open.minY) / travel, 0, 1) : 0
-        let from = open.offsetBy(dx: 0, dy: (1 - t) * travel * ride)
-        func lerp(_ a: CGFloat, _ b: CGFloat, by share: CGFloat) -> CGFloat { a * (1 - share) + b * share }
-        let grown = 1 - (1 - t) * (1 - t)
+        let p = clamp(t, 0, 1)
+        func lerp(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
         return CGRect(
-            x: lerp(mini.minX, from.minX, by: grown),
-            y: flightY(open: open, mini: mini, t: t, travel: travel) ?? lerp(mini.minY, from.minY, by: t),
-            width: lerp(mini.width, from.width, by: grown),
-            height: lerp(mini.height, from.height, by: grown)
+            x: lerp(mini.minX, open.minX),
+            y: lerp(mini.minY, open.minY),
+            width: lerp(mini.width, open.width),
+            height: lerp(mini.height, open.height)
         )
     }
 
-    private static func flightY(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGFloat? {
-        guard travel > 0, t > 0 else { return nil }
-        let ride = (mini.minY - open.minY) / travel
-        guard ride >= 1.0 / 3 else { return nil }
-        let left = 1 - t
-        return open.minY + travel * (left + (3 * ride - 2) * left * left + (1 - 2 * ride) * left * left * left)
-    }
-
     static func fade(_ t: CGFloat) -> CGFloat {
-        clamp((t - fadeLead) / (1 - fadeLead), 0, 1)
+        let p = clamp(t, 0, 1)
+        return 1 - pow(1 - p, 1.8)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
                             releaseVelocity: CGFloat, averageVelocity: CGFloat) -> (closes: Bool, velocity: CGFloat) {
         let speed = abs(releaseVelocity) >= abs(averageVelocity) ? releaseVelocity : averageVelocity
-        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > travel * 0.25
+        let dragSpan = max(travel * 0.55, 280)
+        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > dragSpan * 0.32
         return (closes, speed)
     }
 
@@ -76,12 +67,13 @@ struct DockFrame: Equatable {
     var docks: Bool
 
     var t: CGFloat { docks ? fraction : 1 }
-    var stageOffset: CGFloat { docks && fraction == 0 ? 0 : (1 - fraction) * travel }
+    var stageOffset: CGFloat { 0 }
+    var stageScale: CGFloat { docks ? (0.96 + 0.04 * t) : 1 }
     var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
-    var scrim: Double { PlayerDockMotion.scrimAlpha * Double(fraction) }
+    var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
 
     func artworkRect(open: CGRect) -> CGRect {
-        guard docks, let mini else { return open.offsetBy(dx: 0, dy: stageOffset) }
+        guard docks, let mini else { return open }
         return PlayerDockMotion.rect(open: open, mini: mini.rect, t: t, travel: travel)
     }
 
@@ -167,7 +159,8 @@ final class PlayerDock {
 
     func hold(offset: CGFloat) {
         guard travel > 0, isPresented else { return }
-        let clampedFraction = min(max(1 - max(offset, 0) / travel, 0), 1)
+        let dragSpan = max(travel * 0.55, 280)
+        let clampedFraction = min(max(1 - max(offset, 0) / dragSpan, 0), 1)
         slide = nil
         stopLink()
         closing = false

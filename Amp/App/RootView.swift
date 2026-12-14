@@ -100,7 +100,7 @@ struct RootView: View {
                     if dock.isPresented && router.presentedTool == nil {
                         NowPlayingView(drag: playerMotion)
                             .frame(width: geometry.size.width, height: geometry.size.height)
-                            .offset(y: frame.stageOffset)
+                            .scaleEffect(frame.stageScale)
                             .opacity(frame.fade)
                             .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
                             .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
