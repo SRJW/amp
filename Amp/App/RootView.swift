@@ -694,7 +694,7 @@ private struct PlayerDockOverlay: View {
         let corner = min(frame.containerCorner, min(containerRect.width, containerRect.height) / 2)
 
         ZStack {
-            palette.surfaceContainerHigh
+            palette.surface
                 .frame(width: screenSize.width, height: screenSize.height)
 
             NowPlayingView(drag: playerMotion)
