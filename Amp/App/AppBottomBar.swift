@@ -34,9 +34,11 @@ struct AppBottomBar: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
+    @Environment(PlayerDock.self) private var dock
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let pillOpacity: Double = dock.isPresented ? max(0, 1 - Double(dock.fraction) / 0.18) : 1
         GlassGroup(spacing: AppNavigationMetrics.stripSpacing, enabled: settings.glassEnabled) {
             VStack(spacing: AppNavigationMetrics.stripSpacing) {
                 Group {
@@ -50,6 +52,11 @@ struct AppBottomBar: View {
                 }
                 .frame(height: AppNavigationMetrics.stripHeight)
                 .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: MiniPlayerMetrics.cornerRadius, isContainer: true))
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
+                    guard rect.width > 0, rect.height > 0 else { return }
+                    dock.reportMiniPill(MiniPill(rect: rect, corner: MiniPlayerMetrics.cornerRadius))
+                }
+                .opacity(pillOpacity)
                 if !keyboardVisible {
                     let drop = safeAreaBottom - AppNavigationMetrics.effectiveBottomInset(safeAreaBottom)
                     let rowHeight = showsButtons ? AppNavigationMetrics.buttonsHeight : max(AppNavigationMetrics.buttonsHeight - drop, 0)

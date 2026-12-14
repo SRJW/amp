@@ -96,18 +96,40 @@ struct RootView: View {
         .overlay {
             GeometryReader { geometry in
                 let frame = dock.frame()
+                let containerRect = frame.containerRect(screenSize: geometry.size)
+                let containerCorner = frame.containerCorner
                 ZStack {
                     if dock.isPresented && router.presentedTool == nil {
-                        NowPlayingView(drag: playerMotion)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .scaleEffect(frame.stageScale)
-                            .opacity(frame.fade)
-                            .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
-                            .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
-                            .allowsHitTesting(router.presentedTool == nil)
-                            .accessibilityHidden(router.presentedTool != nil)
-                            .transition(.identity)
-                            .zIndex(1)
+                        ZStack {
+                            NowPlayingView(drag: playerMotion)
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .opacity(frame.fade)
+                                .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
+
+                            if dock.isMoving && frame.docks && router.playerHasArtwork && !router.showsLyrics,
+                               let song = player.state.currentSong,
+                               artworkFrames.expanded.width > 0 {
+                                PlayerDockCover(
+                                    song: song,
+                                    frame: frame,
+                                    openRect: artworkFrames.expanded,
+                                    screen: geometry.size
+                                )
+                            }
+                        }
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipShape(
+                            Path(
+                                roundedRect: containerRect,
+                                cornerRadius: min(containerCorner, min(containerRect.width, containerRect.height) / 2),
+                                style: .continuous
+                            )
+                        )
+                        .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+                        .allowsHitTesting(router.presentedTool == nil)
+                        .accessibilityHidden(router.presentedTool != nil)
+                        .transition(.identity)
+                        .zIndex(1)
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -145,24 +167,6 @@ struct RootView: View {
             if let tool = router.presentedTool { toolScreen(tool).transition(.opacity) }
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
-        .overlay {
-            let frame = dock.frame()
-            if dock.isMoving && frame.docks && router.presentedTool == nil && router.playerHasArtwork && !router.showsLyrics,
-               let song = player.state.currentSong,
-               artworkFrames.expanded.width > 0 {
-                GeometryReader { geometry in
-                    PlayerDockCover(
-                        song: song,
-                        frame: frame,
-                        openRect: artworkFrames.expanded,
-                        screen: geometry.size
-                    )
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
                 PersistenceWarning()

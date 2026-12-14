@@ -28,7 +28,7 @@
   "fixes": [
     {
       "symbol": "bolt.fill",
-      "text": "New Poweramp-style Continuous Scene Morph between MiniPlayer and Play Now: instant in-place backdrop reveal, direct 120Hz artwork flight, and responsive pull-down dismissal."
+      "text": "Apple Music-style Pill-to-Canvas expansion between MiniPlayer and Play Now: the floating MiniPlayer pill smoothly expands into Play Now without stretching text or controls, while the artwork morphs cleanly at 120Hz."
     },
     {
       "symbol": "photo.on.rectangle",

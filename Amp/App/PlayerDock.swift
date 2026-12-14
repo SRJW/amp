@@ -7,12 +7,18 @@ struct MiniArt: Equatable {
     var corner: CGFloat
 }
 
-/// Closed-form critically damped spring and direct continuous scene morph (Poweramp-style).
+/// The floating mini player pill as last placed in window coordinates.
+struct MiniPill: Equatable {
+    var rect: CGRect
+    var corner: CGFloat
+}
+
+/// Closed-form critically damped spring and pill-to-canvas expansion (Apple Music iOS 18/26 style).
 enum PlayerDockMotion {
-    static let stiffness: Double = 260
+    static let stiffness: Double = 240
     static let settledPoints: CGFloat = 0.5
     static let leastSettle: CGFloat = 0.14
-    static let scrimAlpha: Double = 0.26
+    static let scrimAlpha: Double = 0.28
     static let flickSpeed: CGFloat = 380
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
@@ -31,8 +37,7 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        let p = clamp(t, 0, 1)
-        return 1 - pow(1 - p, 1.8)
+        clamp(t / 0.35, 0, 1)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
@@ -64,13 +69,24 @@ struct DockFrame: Equatable {
     var fraction: CGFloat
     var travel: CGFloat
     var mini: MiniArt?
+    var pill: MiniPill?
     var docks: Bool
 
     var t: CGFloat { docks ? fraction : 1 }
     var stageOffset: CGFloat { 0 }
-    var stageScale: CGFloat { docks ? (0.96 + 0.04 * t) : 1 }
     var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
+
+    func containerRect(screenSize: CGSize) -> CGRect {
+        let full = CGRect(origin: .zero, size: screenSize)
+        guard docks, let pill, t < 1 else { return full }
+        return PlayerDockMotion.rect(open: full, mini: pill.rect, t: t, travel: travel)
+    }
+
+    var containerCorner: CGFloat {
+        guard docks, let pill, t < 1 else { return 0 }
+        return pill.corner * (1 - t)
+    }
 
     func artworkRect(open: CGRect) -> CGRect {
         guard docks, let mini else { return open }
@@ -94,6 +110,7 @@ final class PlayerDock {
     var travel: CGFloat = 0
 
     private var miniArt: MiniArt?
+    private var miniPill: MiniPill?
     private var attached = false
     @ObservationIgnored private var lastLayoutChange = ContinuousClock.now
     @ObservationIgnored private var closing = false
@@ -116,7 +133,7 @@ final class PlayerDock {
 
     func frame() -> DockFrame {
         let docks = !reduceMotionProvider() && miniArt != nil && travel > 0
-        return DockFrame(fraction: fraction, travel: travel, mini: miniArt, docks: docks)
+        return DockFrame(fraction: fraction, travel: travel, mini: miniArt, pill: miniPill, docks: docks)
     }
 
     func open(velocity: CGFloat = 0) {
@@ -177,6 +194,10 @@ final class PlayerDock {
 
     func reportMiniArt(_ art: MiniArt) {
         if miniArt != art { miniArt = art }
+    }
+
+    func reportMiniPill(_ pill: MiniPill) {
+        if miniPill != pill { miniPill = pill }
     }
 
     func playerDidAppear() {
