@@ -18,7 +18,7 @@ enum MiniPlayerMetrics {
     static let playSize: CGFloat = 20
     static let buttonWidth: CGFloat = 46
     static let swipeThreshold: CGFloat = 48
-    static let dragDistance: CGFloat = 18
+    static let dragDistance: CGFloat = 10
     static let transitionDuration = 0.45
     static let reducedTransitionDuration = 0.16
     static let maximumOffset: CGFloat = 36
@@ -41,6 +41,8 @@ struct MiniPlayer: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var translation = CGSize.zero
+    @GestureState private var miniDragActive = false
+    @State private var gestureMode = 0
     @State private var frames = ArtworkSlideQueue<MiniPlayerFrame>()
     @State private var transitionProgress = 1.0
     @State private var settlement: Task<Void, Never>?
@@ -114,6 +116,17 @@ struct MiniPlayer: View {
         .onChange(of: reduceMotion) { _, reduced in
             if reduced { settlement?.cancel(); frames.settleImmediately(); transitionProgress = 1 }
         }
+        .onChange(of: miniDragActive) { _, active in
+            guard !active else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !miniDragActive, gestureMode == 2 else { return }
+                gestureMode = 0
+                if !router.showsNowPlaying {
+                    dock.close()
+                }
+            }
+        }
         .onDisappear { settlement?.cancel() }
     }
 
@@ -154,8 +167,9 @@ struct MiniPlayer: View {
     private func openButton<Label: View>(entry: UUID?, identifier: String, label: String,
                                          @ViewBuilder content: () -> Label) -> some View {
         Button(action: onOpen) {
+            let dragX = gestureMode == 2 ? 0 : translation.width
             content()
-                .offset(x: reduceMotion ? 0 : min(max(translation.width, -MiniPlayerMetrics.maximumOffset), MiniPlayerMetrics.maximumOffset))
+                .offset(x: reduceMotion ? 0 : min(max(dragX, -MiniPlayerMetrics.maximumOffset), MiniPlayerMetrics.maximumOffset))
                 .contentShape(Rectangle())
         }
         .buttonStyle(FloatingControlPressStyle())
@@ -165,11 +179,49 @@ struct MiniPlayer: View {
         .accessibilityHint(MiniPlayerMetrics.openHint)
         .accessibilityAction(named: MiniPlayerMetrics.nextLabel) { player.skipNext() }
         .accessibilityAction(named: MiniPlayerMetrics.previousLabel) { player.skipToPreviousItem() }
-        .highPriorityGesture(DragGesture(minimumDistance: MiniPlayerMetrics.dragDistance)
+        .highPriorityGesture(DragGesture(minimumDistance: MiniPlayerMetrics.dragDistance, coordinateSpace: .global)
+            .updating($miniDragActive) { _, active, _ in active = true }
             .updating($translation) { value, state, _ in state = value.translation }
-            .onEnded { value in
+            .onChanged { value in
                 guard player.state.currentEntry?.id == entry else { return }
                 let delta = value.translation
+                if gestureMode == 0 {
+                    if abs(delta.width) > abs(delta.height) * 1.15 {
+                        gestureMode = 1
+                    } else if delta.height < 0, -delta.height > abs(delta.width) {
+                        gestureMode = 2
+                    } else {
+                        return
+                    }
+                }
+                if gestureMode == 2 {
+                    dock.holdMiniPull(distance: max(-delta.height, 0))
+                }
+            }
+            .onEnded { value in
+                let mode = gestureMode
+                gestureMode = 0
+                guard player.state.currentEntry?.id == entry else {
+                    if mode == 2 { dock.close() }
+                    return
+                }
+                let delta = value.translation
+                if mode == 2 {
+                    let pullDistance = max(-delta.height, 0)
+                    let screenVelocityY = (value.predictedEndTranslation.height - delta.height) * 4
+                    let upwardSpeed = -screenVelocityY
+                    let span = PlayerDockMotion.dragSpan(for: dock.travel)
+                    let shouldOpen = abs(upwardSpeed) >= PlayerDockMotion.flickSpeed
+                        ? upwardSpeed > 0
+                        : pullDistance > span * 0.22
+                    if shouldOpen {
+                        dock.open(velocity: screenVelocityY)
+                        onOpen()
+                    } else {
+                        dock.close(velocity: max(screenVelocityY, 0))
+                    }
+                    return
+                }
                 if abs(delta.width) > abs(delta.height) * 1.3, abs(delta.width) >= MiniPlayerMetrics.swipeThreshold {
                     if delta.width < 0 { player.skipNext() } else { player.skipToPreviousItem() }
                     if player.state.currentEntry?.id != entry {

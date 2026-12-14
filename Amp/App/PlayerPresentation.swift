@@ -321,8 +321,8 @@ enum PlayerCoverFeather {
     /// vertical fade (top feather in frosted mode + bottom feather + slot backdrop mask).
     static func stops(cover: CGRect, slotHeight: CGFloat, fadeStart: CGFloat, frosted: Bool) -> [Gradient.Stop] {
         guard cover.height > 0, slotHeight > 0 else { return [.init(color: .white, location: 0), .init(color: .white, location: 1)] }
-        let samples = 8
-        let topBand = frosted ? min(max(0.14, 18 / cover.height), 1) : 0
+        let samples = 12
+        let topBand = frosted ? min(max(0.14, 18 / cover.height), 1) : (cover.minY > 0 ? PlayerArtworkComposition.topFeather : 0)
         let bottomFeather: CGFloat = 0.12
         return (0...samples).map { index in
             let t = CGFloat(index) / CGFloat(samples)

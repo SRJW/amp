@@ -677,49 +677,64 @@ struct SongDetailsSheet: View {
     }
 }
 
-/// Isolates 120 Hz `PlayerDock` frame updates from `RootView` and the library stack behind it.
+/// Isolates 120 Hz `PlayerDock` frame updates from `RootView`, `NowPlayingView`, and the library stack.
 private struct PlayerDockOverlay: View {
     let screenSize: CGSize
     let playerMotion: PlayerDragState
     let artworkFrames: PlayerArtworkFrames
 
     @Environment(PlayerDock.self) private var dock
-    @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
-    @Environment(\.palette) private var palette
 
     var body: some View {
-        let frame = dock.frame()
-        let containerRect = frame.containerRect(screenSize: screenSize)
-        let corner = min(frame.containerCorner, min(containerRect.width, containerRect.height) / 2)
-
         ZStack {
-            palette.surface
-                .frame(width: screenSize.width, height: screenSize.height)
-
             NowPlayingView(drag: playerMotion)
                 .frame(width: screenSize.width, height: screenSize.height)
-                .opacity(frame.fade)
-                .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
-                .environment(\.playerContentOpacity, frame.contentFade)
+                .environment(\.playerArtworkInFlight, dock.isMoving)
 
-            if dock.isMoving && frame.docks && router.playerHasArtwork && !router.showsLyrics,
-               let song = player.state.currentSong,
-               artworkFrames.expanded.width > 0 {
-                PlayerDockCover(
-                    song: song,
-                    frame: frame,
-                    openRect: artworkFrames.expanded,
-                    screen: screenSize
-                )
-            }
+            PlayerDockCoverHost(openRect: artworkFrames.expanded, screenSize: screenSize)
         }
         .frame(width: screenSize.width, height: screenSize.height)
-        .clipShape(Path(roundedRect: containerRect, cornerRadius: corner, style: .continuous))
-        .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+        .modifier(PlayerDockContainerModifier(screenSize: screenSize))
         .allowsHitTesting(router.presentedTool == nil)
         .accessibilityHidden(router.presentedTool != nil)
         .transition(.identity)
         .zIndex(1)
+    }
+}
+
+private struct PlayerDockContainerModifier: ViewModifier {
+    let screenSize: CGSize
+    @Environment(PlayerDock.self) private var dock
+
+    func body(content: Content) -> some View {
+        let frame = dock.frame()
+        let rect = frame.containerRect(screenSize: screenSize)
+        let corner = min(frame.containerCorner, min(rect.width, rect.height) / 2)
+        content
+            .clipShape(Path(roundedRect: rect, cornerRadius: corner, style: .continuous))
+            .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+    }
+}
+
+private struct PlayerDockCoverHost: View {
+    let openRect: CGRect
+    let screenSize: CGSize
+    @Environment(PlayerDock.self) private var dock
+    @Environment(PlayerController.self) private var player
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let frame = dock.frame()
+        if dock.isMoving && frame.docks && router.playerHasArtwork && !router.showsLyrics,
+           let song = player.state.currentSong,
+           openRect.width > 0 {
+            PlayerDockCover(
+                song: song,
+                frame: frame,
+                openRect: openRect,
+                screen: screenSize
+            )
+        }
     }
 }

@@ -15,15 +15,20 @@ struct MiniPill: Equatable {
 
 /// Closed-form critically damped spring and pill-to-canvas expansion (Apple Music iOS 18/26 style).
 enum PlayerDockMotion {
-    static let stiffness: Double = 240
+    static let stiffness: Double = 260
     static let settledPoints: CGFloat = 0.5
     static let leastSettle: CGFloat = 0.14
     static let scrimAlpha: Double = 0.28
-    static let flickSpeed: CGFloat = 380
+    static let flickSpeed: CGFloat = 340
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
+    static let controlsSlide: CGFloat = 44
     static let layoutWait: Duration = .milliseconds(16)
     static let layoutQuiet: Duration = .milliseconds(16)
+
+    static func dragSpan(for travel: CGFloat) -> CGFloat {
+        max(travel * 0.55, 280)
+    }
 
     static func rect(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGRect {
         let p = clamp(t, 0, 1)
@@ -36,19 +41,28 @@ enum PlayerDockMotion {
         )
     }
 
+    static func smoothstep(_ edge0: CGFloat, _ edge1: CGFloat, _ x: CGFloat) -> CGFloat {
+        let u = clamp((x - edge0) / max(edge1 - edge0, 0.0001), 0, 1)
+        return u * u * (3 - 2 * u)
+    }
+
     static func fade(_ t: CGFloat) -> CGFloat {
-        clamp(t / 0.14, 0, 1)
+        smoothstep(0.04, 0.36, t)
     }
 
     static func contentFade(_ t: CGFloat) -> CGFloat {
-        clamp((t - 0.28) / 0.44, 0, 1)
+        smoothstep(0.62, 0.96, t)
+    }
+
+    static func miniPillFade(_ t: CGFloat) -> CGFloat {
+        1 - smoothstep(0.06, 0.30, t)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
                             releaseVelocity: CGFloat, averageVelocity: CGFloat) -> (closes: Bool, velocity: CGFloat) {
         let speed = abs(releaseVelocity) >= abs(averageVelocity) ? releaseVelocity : averageVelocity
-        let dragSpan = max(travel * 0.55, 280)
-        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > dragSpan * 0.32
+        let span = dragSpan(for: travel)
+        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > span * 0.32
         return (closes, speed)
     }
 
@@ -78,8 +92,9 @@ struct DockFrame: Equatable {
 
     var t: CGFloat { docks ? fraction : 1 }
     var stageOffset: CGFloat { 0 }
-    var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
+    var fade: Double { Double(PlayerDockMotion.fade(t)) }
     var contentFade: Double { Double(PlayerDockMotion.contentFade(t)) }
+    var controlsOffsetY: CGFloat { PlayerDockMotion.clamp(1 - t, 0, 1) * PlayerDockMotion.controlsSlide }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
 
     func containerRect(screenSize: CGSize) -> CGRect {
@@ -181,13 +196,27 @@ final class PlayerDock {
 
     func hold(offset: CGFloat) {
         guard travel > 0, isPresented else { return }
-        let dragSpan = max(travel * 0.55, 280)
-        let clampedFraction = min(max(1 - max(offset, 0) / dragSpan, 0), 1)
+        let span = PlayerDockMotion.dragSpan(for: travel)
+        let clampedFraction = min(max(1 - max(offset, 0) / span, 0), 1)
         slide = nil
         stopLink()
         closing = false
         held = true
         cancelPendingOpen()
+        setFraction(clampedFraction)
+        refreshFlags()
+    }
+
+    func holdMiniPull(distance: CGFloat) {
+        guard travel > 0 else { return }
+        let span = PlayerDockMotion.dragSpan(for: travel)
+        let clampedFraction = min(max(distance / span, 0), 1)
+        slide = nil
+        stopLink()
+        closing = false
+        held = true
+        cancelPendingOpen()
+        if !isPresented { isPresented = true }
         setFraction(clampedFraction)
         refreshFlags()
     }
@@ -224,7 +253,8 @@ final class PlayerDock {
 
     private func start(to target: CGFloat, velocity: CGFloat, then: (@MainActor () -> Void)? = nil) {
         let cap = abs(target - fraction) / PlayerDockMotion.leastSettle
-        let speed = min(max(-velocity / max(travel, 1), -cap), cap)
+        let span = PlayerDockMotion.dragSpan(for: travel)
+        let speed = min(max(-velocity / max(span, 1), -cap), cap)
         slide = Slide(from: fraction, to: target, velocity: speed, start: nil, then: then)
         refreshFlags()
         startLink()
@@ -361,6 +391,7 @@ struct PlayerDockCover: View {
                 Color.white.opacity(Double(1 - dissolve))
             }
         }
+        .shadow(color: .black.opacity(0.20 * Double(1 - dissolve)), radius: 6 * (1 - dissolve), y: 2 * (1 - dissolve))
         .position(x: rect.midX, y: rect.midY)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

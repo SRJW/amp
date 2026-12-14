@@ -71,15 +71,21 @@ private struct MiniPlayerPillHost<Content: View>: View {
     @Environment(PlayerDock.self) private var dock
 
     var body: some View {
-        let pillOpacity: Double = dock.isPresented
-            ? max(0, 1 - max(0, Double(dock.fraction) - 0.04) / 0.16)
-            : 1
         content()
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
                 guard rect.width > 0, rect.height > 0 else { return }
                 dock.reportMiniPill(MiniPill(rect: rect, corner: MiniPlayerMetrics.cornerRadius))
             }
-            .opacity(pillOpacity)
+            .modifier(MiniPlayerPillOpacity())
+    }
+}
+
+private struct MiniPlayerPillOpacity: ViewModifier {
+    @Environment(PlayerDock.self) private var dock
+
+    func body(content: Content) -> some View {
+        let opacity: Double = dock.isPresented ? Double(PlayerDockMotion.miniPillFade(dock.frame().t)) : 1
+        content.opacity(opacity)
     }
 }
 

@@ -18,10 +18,10 @@ struct NowPlayingView: View {
     @Environment(\.playerReduceMotion) private var reduceMotion
     @Environment(\.appNavigationBottomInset) private var navigationBottomInset
     @Environment(\.appNavigationIsShared) private var sharedNavigation
-    @Environment(\.playerContentOpacity) private var contentOpacity
     @State private var artworkDrag = 0.0
     @State private var artworkGestureMode = 0
     @State private var artworkGestureEntry: UUID?
+    @State private var dismissDragActive = false
     @State private var artworkDominant: UInt32? = nil
     @State private var artworkDominantPath: String? = nil
     @State private var artworkRevision = 0
@@ -36,6 +36,7 @@ struct NowPlayingView: View {
     @AppStorage("player.technicalBadgeMode") private var technicalBadgeMode = 0
     @State private var optionsSourceFrame: CGRect = .zero
     @GestureState private var artworkGestureActive = false
+    @GestureState private var dismissGestureActive = false
 
     private var effectiveDominant: UInt32 {
         if let path = player.state.currentSong?.url.path, artworkDominantPath == path, let artworkDominant {
@@ -69,6 +70,7 @@ struct NowPlayingView: View {
                 let height = geometry.size.height
                 ZStack {
                     Color.clear.contentShape(Rectangle())
+                        .gesture(dismissPullGesture())
                         .accessibilityAction(named: "Close player") { close() }
                     artworkInteraction(width: width)
                         .frame(width: width, height: height * 0.55)
@@ -80,9 +82,11 @@ struct NowPlayingView: View {
                     }
                         .accessibilityIdentifier("nowPlayingTitle")
                         .frame(width: width - 32).position(x: width / 2, y: height * PlayerArtworkComposition.titleCentreH)
+                        .simultaneousGesture(dismissPullGesture())
                     artistAlbumMenu(song)
                         .accessibilityIdentifier("nowPlayingAlbum")
                         .frame(width: width - 32).position(x: width / 2, y: height * 0.633)
+                        .simultaneousGesture(dismissPullGesture())
                     referenceOptions(song, state: state, width: width)
                         .frame(width: width, height: 48).position(x: width / 2, y: height * PlayerLayoutMetrics.secondaryCentreH)
                     let waveformHeight = height * PlayerLayoutMetrics.waveformHeightH
@@ -98,24 +102,29 @@ struct NowPlayingView: View {
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: technicalBadgeMode)
                         .frame(width: width - 24)
                         .position(x: width / 2, y: bitrateCentreY)
+                        .simultaneousGesture(dismissPullGesture())
                     if !sharedNavigation {
                         referenceNavigation(width: width)
                             .position(x: width / 2, y: navCentreY)
                     }
                 }
-                .opacity(contentOpacity)
+                .modifier(PlayerDockControlsMotion(reduceMotion: reduceMotion))
                 .foregroundStyle(playerInk)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: effectiveDominant)
             } else {
                 ZStack {
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(dismissPullGesture())
                     EmptyState(message: "Nothing is playing. Pick a song from your library.", systemImage: "music.note")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .allowsHitTesting(false)
                     if !sharedNavigation {
                         referenceNavigation(width: geometry.size.width)
                             .position(x: geometry.size.width / 2,
                                       y: AppNavigationMetrics.centreY(height: geometry.size.height, safeAreaBottom: navigationBottomInset))
                     }
                 }
+                .modifier(PlayerDockControlsMotion(reduceMotion: reduceMotion))
             }
         }
         .opacity(router.showsLyrics ? 0 : 1)
@@ -134,7 +143,11 @@ struct NowPlayingView: View {
         .persistentSystemOverlays(.visible)
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(backdrop(state.currentSong).ignoresSafeArea())
+        .background {
+            backdrop(state.currentSong)
+                .ignoresSafeArea()
+                .modifier(PlayerDockBackdropFade(reduceMotion: reduceMotion))
+        }
         .modifier(PlayerForegroundMotion(drag: drag, externallyFaded: true))
         .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
             if note.object as? String == artworkURL?.path { artworkRevision += 1 }
@@ -154,6 +167,15 @@ struct NowPlayingView: View {
                 artworkGestureMode = 0
                 artworkGestureEntry = nil
                 restoreArtworkDrag()
+                dock.abandonHold(settlingOpen: true)
+            }
+        }
+        .onChange(of: dismissGestureActive) { _, active in
+            guard !active else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(16))
+                guard !dismissGestureActive, dismissDragActive else { return }
+                dismissDragActive = false
                 dock.abandonHold(settlingOpen: true)
             }
         }
@@ -289,6 +311,25 @@ struct NowPlayingView: View {
 
     private func restoreArtworkDrag() {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { artworkDrag = 0 }
+    }
+
+    private func dismissPullGesture() -> some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .updating($dismissGestureActive) { _, active, _ in active = true }
+            .onChanged { sample in
+                let dy = sample.translation.height
+                let dx = sample.translation.width
+                if !dismissDragActive {
+                    guard dy > abs(dx) * 1.15, dy > 0 else { return }
+                    dismissDragActive = true
+                }
+                pulled(dy)
+            }
+            .onEnded { sample in
+                guard dismissDragActive else { return }
+                dismissDragActive = false
+                pullEnded(sample.translation.height, sample.predictedEndTranslation.height)
+            }
     }
 
     private func pulled(_ distance: CGFloat) { dock.hold(offset: distance) }
@@ -696,6 +737,30 @@ struct NowPlayingView: View {
         ReferencePlayerBackdrop(song: song, artworkDrag: $artworkDrag)
     }
 
+}
+
+private struct PlayerDockControlsMotion: ViewModifier {
+    let reduceMotion: Bool
+    @Environment(PlayerDock.self) private var dock
+
+    func body(content: Content) -> some View {
+        let frame = dock.frame()
+        let opacity = reduceMotion ? 1.0 : frame.contentFade
+        let slideY: CGFloat = reduceMotion ? 0 : frame.controlsOffsetY
+        content
+            .offset(y: slideY)
+            .opacity(opacity)
+    }
+}
+
+private struct PlayerDockBackdropFade: ViewModifier {
+    let reduceMotion: Bool
+    @Environment(PlayerDock.self) private var dock
+
+    func body(content: Content) -> some View {
+        let opacity = reduceMotion ? 1.0 : dock.frame().fade
+        content.opacity(opacity)
+    }
 }
 
 /// Now Playing favorite star button delegating to the shared Apple Music 120 Hz star choreography.
