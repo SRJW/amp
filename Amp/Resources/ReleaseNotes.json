@@ -27,6 +27,10 @@
   ],
   "fixes": [
     {
+      "symbol": "diamond",
+      "text": "Redesigned Vectorscope goniometer with 512-sample continuous Lissajous tracing, 5-frame phosphor persistence trail, diagonal L/R axes, and exact unit-diamond M/S projection."
+    },
+    {
       "symbol": "bolt.fill",
       "text": "Apple Music-style Pill-to-Canvas expansion at 120Hz: isolated overlay rendering, instant HD cover pre-warming, solid pill backdrop without mid-flight control clipping, and zero startup lag."
     },

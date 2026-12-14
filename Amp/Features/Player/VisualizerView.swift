@@ -390,41 +390,82 @@ struct VisualizerView: View {
         ink: Color,
         labelColor: Color
     ) {
-        let center = CGPoint(x: size.width / 2, y: size.height * 0.46)
-        let radius = min(size.width * 0.37, size.height * 0.34)
+        let center = CGPoint(x: size.width / 2, y: size.height * 0.45)
+        let radius = min(size.width * 0.38, size.height * 0.35)
+        let scopeScale = radius * 0.94
 
-        // Diamond frame & +1/-1 phase axes
+        // Diamond frame
         var diamond = Path()
         diamond.move(to: CGPoint(x: center.x, y: center.y - radius))
         diamond.addLine(to: CGPoint(x: center.x + radius, y: center.y))
         diamond.addLine(to: CGPoint(x: center.x, y: center.y + radius))
         diamond.addLine(to: CGPoint(x: center.x - radius, y: center.y))
         diamond.closeSubpath()
-        context.stroke(diamond, with: .color(ink.opacity(0.30)), lineWidth: 1.4)
+        context.stroke(diamond, with: .color(ink.opacity(0.26)), lineWidth: 1.1)
 
-        var axes = Path()
-        axes.move(to: CGPoint(x: center.x - radius, y: center.y))
-        axes.addLine(to: CGPoint(x: center.x + radius, y: center.y))
-        axes.move(to: CGPoint(x: center.x, y: center.y - radius))
-        axes.addLine(to: CGPoint(x: center.x, y: center.y + radius))
-        context.stroke(axes, with: .color(ink.opacity(0.16)), lineWidth: 0.9)
+        // Mid/Side crosshairs + 45-degree L/R diagonal guides
+        var guides = Path()
+        guides.move(to: CGPoint(x: center.x - radius, y: center.y))
+        guides.addLine(to: CGPoint(x: center.x + radius, y: center.y))
+        guides.move(to: CGPoint(x: center.x, y: center.y - radius))
+        guides.addLine(to: CGPoint(x: center.x, y: center.y + radius))
+        let half = radius * 0.5
+        guides.move(to: CGPoint(x: center.x - half, y: center.y - half))
+        guides.addLine(to: CGPoint(x: center.x + half, y: center.y + half))
+        guides.move(to: CGPoint(x: center.x + half, y: center.y - half))
+        guides.addLine(to: CGPoint(x: center.x - half, y: center.y + half))
+        context.stroke(guides, with: .color(ink.opacity(0.13)), lineWidth: 0.8)
 
-        // Axis labels
-        context.draw(Text("L").font(.system(size: 12, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x - radius - 14, y: center.y))
-        context.draw(Text("R").font(.system(size: 12, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x + radius + 14, y: center.y))
-        context.draw(Text("+1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y - radius - 12))
-        context.draw(Text("-1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y + radius + 12))
+        // Axis labels (L upper-left, R upper-right, +1/-1 vertical M axis)
+        context.draw(Text("L").font(.system(size: 11, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x - half - 11, y: center.y - half - 11))
+        context.draw(Text("R").font(.system(size: 11, weight: .bold)).foregroundColor(labelColor), at: CGPoint(x: center.x + half + 11, y: center.y - half - 11))
+        context.draw(Text("+1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y - radius - 11))
+        context.draw(Text("-1").font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundColor(labelColor), at: CGPoint(x: center.x, y: center.y + radius + 11))
 
-        // Live L/R phase cloud inside the diamond
-        var trace = Path()
-        for (idx, pt) in engine.vectorscopePoints.enumerated() {
-            let px = center.x + pt.x * radius * 0.92
-            let py = center.y - pt.y * radius * 0.92
-            let dot = CGRect(x: px - 1.6, y: py - 1.6, width: 3.2, height: 3.2)
-            context.fill(Path(ellipseIn: dot), with: .color(accent.opacity(0.58)))
-            if idx == 0 { trace.move(to: CGPoint(x: px, y: py)) } else { trace.addLine(to: CGPoint(x: px, y: py)) }
+        func tracePath(for points: [CGPoint]) -> Path {
+            var path = Path()
+            for (idx, pt) in points.enumerated() {
+                let p = CGPoint(x: center.x + pt.x * scopeScale, y: center.y - pt.y * scopeScale)
+                if idx == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+            return path
         }
-        context.stroke(trace, with: .color(accent.opacity(0.22)), lineWidth: 1.0)
+
+        // Phosphor persistence layers (oldest -> newest) + bright live core inside the diamond
+        context.drawLayer { layer in
+            layer.clip(to: diamond)
+            let history = engine.vectorscopeHistory
+            let historyCount = max(history.count, 1)
+            for (idx, framePoints) in history.enumerated() where framePoints.count > 1 {
+                let age = Double(idx + 1) / Double(historyCount + 1)
+                let path = tracePath(for: framePoints)
+                layer.stroke(
+                    path,
+                    with: .color(accent.opacity(0.08 + age * 0.24)),
+                    style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            if engine.vectorscopePoints.count > 1 {
+                let livePath = tracePath(for: engine.vectorscopePoints)
+                // Soft outer glow
+                layer.stroke(
+                    livePath,
+                    with: .color(accent.opacity(0.32)),
+                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
+                )
+                // Crisp bright filament core
+                layer.stroke(
+                    livePath,
+                    with: .color(ink.opacity(0.92)),
+                    style: StrokeStyle(lineWidth: 1.0, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            // Subtle phosphor center dot
+            let centerDot = CGRect(x: center.x - 1.8, y: center.y - 1.8, width: 3.6, height: 3.6)
+            layer.fill(Path(ellipseIn: centerDot), with: .color(ink.opacity(0.55)))
+        }
 
         // Bottom bar: Stereo correlation meter + LUFS badge
         let barY = size.height - 26

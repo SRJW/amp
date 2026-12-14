@@ -83,7 +83,8 @@ final class VisualizerEngine {
 
     static let defaultBands = 72
     static let wavePoints = 256
-    static let vectorscopeCount = 240
+    static let vectorscopeCount = 512
+    static let vectorscopeHistoryFrames = 5
     static let particleCount = 560
     private static let waveWindow = 1024
     private static let waveStep = waveWindow / wavePoints
@@ -112,6 +113,7 @@ final class VisualizerEngine {
 
     private(set) var waveform = [Float](repeating: 0, count: VisualizerEngine.wavePoints)
     private(set) var vectorscopePoints = [CGPoint](repeating: .zero, count: VisualizerEngine.vectorscopeCount)
+    private(set) var vectorscopeHistory: [[CGPoint]] = []
     private(set) var particles: [AudioParticle] = []
     private(set) var leftLevelDb: Float = VisualizerEngine.floorDb
     private(set) var rightLevelDb: Float = VisualizerEngine.floorDb
@@ -261,6 +263,7 @@ final class VisualizerEngine {
         smoother.clear()
         for i in waveform.indices { waveform[i] = 0 }
         for i in vectorscopePoints.indices { vectorscopePoints[i] = .zero }
+        vectorscopeHistory.removeAll(keepingCapacity: true)
         particles = Self.makeInitialParticles(count: Self.particleCount, bands: bandCount)
         particleWriteIndex = 0
         waveGain.reset()
@@ -328,16 +331,21 @@ final class VisualizerEngine {
         let corrAlpha = 1 - exp(-dt / 0.12)
         stereoCorrelation += (rawCorr - stereoCorrelation) * corrAlpha
 
-        // Goniometer / Vectorscope: 45-degree M/S rotation inside unit diamond
-        let step = max(Self.waveWindow / Self.vectorscopeCount, 1)
-        let invSqrt2: Float = 0.70710678
-        let autoScale = min(max(0.82 / max(max(leftPeak, rightPeak), 0.08), 1.0), 4.0)
+        // Goniometer / Vectorscope: 45-degree M/S projection guaranteed inside unit diamond (|x| + |y| <= 1)
+        if !vectorscopePoints.isEmpty {
+            vectorscopeHistory.append(vectorscopePoints)
+            if vectorscopeHistory.count > Self.vectorscopeHistoryFrames {
+                vectorscopeHistory.removeFirst(vectorscopeHistory.count - Self.vectorscopeHistoryFrames)
+            }
+        }
+        let start = max(Self.waveWindow - Self.vectorscopeCount, 0)
+        let autoScale = min(max(0.88 / max(max(leftPeak, rightPeak), 0.08), 1.0), 3.2)
         for i in 0..<Self.vectorscopeCount {
-            let idx = min(i * step, Self.waveWindow - 1)
-            let l = leftSamples[idx] * autoScale
-            let r = rightSamples[idx] * autoScale
-            let x = CGFloat(((l - r) * invSqrt2).clamped(-1, 1))
-            let y = CGFloat(((l + r) * invSqrt2).clamped(-1, 1))
+            let idx = min(start + i, Self.waveWindow - 1)
+            let l = (leftSamples[idx] * autoScale).clamped(-1, 1)
+            let r = (rightSamples[idx] * autoScale).clamped(-1, 1)
+            let x = CGFloat((r - l) * 0.5)
+            let y = CGFloat((l + r) * 0.5)
             vectorscopePoints[i] = CGPoint(x: x, y: y)
         }
     }
@@ -354,8 +362,11 @@ final class VisualizerEngine {
         vuLinear *= (1 - vuAlpha)
         vuDb += (-20 - vuDb) * vuAlpha
         for i in vectorscopePoints.indices {
-            vectorscopePoints[i].x *= 0.85
-            vectorscopePoints[i].y *= 0.85
+            vectorscopePoints[i].x *= 0.82
+            vectorscopePoints[i].y *= 0.82
+        }
+        if !vectorscopeHistory.isEmpty {
+            vectorscopeHistory.removeFirst()
         }
     }
 
