@@ -18,6 +18,7 @@ struct NowPlayingView: View {
     @Environment(\.playerReduceMotion) private var reduceMotion
     @Environment(\.appNavigationBottomInset) private var navigationBottomInset
     @Environment(\.appNavigationIsShared) private var sharedNavigation
+    @Environment(\.playerContentOpacity) private var contentOpacity
     @State private var artworkDrag = 0.0
     @State private var artworkGestureMode = 0
     @State private var artworkGestureEntry: UUID?
@@ -102,6 +103,7 @@ struct NowPlayingView: View {
                             .position(x: width / 2, y: navCentreY)
                     }
                 }
+                .opacity(contentOpacity)
                 .foregroundStyle(playerInk)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: effectiveDominant)
             } else {

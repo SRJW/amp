@@ -22,8 +22,8 @@ enum PlayerDockMotion {
     static let flickSpeed: CGFloat = 380
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
-    static let layoutWait: Duration = .milliseconds(120)
-    static let layoutQuiet: Duration = .milliseconds(32)
+    static let layoutWait: Duration = .milliseconds(16)
+    static let layoutQuiet: Duration = .milliseconds(16)
 
     static func rect(open: CGRect, mini: CGRect, t: CGFloat, travel: CGFloat) -> CGRect {
         let p = clamp(t, 0, 1)
@@ -37,7 +37,11 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        clamp(t / 0.35, 0, 1)
+        clamp(t / 0.14, 0, 1)
+    }
+
+    static func contentFade(_ t: CGFloat) -> CGFloat {
+        clamp((t - 0.28) / 0.44, 0, 1)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
@@ -75,6 +79,7 @@ struct DockFrame: Equatable {
     var t: CGFloat { docks ? fraction : 1 }
     var stageOffset: CGFloat { 0 }
     var fade: Double { max(Double(PlayerDockMotion.fade(t)), 1.0 / 255) }
+    var contentFade: Double { Double(PlayerDockMotion.contentFade(t)) }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
 
     func containerRect(screenSize: CGSize) -> CGRect {
@@ -362,6 +367,23 @@ struct PlayerDockCover: View {
         .onChange(of: song.url.path, initial: true) { _, path in
             image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes)
             imagePath = path
+        }
+        .task(id: song.url.path) {
+            let path = song.url.path
+            if let current = image, imagePath == path, max(current.size.width, current.size.height) >= 600 {
+                return
+            }
+            if let hiRes = await ArtworkLoader.shared.image(for: song.url, maxPixels: 800), !Task.isCancelled {
+                image = hiRes
+                imagePath = path
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
+            guard note.object as? String == song.url.path else { return }
+            if let updated = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes) {
+                image = updated
+                imagePath = song.url.path
+            }
         }
     }
 }

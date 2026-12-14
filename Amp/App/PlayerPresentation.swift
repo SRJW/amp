@@ -7,6 +7,7 @@ private struct PlayerCoverProgressKey: EnvironmentKey { static let defaultValue:
 private struct PlayerArtworkInFlightKey: EnvironmentKey { static let defaultValue = false }
 private struct PlayerReduceMotionKey: EnvironmentKey { static let defaultValue: Bool? = nil }
 private struct PlayerMotionKey: EnvironmentKey { static let defaultValue = false }
+private struct PlayerContentOpacityKey: EnvironmentKey { static let defaultValue: Double = 1 }
 extension EnvironmentValues {
     /// Follow the system by default; allow deterministic player animation tests
     /// without trying to write SwiftUI's read-only accessibilityReduceMotion value.
@@ -26,6 +27,10 @@ extension EnvironmentValues {
     var playerInMotion: Bool {
         get { self[PlayerMotionKey.self] }
         set { self[PlayerMotionKey.self] = newValue }
+    }
+    var playerContentOpacity: Double {
+        get { self[PlayerContentOpacityKey.self] }
+        set { self[PlayerContentOpacityKey.self] = newValue }
     }
 }
 

@@ -95,41 +95,13 @@ struct RootView: View {
         }
         .overlay {
             GeometryReader { geometry in
-                let frame = dock.frame()
-                let containerRect = frame.containerRect(screenSize: geometry.size)
-                let containerCorner = frame.containerCorner
                 ZStack {
                     if dock.isPresented && router.presentedTool == nil {
-                        ZStack {
-                            NowPlayingView(drag: playerMotion)
-                                .frame(width: geometry.size.width, height: geometry.size.height)
-                                .opacity(frame.fade)
-                                .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
-
-                            if dock.isMoving && frame.docks && router.playerHasArtwork && !router.showsLyrics,
-                               let song = player.state.currentSong,
-                               artworkFrames.expanded.width > 0 {
-                                PlayerDockCover(
-                                    song: song,
-                                    frame: frame,
-                                    openRect: artworkFrames.expanded,
-                                    screen: geometry.size
-                                )
-                            }
-                        }
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipShape(
-                            Path(
-                                roundedRect: containerRect,
-                                cornerRadius: min(containerCorner, min(containerRect.width, containerRect.height) / 2),
-                                style: .continuous
-                            )
+                        PlayerDockOverlay(
+                            screenSize: geometry.size,
+                            playerMotion: playerMotion,
+                            artworkFrames: artworkFrames
                         )
-                        .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
-                        .allowsHitTesting(router.presentedTool == nil)
-                        .accessibilityHidden(router.presentedTool != nil)
-                        .transition(.identity)
-                        .zIndex(1)
                     }
                 }
                 .frame(width: geometry.size.width, height: geometry.size.height)
@@ -147,7 +119,12 @@ struct RootView: View {
                         artworkFrames.collect(PlayerArtworkFrames(expanded: fallbackRect), isMoving: false, isReady: false)
                     }
                 }
-                .onChange(of: player.state.currentSong?.url) { _, url in
+                .onChange(of: player.state.currentSong?.url, initial: true) { _, url in
+                    if let url {
+                        Task.detached(priority: .userInitiated) {
+                            _ = await ArtworkLoader.shared.image(for: url, maxPixels: 800)
+                        }
+                    }
                     guard !dock.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
                     let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
                     let imageSize = url.flatMap {
@@ -697,5 +674,52 @@ struct SongDetailsSheet: View {
         if let value, !value.isBlank {
             LabeledContent(label) { Text(value).foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.trailing).textSelection(.enabled) }
         }
+    }
+}
+
+/// Isolates 120 Hz `PlayerDock` frame updates from `RootView` and the library stack behind it.
+private struct PlayerDockOverlay: View {
+    let screenSize: CGSize
+    let playerMotion: PlayerDragState
+    let artworkFrames: PlayerArtworkFrames
+
+    @Environment(PlayerDock.self) private var dock
+    @Environment(PlayerController.self) private var player
+    @Environment(AppRouter.self) private var router
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let frame = dock.frame()
+        let containerRect = frame.containerRect(screenSize: screenSize)
+        let corner = min(frame.containerCorner, min(containerRect.width, containerRect.height) / 2)
+
+        ZStack {
+            palette.surfaceContainerHigh
+                .frame(width: screenSize.width, height: screenSize.height)
+
+            NowPlayingView(drag: playerMotion)
+                .frame(width: screenSize.width, height: screenSize.height)
+                .opacity(frame.fade)
+                .environment(\.playerArtworkInFlight, dock.isMoving && frame.docks)
+                .environment(\.playerContentOpacity, frame.contentFade)
+
+            if dock.isMoving && frame.docks && router.playerHasArtwork && !router.showsLyrics,
+               let song = player.state.currentSong,
+               artworkFrames.expanded.width > 0 {
+                PlayerDockCover(
+                    song: song,
+                    frame: frame,
+                    openRect: artworkFrames.expanded,
+                    screen: screenSize
+                )
+            }
+        }
+        .frame(width: screenSize.width, height: screenSize.height)
+        .clipShape(Path(roundedRect: containerRect, cornerRadius: corner, style: .continuous))
+        .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+        .allowsHitTesting(router.presentedTool == nil)
+        .accessibilityHidden(router.presentedTool != nil)
+        .transition(.identity)
+        .zIndex(1)
     }
 }
