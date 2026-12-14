@@ -232,45 +232,85 @@ struct NowPlayingView: View {
         return palette.tinted(for: Color(argb: effectiveDominant), scheme: themeScheme)
     }
 
+    @ViewBuilder
     private func artworkInteraction(width: CGFloat) -> some View {
-        Rectangle().fill(Color.white.opacity(0.001))
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .updating($artworkGestureActive) { _, active, _ in active = true }
-            .onChanged { sample in
-                if artworkGestureMode == 0 {
-                    if HorizontalGestureIntent.accepts(sample.translation) { artworkGestureMode = 1 }
-                    else if sample.translation.height > abs(sample.translation.width) { artworkGestureMode = 2 }
-                    else { return }
-                    artworkGestureEntry = player.state.currentEntry?.id
-                }
-                guard artworkGestureEntry == player.state.currentEntry?.id else { return }
-                if artworkGestureMode == 1 {
+        if NowPlayingZoom.isSupported {
+            PanInteraction(
+                canBegin: { _, delta in HorizontalGestureIntent.accepts(delta) },
+                change: { sample in
+                    if artworkGestureEntry == nil {
+                        artworkGestureEntry = player.state.currentEntry?.id
+                    }
+                    guard artworkGestureEntry == player.state.currentEntry?.id else { return }
                     let direction = sample.translation.width < 0 ? 1 : -1
                     let available = canSwipeArtwork(direction)
                     artworkDrag = Double(sample.translation.width / max(width, 1)).clamped(-0.95, 0.95) * (available ? 1 : 0.12)
-                } else { pulled(sample.translation.height) }
-            }
-            .onEnded { sample in
-                defer { artworkGestureMode = 0; artworkGestureEntry = nil }
-                guard artworkGestureEntry == player.state.currentEntry?.id else { restoreArtworkDrag(); return }
-                if artworkGestureMode == 1 {
-                    let velocity = (sample.predictedEndTranslation.width - sample.translation.width) * 5
-                    let direction = ArtworkSwipeIntent.direction(translation: Double(sample.translation.width),
-                        velocity: Double(velocity), width: Double(width),
-                        canNext: canSwipeArtwork(1), canPrevious: canSwipeArtwork(-1))
+                },
+                end: { sample in
+                    defer { artworkGestureEntry = nil }
+                    guard artworkGestureEntry == player.state.currentEntry?.id else { restoreArtworkDrag(); return }
+                    let direction = ArtworkSwipeIntent.direction(
+                        translation: Double(sample.translation.width),
+                        velocity: Double(sample.velocity.width),
+                        width: Double(width),
+                        canNext: canSwipeArtwork(1),
+                        canPrevious: canSwipeArtwork(-1)
+                    )
                     if direction > 0 { player.skipNext() }
                     else if direction < 0 { player.skipToPreviousItem() }
                     else { restoreArtworkDrag() }
-                } else if artworkGestureMode == 2 {
-                    pullEnded(sample.translation.height, sample.predictedEndTranslation.height)
-                } else { restoreArtworkDrag() }
-            })
-        .accessibilityElement()
-        .accessibilityLabel("Album artwork")
-        .accessibilityIdentifier("nowPlayingArtwork")
-        .accessibilityAction(named: "Next track") { player.skipNext() }
-        .accessibilityAction(named: "Previous track") { player.skipToPreviousItem() }
+                },
+                cancel: {
+                    artworkGestureEntry = nil
+                    restoreArtworkDrag()
+                },
+                tap: { _ in }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Album artwork")
+            .accessibilityIdentifier("nowPlayingArtwork")
+            .accessibilityAction(named: "Next track") { player.skipNext() }
+            .accessibilityAction(named: "Previous track") { player.skipToPreviousItem() }
+        } else {
+            Rectangle().fill(Color.white.opacity(0.001))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                .updating($artworkGestureActive) { _, active, _ in active = true }
+                .onChanged { sample in
+                    if artworkGestureMode == 0 {
+                        if HorizontalGestureIntent.accepts(sample.translation) { artworkGestureMode = 1 }
+                        else if sample.translation.height > abs(sample.translation.width) { artworkGestureMode = 2 }
+                        else { return }
+                        artworkGestureEntry = player.state.currentEntry?.id
+                    }
+                    guard artworkGestureEntry == player.state.currentEntry?.id else { return }
+                    if artworkGestureMode == 1 {
+                        let direction = sample.translation.width < 0 ? 1 : -1
+                        let available = canSwipeArtwork(direction)
+                        artworkDrag = Double(sample.translation.width / max(width, 1)).clamped(-0.95, 0.95) * (available ? 1 : 0.12)
+                    } else { pulled(sample.translation.height) }
+                }
+                .onEnded { sample in
+                    defer { artworkGestureMode = 0; artworkGestureEntry = nil }
+                    guard artworkGestureEntry == player.state.currentEntry?.id else { restoreArtworkDrag(); return }
+                    if artworkGestureMode == 1 {
+                        let velocity = (sample.predictedEndTranslation.width - sample.translation.width) * 5
+                        let direction = ArtworkSwipeIntent.direction(translation: Double(sample.translation.width),
+                            velocity: Double(velocity), width: Double(width),
+                            canNext: canSwipeArtwork(1), canPrevious: canSwipeArtwork(-1))
+                        if direction > 0 { player.skipNext() }
+                        else if direction < 0 { player.skipToPreviousItem() }
+                        else { restoreArtworkDrag() }
+                    } else if artworkGestureMode == 2 {
+                        pullEnded(sample.translation.height, sample.predictedEndTranslation.height)
+                    } else { restoreArtworkDrag() }
+                })
+            .accessibilityElement()
+            .accessibilityLabel("Album artwork")
+            .accessibilityIdentifier("nowPlayingArtwork")
+            .accessibilityAction(named: "Next track") { player.skipNext() }
+            .accessibilityAction(named: "Previous track") { player.skipToPreviousItem() }
+        }
     }
 
     private func canSwipeArtwork(_ direction: Int) -> Bool {

@@ -28,7 +28,7 @@
   "fixes": [
     {
       "symbol": "bolt.fill",
-      "text": "Faster app responsiveness & first-tap reliability: unmounted idle cover flight overlay, skipped permanent offscreen compositing, synced cover fade in parallel, offloaded Spotlight prep, and reduced redundant folder rescans."
+      "text": "Adopted native iOS zoom transition between MiniPlayer and Play Now (zero phase lag), eliminated gesture conflicts for first-tap reliability, offloaded Spotlight prep, and reduced redundant folder rescans."
     },
     {
       "symbol": "photo.on.rectangle",
