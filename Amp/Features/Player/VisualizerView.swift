@@ -13,6 +13,8 @@ struct VisualizerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.visualWorkBudget) private var budget
+    @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
+    @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
     @State private var engine: VisualizerEngine?
     @State private var status: VisualizerStatus = .waiting
     @State private var holdsTap = false
@@ -20,6 +22,9 @@ struct VisualizerView: View {
     var body: some View {
         let song = player.state.currentSong
         let options = settings.visualizer
+        let scale = PlayerControlPreferences.clamped(buttonScale)
+        let sideSize = 50 * scale
+        let playSize = 68 * scale
 
         VStack(spacing: Spacing.md) {
             // Top bar: circular glass Close · Title · circular glass Options
@@ -92,31 +97,49 @@ struct VisualizerView: View {
             HStack(spacing: Spacing.xxl) {
                 Button { player.skipPrevious() } label: {
                     Image(systemName: "backward.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 22 * scale, weight: .semibold))
                         .foregroundStyle(palette.onSurface)
-                        .frame(width: 50, height: 50)
-                        .glassSurface(cornerRadius: 25, enabled: settings.glassEnabled)
+                        .frame(width: sideSize, height: sideSize)
+                        .background {
+                            if !glassButtons {
+                                Circle().fill(palette.surfaceVariant.opacity(0.7))
+                            }
+                        }
+                        .glassIf(glassButtons && settings.glassEnabled, in: Circle(), interactive: true)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(FloatingControlPressStyle())
                 .accessibilityLabel("Previous")
 
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(palette.onFilledButton)
-                        .frame(width: 68, height: 68)
-                        .background(Circle().fill(palette.filledButton))
+                        .font(.system(size: 28 * scale, weight: .bold))
+                        .foregroundStyle(glassButtons ? palette.onSurface : palette.onFilledButton)
+                        .frame(width: playSize, height: playSize)
+                        .background {
+                            if !glassButtons {
+                                Circle().fill(palette.filledButton)
+                            }
+                        }
+                        .glassIf(glassButtons && settings.glassEnabled, in: Circle(), interactive: true)
                         .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(FloatingControlPressStyle())
                 .accessibilityLabel(player.state.isPlaying ? "Pause" : "Play")
 
                 Button { player.skipNext() } label: {
                     Image(systemName: "forward.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 22 * scale, weight: .semibold))
                         .foregroundStyle(palette.onSurface)
-                        .frame(width: 50, height: 50)
-                        .glassSurface(cornerRadius: 25, enabled: settings.glassEnabled)
+                        .frame(width: sideSize, height: sideSize)
+                        .background {
+                            if !glassButtons {
+                                Circle().fill(palette.surfaceVariant.opacity(0.7))
+                            }
+                        }
+                        .glassIf(glassButtons && settings.glassEnabled, in: Circle(), interactive: true)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(FloatingControlPressStyle())
                 .accessibilityLabel("Next")

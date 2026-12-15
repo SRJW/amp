@@ -5,6 +5,8 @@ import SwiftUI
 struct FixTagsView: View {
     @Environment(FixTagsStore.self) private var store
     @Environment(LibraryStore.self) private var library
+    @Environment(AppRouter.self) private var router
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.palette) private var palette
     @State private var addingSongs = false
     @State private var selectedForRevert = Set<Int64>()
@@ -17,6 +19,7 @@ struct FixTagsView: View {
             statusSection
             queueSection
         }.modifier(ToolPageAppearance())
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.xxl, for: .scrollContent)
         .navigationTitle("Fix tags")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -42,8 +45,8 @@ struct FixTagsView: View {
                 .accessibilityLabel("Queue options")
             }
         }
-        .sheet(isPresented: $addingSongs) { AddSongsSheet { store.enqueue($0) } }
-        .sheet(item: $detail) { item in RepairItemDetail(item: item) }
+        .sheet(isPresented: $addingSongs) { AddSongsSheet { store.enqueue($0) }.preferredColorScheme(themeScheme) }
+        .sheet(item: $detail) { item in RepairItemDetail(item: item).preferredColorScheme(themeScheme) }
         .confirmationDialog("Clear the queue?", isPresented: $confirmingClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
                 store.clear()
@@ -253,6 +256,7 @@ struct RepairItemDetail: View {
 
     let item: RepairItem
     @Environment(FixTagsStore.self) private var store
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.dismiss) private var dismiss
     @State private var choice: MetadataCandidate?
     @State private var editingManually = false
@@ -342,6 +346,7 @@ struct RepairItemDetail: View {
                 EditTagsSheet(song: item.song, queueItemID: item.id,
                               requestedFields: item.proposedFields.isEmpty ? store.selectedFields : item.proposedFields,
                               proposedRequest: item.proposedRequest)
+                    .preferredColorScheme(themeScheme)
             }
             .confirmationDialog("Write this match?", isPresented: Binding(get: { choice != nil }, set: { if !$0 { choice = nil } }),
                                 titleVisibility: .visible, presenting: choice) { candidate in

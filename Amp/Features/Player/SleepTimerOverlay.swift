@@ -41,6 +41,7 @@ struct SleepTimerOverlay: View {
     @State private var finishLastSong: Bool = true
     @State private var isEndOfSongOnly: Bool = false
     @State private var appeared = false
+    @State private var dragOffset: CGFloat = 0
 
     private static let maxMinutes = 120
     private static let stepMinutes = 5
@@ -73,10 +74,12 @@ struct SleepTimerOverlay: View {
             let height = geo.size.height
             // Float naturally right above the secondary customizable action bar (which sits at 0.692 * height).
             let bottomClearance = max(height * 0.34, 240)
+            let dragProgress = min(max(dragOffset / 220, 0), 1)
+            let backdropAlpha = appeared ? max(0.0, 0.14 * (1.0 - dragProgress)) : 0.0
 
             ZStack(alignment: .bottom) {
                 // Ultra-lightweight tap-outside catcher (barely dims so Now Playing stays vibrant).
-                Color.black.opacity(appeared ? 0.14 : 0.0)
+                Color.black.opacity(backdropAlpha)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { dismissAnimated() }
@@ -85,8 +88,27 @@ struct SleepTimerOverlay: View {
                     .padding(.horizontal, 18)
                     .padding(.bottom, bottomClearance)
                     .scaleEffect(appeared || reduceMotion ? 1.0 : 0.92, anchor: .bottom)
-                    .opacity(appeared ? 1.0 : 0.0)
-                    .offset(y: appeared || reduceMotion ? 0 : 10)
+                    .opacity(appeared ? max(0.0, 1.0 - dragProgress * 0.9) : 0.0)
+                    .offset(y: (appeared || reduceMotion ? 0 : 12) + (reduceMotion ? 0 : dragOffset))
+                    .gesture(
+                        DragGesture(minimumDistance: 12)
+                            .onChanged { value in
+                                let dy = value.translation.height
+                                if dy > 0 && dy > abs(value.translation.width) {
+                                    dragOffset = dy
+                                }
+                            }
+                            .onEnded { value in
+                                let dy = value.translation.height
+                                if dy > 70 || value.predictedEndTranslation.height > 180 {
+                                    dismissAnimated()
+                                } else {
+                                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.84)) {
+                                        dragOffset = 0
+                                    }
+                                }
+                            }
+                    )
             }
         }
         .onAppear {
@@ -128,7 +150,7 @@ struct SleepTimerOverlay: View {
                 Image(systemName: isActive ? "moon.zzz.fill" : "moon.zzz")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(isActive ? primaryInk : secondaryInk)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
 
                 Text(L("Sleep timer"))
                     .font(.system(size: 15, weight: .semibold))
@@ -146,9 +168,9 @@ struct SleepTimerOverlay: View {
                 Text(readoutLabel)
                     .font(.system(size: 15.5, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(isActive ? primaryInk : secondaryInk)
-                    .contentTransition(.numericText())
-                    .animation(.snappy(duration: 0.16), value: selectedMinutes)
-                    .animation(.snappy(duration: 0.16), value: isEndOfSongOnly)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: selectedMinutes)
+                    .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: isEndOfSongOnly)
             }
         }
     }

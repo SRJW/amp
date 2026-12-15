@@ -4,6 +4,7 @@ import SwiftUI
 /// Wi-Fi Transfer: receive music from a computer's browser over the local network.
 struct WifiTransferView: View {
     @Environment(WifiTransferStore.self) private var transfer
+    @Environment(AppRouter.self) private var router
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -54,6 +55,7 @@ struct WifiTransferView: View {
                     .foregroundStyle(.secondary)
             }.toolSectionAppearance()
         }.modifier(ToolPageAppearance())
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.xxl, for: .scrollContent)
         .navigationTitle("Wi-Fi Transfer")
     }
 

@@ -34,21 +34,33 @@ struct SettingsView: View {
     @FocusState private var searchFocused: Bool
     @Environment(LibraryStore.self) private var library: LibraryStore?
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         SettingsPage {
-            HStack(spacing: Spacing.md) {
-                Image(systemName: "magnifyingglass").foregroundStyle(palette.onSurfaceVariant)
+            HStack(spacing: Spacing.sm) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField(L("Search settings"), text: $query)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .focused($searchFocused).submitLabel(.search)
                     .onSubmit { searchFocused = false }
                     .accessibilityIdentifier("settingsSearch")
                 if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .accessibilityLabel(L("Clear search"))
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L("Clear search"))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
                 }
-            }.padding(Spacing.lg).background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: query.isEmpty)
+            .padding(.horizontal, Spacing.md)
+            .frame(minHeight: 48)
+            .glassCapsule(enabled: settings.glassEnabled, interactive: true)
             if query.trimmed.isEmpty { groups }
             else { searchResults }
         }.navigationTitle(L("Settings"))
@@ -1166,6 +1178,7 @@ private struct PlayerBackgroundMiniPreview: View {
 private struct VisualizerSettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.playbackPalette) private var playbackPalette
+    @Environment(\.colorScheme) private var themeScheme
     @State private var showingVisualizer = false
 
     var body: some View {
@@ -1212,7 +1225,10 @@ private struct VisualizerSettingsView: View {
             }
         }
         .sheet(isPresented: $showingVisualizer) {
-            VisualizerView().environment(\.palette, playbackPalette).tint(playbackPalette.primary)
+            VisualizerView()
+                .environment(\.palette, playbackPalette)
+                .tint(playbackPalette.primary)
+                .preferredColorScheme(themeScheme)
         }
         .navigationTitle(L("Visualizer"))
     }
@@ -1241,6 +1257,7 @@ private struct VisualizerSettingsView: View {
 private struct LibrarySettingsView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AppRouter.self) private var router
+    @Environment(\.colorScheme) private var themeScheme
     @State private var customizing = false
     @AppStorage(SongAlphabetPreferences.hapticsKey) private var alphabetHaptics = SongAlphabetPreferences.defaultHaptics
 
@@ -1307,7 +1324,7 @@ private struct LibrarySettingsView: View {
                 SettingsValueRow(title: L("Artists"), icon: "music.mic") { Text("\(library.artists.count)").monospacedDigit() }
             }
         }
-        .sheet(isPresented: $customizing) { LibraryCustomizationView() }
+        .sheet(isPresented: $customizing) { LibraryCustomizationView().preferredColorScheme(themeScheme) }
         .navigationTitle(L("Music Library"))
     }
 }

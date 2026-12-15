@@ -1,5 +1,96 @@
 import Foundation
 
+enum MediaKind: String, CaseIterable, Codable, Sendable, Identifiable {
+    case music
+    case audiobook
+    case musicVideo
+    case movie
+    case tvShow
+    case booklet
+    case ringtone
+
+    var id: String { rawValue }
+
+    var stikCode: UInt8 {
+        switch self {
+        case .music: 1
+        case .audiobook: 2
+        case .musicVideo: 6
+        case .movie: 9
+        case .tvShow: 10
+        case .booklet: 11
+        case .ringtone: 14
+        }
+    }
+
+    init?(stikCode: UInt8) {
+        switch stikCode {
+        case 1: self = .music
+        case 2: self = .audiobook
+        case 6: self = .musicVideo
+        case 9: self = .movie
+        case 10: self = .tvShow
+        case 11: self = .booklet
+        case 14: self = .ringtone
+        default: return nil
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .music: "Music"
+        case .audiobook: "Audiobook"
+        case .musicVideo: "Music Video"
+        case .movie: "Movie"
+        case .tvShow: "TV Show"
+        case .booklet: "Booklet"
+        case .ringtone: "Ringtone"
+        }
+    }
+}
+
+enum ExtendedTagKey: String, CaseIterable, Codable, Sendable, Hashable {
+    // General
+    case comment
+    case originalArtist
+    case copyright
+    case url
+    case encodedBy
+    case mood
+    // Additional
+    case conductor
+    case lyricist
+    case originalLyricist
+    case label
+    case remixedBy
+    case radioStationName
+    case isrc
+    case catalogNumber
+    case initialKey
+    case audioFileWebpage
+    case artistWebpage
+    case audioSourceWebpage
+    case radioStationWebpage
+    case buyCDWebpage
+    // More Additional
+    case grouping
+    case subtitle
+    case releaseTime
+    case podcastCategory
+    case podcastDescription
+    case podcastId
+    case podcastUrl
+    case showTitle
+    case episodeId
+    // Sorting
+    case sortTitle
+    case sortArtist
+    case sortAlbumArtist
+    case sortAlbum
+    case sortComposer
+    case sortShow
+}
+
 /// Tags read from an audio file's own metadata, as written (nothing resolved or guessed).
 struct FileTags: Equatable {
     var title: String?
@@ -7,7 +98,9 @@ struct FileTags: Equatable {
     var albumArtist: String?
     var album: String?
     var trackNumber: Int?
+    var trackTotal: Int?
     var discNumber: Int?
+    var discTotal: Int?
     var year: Int?
     /// The date tag exactly as stored ("2010-11-19", "2010"), for checking a write.
     var dateText: String?
@@ -17,6 +110,12 @@ struct FileTags: Equatable {
     var composer: String?
     var isCompilation = false
     var hasArtwork = false
+    var rating: Int?
+    var isPodcast = false
+    var mediaKind: MediaKind?
+    var seasonNumber: Int?
+    var episodeNumber: Int?
+    var extended: [ExtendedTagKey: String] = [:]
 
     /// Fills the fields this one is missing from [other].
     mutating func fillMissing(from other: FileTags) {
@@ -25,7 +124,9 @@ struct FileTags: Equatable {
         albumArtist = albumArtist ?? other.albumArtist
         album = album ?? other.album
         trackNumber = trackNumber ?? other.trackNumber
+        trackTotal = trackTotal ?? other.trackTotal
         discNumber = discNumber ?? other.discNumber
+        discTotal = discTotal ?? other.discTotal
         year = year ?? other.year
         dateText = dateText ?? other.dateText
         if genres.isEmpty { genres = other.genres }
@@ -34,6 +135,14 @@ struct FileTags: Equatable {
         composer = composer ?? other.composer
         isCompilation = isCompilation || other.isCompilation
         hasArtwork = hasArtwork || other.hasArtwork
+        rating = rating ?? other.rating
+        isPodcast = isPodcast || other.isPodcast
+        mediaKind = mediaKind ?? other.mediaKind
+        seasonNumber = seasonNumber ?? other.seasonNumber
+        episodeNumber = episodeNumber ?? other.episodeNumber
+        for (key, value) in other.extended where extended[key] == nil {
+            extended[key] = value
+        }
     }
 }
 

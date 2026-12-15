@@ -70,6 +70,8 @@ struct TransitionStudioView: View {
     @Environment(TransitionSettingsStore.self) private var transitions
     @Environment(LibraryStore.self) private var library
     @Environment(PlayerController.self) private var player
+    @Environment(AppRouter.self) private var router
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.palette) private var palette
     @State private var tracks: [StudioTrack] = []
     @State private var draft: EditorDraft?
@@ -104,12 +106,14 @@ struct TransitionStudioView: View {
                 }
             }
             .padding(.horizontal, Spacing.lg)
-            .padding(.bottom, Spacing.xxl)
+            .padding(.bottom, Spacing.lg)
         }
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.xxl, for: .scrollContent)
         .navigationTitle("Transition Studio")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $draft) { _ in
             TransitionEditorView(draft: $draft, noun: noun(collection))
+                .preferredColorScheme(themeScheme)
         }
         .task(id: library.songs) { load() }
         .task(id: library.playlists) { load() }

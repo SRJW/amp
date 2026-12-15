@@ -15,6 +15,7 @@ struct CollectionHeader<Cover: View>: View {
     let onShuffle: () -> Void
     @ViewBuilder let cover: () -> Cover
     @Environment(\.palette) private var palette
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         VStack(spacing: Spacing.xs) {
@@ -30,19 +31,30 @@ struct CollectionHeader<Cover: View>: View {
             if let subtitle { Text(subtitle).font(.headline).foregroundStyle(palette.onSurface).lineLimit(1) }
             if let note { Text(note).font(.caption).foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center) }
             Text(facts).font(.caption).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
-            HStack(spacing: Spacing.sm) {
-                Button(action: onPlay) {
-                    Label("Play", systemImage: "play.fill").frame(maxWidth: .infinity).foregroundStyle(palette.onFilledButton)
+            GlassGroup(spacing: Spacing.md, enabled: settings.glassEnabled) {
+                HStack(spacing: Spacing.md) {
+                    Button(action: onPlay) {
+                        Label("Play", systemImage: "play.fill")
+                            .font(.headline)
+                            .foregroundStyle(palette.onFilledButton)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(Capsule().fill(palette.filledButton))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    Button(action: onShuffle) {
+                        Label("Shuffle", systemImage: "shuffle")
+                            .font(.headline)
+                            .foregroundStyle(palette.onSurface)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .glassCapsule(enabled: settings.glassEnabled, interactive: true)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
                 }
-                .modifier(PaletteFilledButton())
-                .tint(palette.filledButton)
-                Button(action: onShuffle) {
-                    Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
             }
-            .controlSize(.large)
             .disabled(!canPlay)
+            .opacity(canPlay ? 1 : 0.4)
             .padding(.horizontal, Spacing.xxl)
             .padding(.vertical, Spacing.md)
         }
@@ -600,7 +612,7 @@ struct ArtistDetailView: View {
                                         HStack(spacing: 14) {
                                             AlbumArtworkView(albumId: album.id, maxPixels: 320)
                                                 .frame(width: 96, height: 96)
-                                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                                .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                                                 .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
                                             VStack(alignment: .leading, spacing: 5) {
                                                 Text(album.title)
@@ -903,7 +915,7 @@ struct ArtistDetailView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 AlbumArtworkView(albumId: album.id, maxPixels: 360)
                                     .frame(width: 168, height: 168)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                                     .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
                                 Text(album.title)
                                     .font(.system(size: 14.5, weight: .medium))

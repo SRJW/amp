@@ -197,7 +197,7 @@ struct RootView: View {
                 dock.close()
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: actions.message)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: actions.message)
 
     }
 

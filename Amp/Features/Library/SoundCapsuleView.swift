@@ -50,6 +50,7 @@ struct SoundCapsuleView: View {
             }
             .padding(.bottom, Spacing.lg)
         }
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.lg, for: .scrollContent)
         .navigationTitle("Sound Capsule")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(month)|\(library.songs.count)|\(library.recentAlbums.map(\.id))") { load() }

@@ -32,10 +32,10 @@ struct GlassSearchField: View {
                             .frame(width: 44, height: 44).contentShape(Rectangle()) }
                             .buttonStyle(.plain).accessibilityLabel("Clear search")
                             .accessibilityIdentifier("searchClearButton")
-                            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
                     }
                 }
-                .animation(.easeOut(duration: 0.15), value: text.isEmpty)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: text.isEmpty)
                 .padding(.horizontal, Spacing.md).frame(minHeight: 48)
                 .glassCapsule(enabled: settings.glassEnabled, interactive: true)
                 .modifier(SearchFieldMorph(namespace: reduceMotion ? nil : morphNamespace))

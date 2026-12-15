@@ -337,4 +337,102 @@ final class TagWriterTests: XCTestCase {
         XCTAssertEqual(Int(data.uint32BE(4)), data.count - 8)
         XCTAssertNotNil(data.range(of: audio))
     }
+
+    func testExtendedAudioShellTagsRoundTripAndClearAcrossFormats() throws {
+        func minimalWav() -> Data {
+            let fmt = Data("fmt ".utf8) + Data.le32(16) + Data(repeating: 0, count: 16)
+            let dataChunk = Data("data".utf8) + Data.le32(audio.count) + audio
+            let body = Data("WAVE".utf8) + fmt + dataChunk
+            return Data("RIFF".utf8) + Data.le32(body.count) + body
+        }
+
+        let fixtures: [(String, Data)] = [
+            ("mp3", TagFixtures.mp3(v4: true) + audio),
+            ("m4a", TagFixtures.m4a()),
+            ("flac", TagFixtures.flac() + audio),
+            ("wav", minimalWav()),
+            ("aif", TagFixtures.aiff(withID3: true, audio: audio)),
+        ]
+
+        for (ext, data) in fixtures {
+            let url = TagFixtures.write(data, name: "extended.\(ext)")
+            var request = TagWriteRequest()
+            request.albumArtist = "Various Artists"
+            request.composer = "Hans Zimmer"
+            request.trackNumber = 3
+            request.trackTotal = 14
+            request.discNumber = 2
+            request.discTotal = 3
+            request.rating = 5
+            request.isCompilation = true
+            request.isPodcast = true
+            request.mediaKind = .tvShow
+            request.seasonNumber = 4
+            request.episodeNumber = 12
+            request.lyrics = "[00:01.00]Hello"
+            for key in ExtendedTagKey.allCases {
+                request.extended[key] = "val-\(key.rawValue)"
+            }
+            try TagWriter.write(request, to: url)
+
+            let tags = TagReader.read(url)
+            XCTAssertEqual(tags.albumArtist, "Various Artists", ext)
+            XCTAssertEqual(tags.composer, "Hans Zimmer", ext)
+            XCTAssertEqual(tags.trackNumber, 3, ext)
+            XCTAssertEqual(tags.trackTotal, 14, ext)
+            XCTAssertEqual(tags.discNumber, 2, ext)
+            XCTAssertEqual(tags.discTotal, 3, ext)
+            XCTAssertEqual(tags.rating, 5, ext)
+            XCTAssertTrue(tags.isCompilation, ext)
+            XCTAssertTrue(tags.isPodcast, ext)
+            XCTAssertEqual(tags.mediaKind, .tvShow, ext)
+            XCTAssertEqual(tags.seasonNumber, 4, ext)
+            XCTAssertEqual(tags.episodeNumber, 12, ext)
+            XCTAssertEqual(tags.lyrics, "[00:01.00]Hello", ext)
+            for key in ExtendedTagKey.allCases {
+                XCTAssertEqual(tags.extended[key], "val-\(key.rawValue)", "\(ext) \(key.rawValue)")
+            }
+
+            var clear = TagWriteRequest()
+            clear.clearAlbumArtist = true
+            clear.clearComposer = true
+            clear.clearTrackTotal = true
+            clear.clearDiscTotal = true
+            clear.clearLyrics = true
+            clear.clearRating = true
+            clear.isCompilation = false
+            clear.isPodcast = false
+            clear.clearMediaKind = true
+            clear.clearSeasonNumber = true
+            clear.clearEpisodeNumber = true
+            for key in ExtendedTagKey.allCases {
+                clear.extended[key] = ""
+            }
+            try TagWriter.write(clear, to: url)
+
+            let cleared = TagReader.read(url)
+            XCTAssertNil(cleared.albumArtist, ext)
+            XCTAssertNil(cleared.composer, ext)
+            XCTAssertEqual(cleared.trackNumber, 3, ext)
+            XCTAssertNil(cleared.trackTotal, ext)
+            XCTAssertEqual(cleared.discNumber, 2, ext)
+            XCTAssertNil(cleared.discTotal, ext)
+            XCTAssertNil(cleared.lyrics, ext)
+            XCTAssertNil(cleared.rating, ext)
+            XCTAssertFalse(cleared.isCompilation, ext)
+            XCTAssertFalse(cleared.isPodcast, ext)
+            XCTAssertNil(cleared.mediaKind, ext)
+            XCTAssertNil(cleared.seasonNumber, ext)
+            XCTAssertNil(cleared.episodeNumber, ext)
+            for key in ExtendedTagKey.allCases {
+                XCTAssertNil(cleared.extended[key], "\(ext) cleared \(key.rawValue)")
+            }
+        }
+    }
+
+    func testRemovingLeadingSpacesPreservesLineStructure() {
+        let input = "  [00:01.00]Line one\n\t\tLine two\n\n   Line three  "
+        let expected = "[00:01.00]Line one\nLine two\n\nLine three  "
+        XCTAssertEqual(EditTagsSheet.removingLeadingSpaces(from: input), expected)
+    }
 }

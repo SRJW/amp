@@ -96,7 +96,7 @@ struct LibraryOverviewView: View {
                                         Color.clear
                                             .aspectRatio(1, contentMode: .fit)
                                             .overlay { AlbumArtworkView(albumId: album.id, maxPixels: 320) }
-                                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                                             .padding(.bottom, 3)
                                         Text(CollectionDisplayTitle.normalized(album.title))
                                             .font(.system(size: 14, weight: .semibold))

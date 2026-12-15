@@ -5,6 +5,8 @@ struct ArtworkUpgradeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(ArtworkFetcherStore.self) private var fetcher
     @Environment(AppSettings.self) private var settings
+    @Environment(AppRouter.self) private var router
+    @Environment(\.colorScheme) private var themeScheme
     @State private var store = ArtworkUpgradeStore()
     @State private var review: ArtworkUpgradeReview?
     @State private var loading = false
@@ -84,6 +86,7 @@ struct ArtworkUpgradeView: View {
             }.toolSectionAppearance()
         }
         .modifier(ToolPageAppearance())
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.xxl, for: .scrollContent)
         .navigationTitle(kind == .albums ? "Upgrade album covers" : "Upgrade artist photos")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -110,6 +113,7 @@ struct ArtworkUpgradeView: View {
             ArtworkUpgradeReviewView(review: item, saving: saving, error: reviewError) {
                 Task { await apply(item) }
             }
+            .preferredColorScheme(themeScheme)
         }
     }
 

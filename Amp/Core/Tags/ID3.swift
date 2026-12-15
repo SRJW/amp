@@ -82,8 +82,16 @@ enum ID3 {
                 case "TPE1": result.tags.artist = text(data)
                 case "TPE2": result.tags.albumArtist = text(data)
                 case "TALB": result.tags.album = text(data)
-                case "TRCK": result.tags.trackNumber = TagReader.leadingNumber(text(data))
-                case "TPOS": result.tags.discNumber = TagReader.leadingNumber(text(data))
+                case "TRCK":
+                    let raw = text(data)
+                    let parts = raw?.split(separator: "/", maxSplits: 1).map(String.init) ?? []
+                    result.tags.trackNumber = TagReader.leadingNumber(parts.first)
+                    if parts.count > 1 { result.tags.trackTotal = TagReader.leadingNumber(parts[1]) }
+                case "TPOS":
+                    let raw = text(data)
+                    let parts = raw?.split(separator: "/", maxSplits: 1).map(String.init) ?? []
+                    result.tags.discNumber = TagReader.leadingNumber(parts.first)
+                    if parts.count > 1 { result.tags.discTotal = TagReader.leadingNumber(parts[1]) }
                 case "TYER", "TDRC": year = year ?? text(data)
                 case "TDOR", "TORY": originalYear = originalYear ?? text(data)
                 case "TCON": result.tags.genres = genres(texts(data))
@@ -91,6 +99,67 @@ enum ID3 {
                 case "TCOM": result.tags.composer = text(data)
                 case "TCMP": result.tags.isCompilation = text(data) == "1"
                 case "USLT": if result.tags.lyrics == nil { result.tags.lyrics = lyrics(data) }
+                case "TOPE": result.tags.extended[.originalArtist] = result.tags.extended[.originalArtist] ?? text(data)
+                case "TCOP": result.tags.extended[.copyright] = result.tags.extended[.copyright] ?? text(data)
+                case "TENC": result.tags.extended[.encodedBy] = result.tags.extended[.encodedBy] ?? text(data)
+                case "TMOO": result.tags.extended[.mood] = result.tags.extended[.mood] ?? text(data)
+                case "TPE3": result.tags.extended[.conductor] = result.tags.extended[.conductor] ?? text(data)
+                case "TEXT": result.tags.extended[.lyricist] = result.tags.extended[.lyricist] ?? text(data)
+                case "TOLY": result.tags.extended[.originalLyricist] = result.tags.extended[.originalLyricist] ?? text(data)
+                case "TPUB": result.tags.extended[.label] = result.tags.extended[.label] ?? text(data)
+                case "TPE4": result.tags.extended[.remixedBy] = result.tags.extended[.remixedBy] ?? text(data)
+                case "TRSN": result.tags.extended[.radioStationName] = result.tags.extended[.radioStationName] ?? text(data)
+                case "TSRC": result.tags.extended[.isrc] = result.tags.extended[.isrc] ?? text(data)
+                case "TKEY": result.tags.extended[.initialKey] = result.tags.extended[.initialKey] ?? text(data)
+                case "TIT1": result.tags.extended[.grouping] = result.tags.extended[.grouping] ?? text(data)
+                case "TIT3": result.tags.extended[.subtitle] = result.tags.extended[.subtitle] ?? text(data)
+                case "TDRL": result.tags.extended[.releaseTime] = result.tags.extended[.releaseTime] ?? text(data)
+                case "TCAT": result.tags.extended[.podcastCategory] = result.tags.extended[.podcastCategory] ?? text(data)
+                case "TDES": result.tags.extended[.podcastDescription] = result.tags.extended[.podcastDescription] ?? text(data)
+                case "TGID": result.tags.extended[.podcastId] = result.tags.extended[.podcastId] ?? text(data)
+                case "TSOT": result.tags.extended[.sortTitle] = result.tags.extended[.sortTitle] ?? text(data)
+                case "TSOP": result.tags.extended[.sortArtist] = result.tags.extended[.sortArtist] ?? text(data)
+                case "TSO2": result.tags.extended[.sortAlbumArtist] = result.tags.extended[.sortAlbumArtist] ?? text(data)
+                case "TSOA": result.tags.extended[.sortAlbum] = result.tags.extended[.sortAlbum] ?? text(data)
+                case "TSOC": result.tags.extended[.sortComposer] = result.tags.extended[.sortComposer] ?? text(data)
+                case "WOAF": result.tags.extended[.audioFileWebpage] = result.tags.extended[.audioFileWebpage] ?? urlText(data)
+                case "WOAR": result.tags.extended[.artistWebpage] = result.tags.extended[.artistWebpage] ?? urlText(data)
+                case "WOAS": result.tags.extended[.audioSourceWebpage] = result.tags.extended[.audioSourceWebpage] ?? urlText(data)
+                case "WORS": result.tags.extended[.radioStationWebpage] = result.tags.extended[.radioStationWebpage] ?? urlText(data)
+                case "WCOM": result.tags.extended[.buyCDWebpage] = result.tags.extended[.buyCDWebpage] ?? urlText(data)
+                case "WFED": result.tags.extended[.podcastUrl] = result.tags.extended[.podcastUrl] ?? urlText(data)
+                case "WXXX":
+                    if result.tags.extended[.url] == nil, let pair = wxxxPair(data),
+                       !pair.url.isEmpty, pair.description.isEmpty {
+                        result.tags.extended[.url] = pair.url
+                    } else if result.tags.extended[.url] == nil, let pair = wxxxPair(data), !pair.url.isEmpty {
+                        result.tags.extended[.url] = pair.url
+                    }
+                case "COMM":
+                    if result.tags.extended[.comment] == nil, let pair = commentPair(data),
+                       !pair.text.isEmpty, !pair.description.lowercased().hasPrefix("itun") {
+                        result.tags.extended[.comment] = pair.text
+                    }
+                case "POPM":
+                    if result.tags.rating == nil, let info = popmInfo(data),
+                       let stars = starsFromPopm(info.ratingByte) {
+                        result.tags.rating = stars
+                    }
+                case "PCST":
+                    result.tags.isPodcast = true
+                case "TXXX":
+                    if let pair = txxxPair(data), !pair.value.isEmpty {
+                        switch pair.description.uppercased() {
+                        case "CATALOGNUMBER": result.tags.extended[.catalogNumber] = result.tags.extended[.catalogNumber] ?? pair.value
+                        case "ITUNESMEDIATYPE": result.tags.mediaKind = result.tags.mediaKind ?? mediaKind(from: pair.value)
+                        case "TVSHOW": result.tags.extended[.showTitle] = result.tags.extended[.showTitle] ?? pair.value
+                        case "TVSEASON": result.tags.seasonNumber = result.tags.seasonNumber ?? Int(pair.value)
+                        case "TVEPISODEID": result.tags.extended[.episodeId] = result.tags.extended[.episodeId] ?? pair.value
+                        case "TVEPISODE": result.tags.episodeNumber = result.tags.episodeNumber ?? Int(pair.value)
+                        case "SHOWSORT", "SORT_SHOW": result.tags.extended[.sortShow] = result.tags.extended[.sortShow] ?? pair.value
+                        default: break
+                        }
+                    }
                 case "APIC", "PIC":
                     result.tags.hasArtwork = true
                     if wantArtwork, let picture = picture(data, v22: major == 2) {
@@ -109,6 +178,9 @@ enum ID3 {
     private static let v22ToV23: [String: String] = [
         "TT2": "TIT2", "TP1": "TPE1", "TP2": "TPE2", "TAL": "TALB", "TRK": "TRCK", "TPA": "TPOS",
         "TYE": "TYER", "TOR": "TORY", "TCO": "TCON", "TBP": "TBPM", "TCM": "TCOM", "TCP": "TCMP", "ULT": "USLT", "PIC": "PIC",
+        "COM": "COMM", "TCR": "TCOP", "TEN": "TENC", "TOA": "TOPE", "TP3": "TPE3", "TP4": "TPE4", "TPB": "TPUB",
+        "TXT": "TEXT", "TOL": "TOLY", "TT1": "TIT1", "TT3": "TIT3", "TKE": "TKEY", "TRC": "TSRC", "TXX": "TXXX", "WXX": "WXXX",
+        "WAF": "WOAF", "WAR": "WOAR", "WAS": "WOAS", "WCM": "WCOM", "POP": "POPM",
     ]
 
     static func syncsafe(_ data: Data, _ at: Int) -> Int {
@@ -225,6 +297,116 @@ enum ID3 {
         let parts = decodeStrings(data.slice(4, data.count - 4), encoding: data.byte(0))
         guard parts.count >= 2 else { return parts.first?.nonBlank }
         return parts.dropFirst().joined(separator: "\n").nonBlank
+    }
+
+    /// Splits [data] (after the encoding byte) strictly at the first encoding terminator into (first, rest).
+    static func decodePair(_ data: Data, encoding byte: UInt8) -> (String, String) {
+        let wide = byte == 1 || byte == 2
+        let bytes = [UInt8](data)
+        var splitAt: Int?
+        var terminatorLength = 1
+        if wide {
+            var i = 0
+            while i + 1 < bytes.count {
+                if bytes[i] == 0, bytes[i + 1] == 0 {
+                    splitAt = i
+                    terminatorLength = 2
+                    break
+                }
+                i += 2
+            }
+        } else {
+            if let index = bytes.firstIndex(of: 0) {
+                splitAt = index
+                terminatorLength = 1
+            }
+        }
+        func decodeString(_ part: Data, trim: Bool) -> String {
+            guard !part.isEmpty else { return "" }
+            let raw: String?
+            if byte == 1, part.count >= 2 {
+                if part.byte(0) == 0xFF, part.byte(1) == 0xFE {
+                    raw = String(data: part.slice(2, part.count - 2), encoding: .utf16LittleEndian)
+                } else if part.byte(0) == 0xFE, part.byte(1) == 0xFF {
+                    raw = String(data: part.slice(2, part.count - 2), encoding: .utf16BigEndian)
+                } else {
+                    raw = String(data: part, encoding: .utf16LittleEndian)
+                }
+            } else {
+                raw = String(data: part, encoding: encoding(byte)) ?? String(data: part, encoding: .isoLatin1)
+            }
+            let cleaned = (raw ?? "").replacingOccurrences(of: "\0", with: "")
+            return trim ? cleaned.trimmed : cleaned
+        }
+        guard let splitAt else { return ("", decodeString(data, trim: true)) }
+        let first = decodeString(data.slice(0, splitAt), trim: true)
+        let restStart = min(splitAt + terminatorLength, data.count)
+        let second = decodeString(data.slice(restStart, data.count - restStart), trim: true)
+        return (first, second)
+    }
+
+    static func urlText(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        let bytes = data.prefix { $0 != 0 }
+        return (String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1))?.trimmed.nonBlank
+    }
+
+    static func wxxxPair(_ data: Data) -> (description: String, url: String)? {
+        guard data.count > 1 else { return nil }
+        let (desc, rawUrl) = decodePair(data.slice(1, data.count - 1), encoding: data.byte(0))
+        // In WXXX, the URL after the terminator is ISO-8859-1 / ASCII even when description is UTF-16.
+        if !rawUrl.isEmpty { return (desc, rawUrl) }
+        return (desc, rawUrl)
+    }
+
+    static func commentPair(_ data: Data) -> (description: String, text: String)? {
+        guard data.count > 4 else { return nil }
+        return decodePair(data.slice(4, data.count - 4), encoding: data.byte(0))
+    }
+
+    static func txxxPair(_ data: Data) -> (description: String, value: String)? {
+        guard data.count > 1 else { return nil }
+        return decodePair(data.slice(1, data.count - 1), encoding: data.byte(0))
+    }
+
+    static func popmInfo(_ data: Data) -> (email: String, ratingByte: UInt8, counter: Data)? {
+        guard let nullIdx = data.firstIndex(of: 0), nullIdx + 1 < data.count else { return nil }
+        let email = String(data: data.slice(0, nullIdx), encoding: .isoLatin1) ?? ""
+        let ratingByte = data.byte(nullIdx + 1)
+        let counterStart = nullIdx + 2
+        let counter = counterStart < data.count ? data.slice(counterStart, data.count - counterStart) : Data()
+        return (email, ratingByte, counter)
+    }
+
+    static func starsFromPopm(_ byte: UInt8) -> Int? {
+        switch byte {
+        case 0: nil
+        case 1...31: 1
+        case 32...95: 2
+        case 96...159: 3
+        case 160...223: 4
+        default: 5
+        }
+    }
+
+    static func popmByte(forStars stars: Int) -> UInt8 {
+        switch stars {
+        case 1: 1
+        case 2: 64
+        case 3: 128
+        case 4: 196
+        case 5...: 255
+        default: 0
+        }
+    }
+
+    static func mediaKind(from value: String) -> MediaKind? {
+        let trimmed = value.trimmed.lowercased()
+        if let kind = MediaKind.allCases.first(where: { $0.displayName.lowercased() == trimmed || $0.rawValue.lowercased() == trimmed }) {
+            return kind
+        }
+        if let code = UInt8(trimmed), let kind = MediaKind(stikCode: code) { return kind }
+        return nil
     }
 
     private static func picture(_ data: Data, v22: Bool) -> (data: Data, front: Bool)? {

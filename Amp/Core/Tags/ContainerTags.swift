@@ -41,10 +41,73 @@ enum MP4Tags {
                     }
                 case "@wrt": result.tags.composer = dataString(item)
                 case "@lyr": result.tags.lyrics = dataString(item)
-                case "trkn": if let payload = dataPayload(item), payload.count >= 4 { result.tags.trackNumber = Int(payload.uint16BE(2)).nonZero }
-                case "disk": if let payload = dataPayload(item), payload.count >= 4 { result.tags.discNumber = Int(payload.uint16BE(2)).nonZero }
+                case "trkn":
+                    if let payload = dataPayload(item), payload.count >= 4 {
+                        result.tags.trackNumber = Int(payload.uint16BE(2)).nonZero
+                        if payload.count >= 6 { result.tags.trackTotal = Int(payload.uint16BE(4)).nonZero }
+                    }
+                case "disk":
+                    if let payload = dataPayload(item), payload.count >= 4 {
+                        result.tags.discNumber = Int(payload.uint16BE(2)).nonZero
+                        if payload.count >= 6 { result.tags.discTotal = Int(payload.uint16BE(4)).nonZero }
+                    }
                 case "tmpo": if let payload = dataPayload(item), payload.count >= 2 { result.tags.bpmText = String(payload.uint16BE(0)) }
                 case "cpil": if let payload = dataPayload(item), !payload.isEmpty { result.tags.isCompilation = payload.byte(0) != 0 }
+                case "@cmt": result.tags.extended[.comment] = result.tags.extended[.comment] ?? dataString(item)
+                case "cprt": result.tags.extended[.copyright] = result.tags.extended[.copyright] ?? dataString(item)
+                case "@enc": result.tags.extended[.encodedBy] = result.tags.extended[.encodedBy] ?? dataString(item)
+                case "@grp": result.tags.extended[.grouping] = result.tags.extended[.grouping] ?? dataString(item)
+                case "pcst": if let payload = dataPayload(item), !payload.isEmpty { result.tags.isPodcast = payload.byte(0) != 0 }
+                case "catg": result.tags.extended[.podcastCategory] = result.tags.extended[.podcastCategory] ?? dataString(item)
+                case "desc": result.tags.extended[.podcastDescription] = result.tags.extended[.podcastDescription] ?? dataString(item)
+                case "egid": result.tags.extended[.podcastId] = result.tags.extended[.podcastId] ?? dataString(item)
+                case "purl": result.tags.extended[.podcastUrl] = result.tags.extended[.podcastUrl] ?? dataString(item)
+                case "stik": if let payload = dataPayload(item), !payload.isEmpty { result.tags.mediaKind = MediaKind(stikCode: payload.byte(0)) }
+                case "tvsh": result.tags.extended[.showTitle] = result.tags.extended[.showTitle] ?? dataString(item)
+                case "tvsn": if let payload = dataPayload(item) { result.tags.seasonNumber = result.tags.seasonNumber ?? integerPayload(payload) }
+                case "tven": result.tags.extended[.episodeId] = result.tags.extended[.episodeId] ?? dataString(item)
+                case "tves": if let payload = dataPayload(item) { result.tags.episodeNumber = result.tags.episodeNumber ?? integerPayload(payload) }
+                case "sonm": result.tags.extended[.sortTitle] = result.tags.extended[.sortTitle] ?? dataString(item)
+                case "soar": result.tags.extended[.sortArtist] = result.tags.extended[.sortArtist] ?? dataString(item)
+                case "soaa": result.tags.extended[.sortAlbumArtist] = result.tags.extended[.sortAlbumArtist] ?? dataString(item)
+                case "soal": result.tags.extended[.sortAlbum] = result.tags.extended[.sortAlbum] ?? dataString(item)
+                case "soco": result.tags.extended[.sortComposer] = result.tags.extended[.sortComposer] ?? dataString(item)
+                case "sosn": result.tags.extended[.sortShow] = result.tags.extended[.sortShow] ?? dataString(item)
+                case "rate":
+                    if result.tags.rating == nil {
+                        if let text = dataString(item), let stars = FLACTags.ratingFromScore(text) {
+                            result.tags.rating = stars
+                        } else if let payload = dataPayload(item), let score = integerPayload(payload) {
+                            result.tags.rating = FLACTags.ratingFromScore(String(score))
+                        }
+                    }
+                case "----":
+                    if let freeform = freeformItem(item), let value = dataString(item) {
+                        switch freeform.name.uppercased() {
+                        case "MOOD": result.tags.extended[.mood] = result.tags.extended[.mood] ?? value
+                        case "ORIGARTIST", "ORIGINAL ARTIST": result.tags.extended[.originalArtist] = result.tags.extended[.originalArtist] ?? value
+                        case "URL": result.tags.extended[.url] = result.tags.extended[.url] ?? value
+                        case "CONDUCTOR": result.tags.extended[.conductor] = result.tags.extended[.conductor] ?? value
+                        case "LYRICIST": result.tags.extended[.lyricist] = result.tags.extended[.lyricist] ?? value
+                        case "ORIGINALLYRICIST", "ORIGINAL LYRICIST": result.tags.extended[.originalLyricist] = result.tags.extended[.originalLyricist] ?? value
+                        case "LABEL", "PUBLISHER": result.tags.extended[.label] = result.tags.extended[.label] ?? value
+                        case "REMIXEDBY", "REMIXER": result.tags.extended[.remixedBy] = result.tags.extended[.remixedBy] ?? value
+                        case "RADIOSTATIONNAME": result.tags.extended[.radioStationName] = result.tags.extended[.radioStationName] ?? value
+                        case "ISRC": result.tags.extended[.isrc] = result.tags.extended[.isrc] ?? value
+                        case "CATALOGNUMBER": result.tags.extended[.catalogNumber] = result.tags.extended[.catalogNumber] ?? value
+                        case "INITIALKEY": result.tags.extended[.initialKey] = result.tags.extended[.initialKey] ?? value
+                        case "WWWAUDIOFILE": result.tags.extended[.audioFileWebpage] = result.tags.extended[.audioFileWebpage] ?? value
+                        case "WWWARTIST": result.tags.extended[.artistWebpage] = result.tags.extended[.artistWebpage] ?? value
+                        case "WWWAUDIOSOURCE": result.tags.extended[.audioSourceWebpage] = result.tags.extended[.audioSourceWebpage] ?? value
+                        case "WWWRADIOSTATION": result.tags.extended[.radioStationWebpage] = result.tags.extended[.radioStationWebpage] ?? value
+                        case "WWWCOMMERCIALINFO": result.tags.extended[.buyCDWebpage] = result.tags.extended[.buyCDWebpage] ?? value
+                        case "SUBTITLE": result.tags.extended[.subtitle] = result.tags.extended[.subtitle] ?? value
+                        case "RELEASETIME": result.tags.extended[.releaseTime] = result.tags.extended[.releaseTime] ?? value
+                        case "RATING":
+                            result.tags.rating = result.tags.rating ?? FLACTags.ratingFromScore(value)
+                        default: break
+                        }
+                    }
                 case "covr":
                     result.tags.hasArtwork = true
                     if wantArtwork, result.artwork == nil { result.artwork = dataPayload(item) }
@@ -101,6 +164,35 @@ enum MP4Tags {
 
     private static func dataString(_ item: Data) -> String? {
         dataPayload(item).flatMap { String(data: $0, encoding: .utf8) }?.trimmed.nonBlank
+    }
+
+    private static func integerPayload(_ payload: Data) -> Int? {
+        switch payload.count {
+        case 1: Int(payload.byte(0))
+        case 2: Int(payload.uint16BE(0))
+        case 4...: Int(payload.uint32BE(0))
+        default: nil
+        }
+    }
+
+    /// Extracts (mean, name) from the body of a `----` freeform ilst atom.
+    static func freeformItem(_ item: Data) -> (mean: String, name: String)? {
+        var offset = 0
+        var mean: String?
+        var name: String?
+        while offset + 8 <= item.count {
+            let size = Int(item.uint32BE(offset))
+            guard size >= 8, offset + size <= item.count else { break }
+            let type = item.ascii(offset + 4, 4)
+            if type == "mean", size >= 12 {
+                mean = String(data: item.slice(offset + 12, size - 12), encoding: .utf8)?.trimmed
+            } else if type == "name", size >= 12 {
+                name = String(data: item.slice(offset + 12, size - 12), encoding: .utf8)?.trimmed
+            }
+            offset += size
+        }
+        guard let name, !name.isEmpty else { return nil }
+        return (mean ?? "", name)
     }
 }
 
@@ -179,14 +271,64 @@ enum FLACTags {
             case "ARTIST": tags.artist = tags.artist ?? value
             case "ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST": tags.albumArtist = tags.albumArtist ?? value
             case "ALBUM": tags.album = tags.album ?? value
-            case "TRACKNUMBER": tags.trackNumber = tags.trackNumber ?? TagReader.leadingNumber(value)
-            case "DISCNUMBER": tags.discNumber = tags.discNumber ?? TagReader.leadingNumber(value)
+            case "TRACKNUMBER":
+                let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
+                tags.trackNumber = tags.trackNumber ?? TagReader.leadingNumber(parts.first)
+                if parts.count > 1 { tags.trackTotal = tags.trackTotal ?? TagReader.leadingNumber(parts[1]) }
+            case "TRACKTOTAL", "TOTALTRACKS":
+                tags.trackTotal = tags.trackTotal ?? TagReader.leadingNumber(value)
+            case "DISCNUMBER":
+                let parts = value.split(separator: "/", maxSplits: 1).map(String.init)
+                tags.discNumber = tags.discNumber ?? TagReader.leadingNumber(parts.first)
+                if parts.count > 1 { tags.discTotal = tags.discTotal ?? TagReader.leadingNumber(parts[1]) }
+            case "DISCTOTAL", "TOTALDISCS":
+                tags.discTotal = tags.discTotal ?? TagReader.leadingNumber(value)
             case "DATE", "YEAR", "ORIGINALDATE": date = date ?? value
             case "GENRE": genres.append(value)
             case "BPM", "TEMPO": tags.bpmText = tags.bpmText ?? value
             case "COMPOSER": tags.composer = tags.composer ?? value
             case "LYRICS", "UNSYNCEDLYRICS": lyrics = lyrics ?? value
-            case "COMPILATION": tags.isCompilation = value == "1"
+            case "COMPILATION": tags.isCompilation = value == "1" || value.lowercased() == "true"
+            case "RATING": tags.rating = tags.rating ?? ratingFromScore(value)
+            case "PODCAST": tags.isPodcast = value == "1" || value.lowercased() == "true"
+            case "MEDIAKIND", "ITUNESMEDIATYPE": tags.mediaKind = tags.mediaKind ?? ID3.mediaKind(from: value)
+            case "TVSEASON": tags.seasonNumber = tags.seasonNumber ?? Int(value)
+            case "TVEPISODE": tags.episodeNumber = tags.episodeNumber ?? Int(value)
+            case "COMMENT": tags.extended[.comment] = tags.extended[.comment] ?? value
+            case "ORIGINALARTIST", "ORIGARTIST": tags.extended[.originalArtist] = tags.extended[.originalArtist] ?? value
+            case "COPYRIGHT": tags.extended[.copyright] = tags.extended[.copyright] ?? value
+            case "URL", "WEBSITE": tags.extended[.url] = tags.extended[.url] ?? value
+            case "ENCODEDBY", "ENCODED-BY": tags.extended[.encodedBy] = tags.extended[.encodedBy] ?? value
+            case "MOOD": tags.extended[.mood] = tags.extended[.mood] ?? value
+            case "CONDUCTOR": tags.extended[.conductor] = tags.extended[.conductor] ?? value
+            case "LYRICIST": tags.extended[.lyricist] = tags.extended[.lyricist] ?? value
+            case "ORIGINALLYRICIST": tags.extended[.originalLyricist] = tags.extended[.originalLyricist] ?? value
+            case "LABEL", "ORGANIZATION": tags.extended[.label] = tags.extended[.label] ?? value
+            case "REMIXER", "REMIXEDBY": tags.extended[.remixedBy] = tags.extended[.remixedBy] ?? value
+            case "RADIOSTATIONNAME": tags.extended[.radioStationName] = tags.extended[.radioStationName] ?? value
+            case "ISRC": tags.extended[.isrc] = tags.extended[.isrc] ?? value
+            case "CATALOGNUMBER": tags.extended[.catalogNumber] = tags.extended[.catalogNumber] ?? value
+            case "INITIALKEY": tags.extended[.initialKey] = tags.extended[.initialKey] ?? value
+            case "WWWAUDIOFILE": tags.extended[.audioFileWebpage] = tags.extended[.audioFileWebpage] ?? value
+            case "WWWARTIST": tags.extended[.artistWebpage] = tags.extended[.artistWebpage] ?? value
+            case "WWWAUDIOSOURCE": tags.extended[.audioSourceWebpage] = tags.extended[.audioSourceWebpage] ?? value
+            case "WWWRADIOSTATION": tags.extended[.radioStationWebpage] = tags.extended[.radioStationWebpage] ?? value
+            case "WWWCOMMERCIALINFO": tags.extended[.buyCDWebpage] = tags.extended[.buyCDWebpage] ?? value
+            case "GROUPING": tags.extended[.grouping] = tags.extended[.grouping] ?? value
+            case "SUBTITLE": tags.extended[.subtitle] = tags.extended[.subtitle] ?? value
+            case "RELEASETIME": tags.extended[.releaseTime] = tags.extended[.releaseTime] ?? value
+            case "PODCASTCATEGORY": tags.extended[.podcastCategory] = tags.extended[.podcastCategory] ?? value
+            case "PODCASTDESC", "PODCASTDESCRIPTION": tags.extended[.podcastDescription] = tags.extended[.podcastDescription] ?? value
+            case "PODCASTID": tags.extended[.podcastId] = tags.extended[.podcastId] ?? value
+            case "PODCASTURL": tags.extended[.podcastUrl] = tags.extended[.podcastUrl] ?? value
+            case "TVSHOW": tags.extended[.showTitle] = tags.extended[.showTitle] ?? value
+            case "TVEPISODEID": tags.extended[.episodeId] = tags.extended[.episodeId] ?? value
+            case "TITLESORT": tags.extended[.sortTitle] = tags.extended[.sortTitle] ?? value
+            case "ARTISTSORT": tags.extended[.sortArtist] = tags.extended[.sortArtist] ?? value
+            case "ALBUMARTISTSORT": tags.extended[.sortAlbumArtist] = tags.extended[.sortAlbumArtist] ?? value
+            case "ALBUMSORT": tags.extended[.sortAlbum] = tags.extended[.sortAlbum] ?? value
+            case "COMPOSERSORT": tags.extended[.sortComposer] = tags.extended[.sortComposer] ?? value
+            case "SHOWSORT": tags.extended[.sortShow] = tags.extended[.sortShow] ?? value
             case "METADATA_BLOCK_PICTURE": tags.hasArtwork = true
             default: break
             }
@@ -196,6 +338,12 @@ enum FLACTags {
         tags.dateText = tags.dateText ?? date
         tags.lyrics = tags.lyrics ?? lyrics
         return tags
+    }
+
+    static func ratingFromScore(_ text: String) -> Int? {
+        guard let value = Int(text.trimmed), value > 0 else { return nil }
+        if value <= 5 { return value }
+        return max(1, min(5, Int((Double(min(value, 100)) / 20.0).rounded())))
     }
 
     /// A FLAC PICTURE block: type, MIME, description, size, then the image.
@@ -253,6 +401,11 @@ enum RIFFTags {
             case "ICRD": tags.year = TagReader.year(value)
             case "IGNR": tags.genres = Genres.parse(value)
             case "ITRK", "IPRT": tags.trackNumber = TagReader.leadingNumber(value)
+            case "ICMT": if let value { tags.extended[.comment] = value }
+            case "ICOP": if let value { tags.extended[.copyright] = value }
+            case "IENG": if let value { tags.extended[.encodedBy] = value }
+            case "IPUB": if let value { tags.extended[.label] = value }
+            case "ISRC": if let value { tags.extended[.isrc] = value }
             default: break
             }
             position += 8 + size + (size % 2)

@@ -432,9 +432,17 @@ private final class NativeEntityTileCell: UICollectionViewCell {
 
     override var isHighlighted: Bool {
         didSet {
-            UIView.animate(withDuration: 0.14) {
-                self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
-                self.contentView.alpha = self.isHighlighted ? 0.85 : 1.0
+            let reduceMotion = UIAccessibility.isReduceMotionEnabled
+            let transform = (isHighlighted && !reduceMotion) ? CGAffineTransform(scaleX: 0.97, y: 0.97) : .identity
+            let alpha: CGFloat = isHighlighted ? 0.85 : 1.0
+            if reduceMotion {
+                contentView.transform = transform
+                contentView.alpha = alpha
+            } else {
+                UIView.animate(withDuration: 0.14) {
+                    self.contentView.transform = transform
+                    self.contentView.alpha = alpha
+                }
             }
         }
     }

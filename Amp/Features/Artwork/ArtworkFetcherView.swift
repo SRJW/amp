@@ -7,6 +7,8 @@ import UIKit
 /// picker of what was found online (or a photo from the library).
 struct ArtworkFetcherView: View {
     @Environment(ArtworkFetcherStore.self) private var store
+    @Environment(AppRouter.self) private var router
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.palette) private var palette
     @AppStorage("artwork.fetcher.tab") private var tab = 0
     @State private var target: ArtworkTarget?
@@ -85,6 +87,7 @@ struct ArtworkFetcherView: View {
                 }.toolSectionAppearance()
             }
         }.modifier(ToolPageAppearance())
+        .contentMargins(.bottom, router.presentedTool != nil ? AppNavigationMetrics.reservedHeight + Spacing.lg : Spacing.xxl, for: .scrollContent)
         .navigationTitle("Artwork Fetcher")
         .toolbar {
             Button { Task { await store.scan() } } label: { Image(systemName: "arrow.clockwise") }
@@ -92,7 +95,7 @@ struct ArtworkFetcherView: View {
                 .disabled(store.isScanning)
         }
         .task { if !store.hasScanProgress && store.albums.isEmpty && store.artists.isEmpty { await store.scan() } }
-        .sheet(item: $target) { ArtworkPickerSheet(target: $0) }
+        .sheet(item: $target) { ArtworkPickerSheet(target: $0).preferredColorScheme(themeScheme) }
     }
 }
 
@@ -144,6 +147,7 @@ struct ArtworkPickerSheet: View {
     var embedded = false
     @Environment(ArtworkFetcherStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(\.colorScheme) private var themeScheme
     @Environment(\.dismiss) private var dismiss
     @State private var candidates: [ArtworkCandidate] = []
     @State private var loading = true
@@ -219,6 +223,7 @@ struct ArtworkPickerSheet: View {
                     preview = nil
                 }
             }
+            .preferredColorScheme(themeScheme)
         }
         .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
             switch result {

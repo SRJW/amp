@@ -25,11 +25,37 @@ struct TagWriteRequest: Equatable, Codable, Sendable {
     var clearYear = false
     var clearGenre = false
     var clearArtwork = false
+    var albumArtist: String?
+    var composer: String?
+    var trackTotal: Int?
+    var discTotal: Int?
+    var rating: Int?
+    var isCompilation: Bool?
+    var isPodcast: Bool?
+    var mediaKind: MediaKind?
+    var seasonNumber: Int?
+    var episodeNumber: Int?
+    var clearAlbumArtist = false
+    var clearComposer = false
+    var clearTrackTotal = false
+    var clearDiscTotal = false
+    var clearLyrics = false
+    var clearRating = false
+    var clearMediaKind = false
+    var clearSeasonNumber = false
+    var clearEpisodeNumber = false
+    var extended: [ExtendedTagKey: String] = [:]
 
     var hasChanges: Bool {
         title != nil || artist != nil || album != nil || year != nil || releaseDate != nil || genre != nil
             || trackNumber != nil || discNumber != nil || bpm != nil || lyrics != nil || artwork != nil
             || clearTitle || clearArtist || clearAlbum || clearYear || clearGenre || clearArtwork
+            || albumArtist != nil || composer != nil || trackTotal != nil || discTotal != nil
+            || rating != nil || isCompilation != nil || isPodcast != nil || mediaKind != nil
+            || seasonNumber != nil || episodeNumber != nil
+            || clearAlbumArtist || clearComposer || clearTrackTotal || clearDiscTotal
+            || clearLyrics || clearRating || clearMediaKind || clearSeasonNumber || clearEpisodeNumber
+            || !extended.isEmpty
     }
 
     /// The date tag value to write, if any.
@@ -45,6 +71,11 @@ struct TagWriteRequest: Equatable, Codable, Sendable {
     func change(_ value: String?, cleared: Bool) -> TextChange {
         if cleared || value?.trimmed.isEmpty == true { return .remove }
         return value.map { .set($0) } ?? .keep
+    }
+
+    func extendedChange(_ key: ExtendedTagKey) -> TextChange {
+        guard let value = extended[key] else { return .keep }
+        return value.trimmed.isEmpty ? .remove : .set(value)
     }
 
     enum TextChange: Equatable {
@@ -152,6 +183,8 @@ enum TagWriter {
         try check("title", tags.title, request.change(request.title, cleared: request.clearTitle))
         try check("artist", tags.artist, request.change(request.artist, cleared: request.clearArtist))
         try check("album", tags.album, request.change(request.album, cleared: request.clearAlbum))
+        try check("album artist", tags.albumArtist, request.change(request.albumArtist, cleared: request.clearAlbumArtist))
+        try check("composer", tags.composer, request.change(request.composer, cleared: request.clearComposer))
         if request.clearYear {
             if tags.dateText != nil { throw TagWriteError.verificationFailed("the date still reads '\(tags.dateText!)' after removing it") }
         } else if let date = request.dateValue, tags.dateText != date {
@@ -169,11 +202,52 @@ enum TagWriter {
         if let track = request.trackNumber, tags.trackNumber != track {
             throw TagWriteError.verificationFailed("wrote track \(track), the file reads \(tags.trackNumber.map(String.init) ?? "none")")
         }
+        if request.clearTrackTotal {
+            if tags.trackTotal != nil { throw TagWriteError.verificationFailed("track total remains after removing it") }
+        } else if let total = request.trackTotal, tags.trackTotal != total {
+            throw TagWriteError.verificationFailed("wrote track total \(total), the file reads \(tags.trackTotal.map(String.init) ?? "none")")
+        }
         if let disc = request.discNumber, tags.discNumber != disc {
             throw TagWriteError.verificationFailed("wrote disc \(disc), the file reads \(tags.discNumber.map(String.init) ?? "none")")
         }
-        if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty, tags.lyrics?.trimmed != lyrics.trimmed {
+        if request.clearDiscTotal {
+            if tags.discTotal != nil { throw TagWriteError.verificationFailed("disc total remains after removing it") }
+        } else if let total = request.discTotal, tags.discTotal != total {
+            throw TagWriteError.verificationFailed("wrote disc total \(total), the file reads \(tags.discTotal.map(String.init) ?? "none")")
+        }
+        if request.clearLyrics {
+            if let existing = tags.lyrics, !existing.trimmed.isEmpty { throw TagWriteError.verificationFailed("lyrics remain after removing them") }
+        } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty, tags.lyrics?.trimmed != lyrics.trimmed {
             throw TagWriteError.verificationFailed("the lyrics didn't read back")
+        }
+        if request.clearRating {
+            if tags.rating != nil { throw TagWriteError.verificationFailed("rating remains after removing it") }
+        } else if let rating = request.rating, (1...5).contains(rating), tags.rating != rating {
+            throw TagWriteError.verificationFailed("wrote rating \(rating), the file reads \(tags.rating.map(String.init) ?? "none")")
+        }
+        if let compilation = request.isCompilation, tags.isCompilation != compilation {
+            throw TagWriteError.verificationFailed("compilation flag didn't match")
+        }
+        if let podcast = request.isPodcast, tags.isPodcast != podcast {
+            throw TagWriteError.verificationFailed("podcast flag didn't match")
+        }
+        if request.clearMediaKind {
+            if tags.mediaKind != nil { throw TagWriteError.verificationFailed("media kind remains after removing it") }
+        } else if let mediaKind = request.mediaKind, tags.mediaKind != mediaKind {
+            throw TagWriteError.verificationFailed("wrote media kind \(mediaKind.displayName), the file reads '\(tags.mediaKind?.displayName ?? "")'")
+        }
+        if request.clearSeasonNumber {
+            if tags.seasonNumber != nil { throw TagWriteError.verificationFailed("season number remains after removing it") }
+        } else if let season = request.seasonNumber, tags.seasonNumber != season {
+            throw TagWriteError.verificationFailed("wrote season \(season), the file reads \(tags.seasonNumber.map(String.init) ?? "none")")
+        }
+        if request.clearEpisodeNumber {
+            if tags.episodeNumber != nil { throw TagWriteError.verificationFailed("episode number remains after removing it") }
+        } else if let episode = request.episodeNumber, tags.episodeNumber != episode {
+            throw TagWriteError.verificationFailed("wrote episode \(episode), the file reads \(tags.episodeNumber.map(String.init) ?? "none")")
+        }
+        for key in request.extended.keys {
+            try check(key.rawValue, tags.extended[key], request.extendedChange(key))
         }
         if request.clearArtwork, tags.hasArtwork { throw TagWriteError.verificationFailed("artwork remains after removing it") }
         if let artwork = request.artwork, TagReader.artwork(url) != artwork {
@@ -373,7 +447,9 @@ enum ID3Writer {
         }
         setText("TIT2", request.change(request.title, cleared: request.clearTitle))
         setText("TPE1", request.change(request.artist, cleared: request.clearArtist))
+        setText("TPE2", request.change(request.albumArtist, cleared: request.clearAlbumArtist))
         setText("TALB", request.change(request.album, cleared: request.clearAlbum))
+        setText("TCOM", request.change(request.composer, cleared: request.clearComposer))
         if request.clearYear {
             frames.removeAll { ["TDRC", "TYER", "TDAT", "TDOR", "TORY"].contains($0.id) }
         } else if let date = request.dateValue {
@@ -384,22 +460,174 @@ enum ID3Writer {
         } else if let genres = request.genres {
             replace("TCON", with: texts("TCON", genres))
         }
-        if let track = request.trackNumber {
-            // Keeps a "/total" the file already has.
-            let total = frames.first { $0.id == "TRCK" }.flatMap { ID3.text($0.data) }?.split(separator: "/").dropFirst().first
-                .flatMap { Int($0).flatMap { $0 >= track ? String($0) : nil } }
-            replace("TRCK", with: text("TRCK", total.map { "\(track)/\($0)" } ?? String(track)))
+        func updatePosition(_ id: String, number: Int?, total: Int?, clearTotal: Bool) {
+            guard number != nil || total != nil || clearTotal else { return }
+            let existingParts = frames.first { $0.id == id }
+                .flatMap { ID3.text($0.data) }?
+                .split(separator: "/", maxSplits: 1)
+                .map(String.init) ?? []
+            let oldNum = TagReader.leadingNumber(existingParts.first)
+            let oldTot = existingParts.count > 1 ? TagReader.leadingNumber(existingParts[1]) : nil
+            let newNum = number ?? oldNum
+            let newTot: Int?
+            if clearTotal {
+                newTot = nil
+            } else if let total {
+                newTot = total > 0 ? total : nil
+            } else if let number {
+                newTot = oldTot.flatMap { $0 >= number ? $0 : nil }
+            } else {
+                newTot = oldTot
+            }
+            if let newNum {
+                replace(id, with: text(id, newTot.map { "\(newNum)/\($0)" } ?? String(newNum)))
+            } else if let newTot {
+                replace(id, with: text(id, "0/\(newTot)"))
+            } else {
+                frames.removeAll { $0.id == id }
+            }
         }
+        updatePosition("TRCK", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal)
         if let bpm = request.bpm { replace("TBPM", with: text("TBPM", String(bpm))) }
-        if let disc = request.discNumber {
-            let total = frames.first { $0.id == "TPOS" }.flatMap { ID3.text($0.data) }?.split(separator: "/").dropFirst().first
-                .flatMap { Int($0).flatMap { $0 >= disc ? String($0) : nil } }
-            replace("TPOS", with: text("TPOS", total.map { "\(disc)/\($0)" } ?? String(disc)))
-        }
-        if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
+        updatePosition("TPOS", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal)
+        if request.clearLyrics {
+            frames.removeAll { $0.id == "USLT" }
+        } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
             frames.removeAll { $0.id == "USLT" }
             frames.append(Frame(id: "USLT", data: Data([3]) + Data("eng".utf8) + Data([0]) + Data(lyrics.utf8)))
         }
+        if let compilation = request.isCompilation {
+            if compilation { replace("TCMP", with: text("TCMP", "1")) }
+            else { frames.removeAll { $0.id == "TCMP" } }
+        }
+        if let podcast = request.isPodcast {
+            if podcast { replace("PCST", with: Frame(id: "PCST", data: Data([0, 0, 0, 0]))) }
+            else { frames.removeAll { $0.id == "PCST" } }
+        }
+        if request.clearRating || request.rating == 0 {
+            frames.removeAll { $0.id == "POPM" }
+        } else if let stars = request.rating, (1...5).contains(stars) {
+            let existingPopm = frames.first { $0.id == "POPM" }.flatMap { ID3.popmInfo($0.data) }
+            let email = Data((existingPopm?.email ?? "").utf8)
+            let counter = (existingPopm?.counter.isEmpty == false) ? existingPopm!.counter : Data([0, 0, 0, 0])
+            let ratingByte = ID3.popmByte(forStars: stars)
+            replace("POPM", with: Frame(id: "POPM", data: email + Data([0, ratingByte]) + counter))
+        }
+
+        // Standard text frames
+        setText("TOPE", request.extendedChange(.originalArtist))
+        setText("TCOP", request.extendedChange(.copyright))
+        setText("TENC", request.extendedChange(.encodedBy))
+        setText("TMOO", request.extendedChange(.mood))
+        setText("TPE3", request.extendedChange(.conductor))
+        setText("TEXT", request.extendedChange(.lyricist))
+        setText("TOLY", request.extendedChange(.originalLyricist))
+        setText("TPUB", request.extendedChange(.label))
+        setText("TPE4", request.extendedChange(.remixedBy))
+        setText("TRSN", request.extendedChange(.radioStationName))
+        setText("TSRC", request.extendedChange(.isrc))
+        setText("TKEY", request.extendedChange(.initialKey))
+        setText("TIT1", request.extendedChange(.grouping))
+        setText("TIT3", request.extendedChange(.subtitle))
+        setText("TDRL", request.extendedChange(.releaseTime))
+        setText("TCAT", request.extendedChange(.podcastCategory))
+        setText("TDES", request.extendedChange(.podcastDescription))
+        setText("TGID", request.extendedChange(.podcastId))
+        setText("TSOT", request.extendedChange(.sortTitle))
+        setText("TSOP", request.extendedChange(.sortArtist))
+        setText("TSO2", request.extendedChange(.sortAlbumArtist))
+        setText("TSOA", request.extendedChange(.sortAlbum))
+        setText("TSOC", request.extendedChange(.sortComposer))
+
+        // Standard URL frames (raw ASCII/UTF-8 bytes, no encoding prefix)
+        func setURL(_ id: String, _ change: TagWriteRequest.TextChange) {
+            switch change {
+            case .keep: return
+            case .remove: frames.removeAll { $0.id == id }
+            case .set(let value): replace(id, with: Frame(id: id, data: Data(value.trimmed.utf8)))
+            }
+        }
+        setURL("WOAF", request.extendedChange(.audioFileWebpage))
+        setURL("WOAR", request.extendedChange(.artistWebpage))
+        setURL("WOAS", request.extendedChange(.audioSourceWebpage))
+        setURL("WORS", request.extendedChange(.radioStationWebpage))
+        setURL("WCOM", request.extendedChange(.buyCDWebpage))
+        setURL("WFED", request.extendedChange(.podcastUrl))
+
+        // WXXX (user-defined URL with empty description, preserving any named WXXX frames)
+        switch request.extendedChange(.url) {
+        case .keep: break
+        case .remove:
+            frames.removeAll { $0.id == "WXXX" && (ID3.wxxxPair($0.data)?.description.isEmpty ?? true) }
+        case .set(let value):
+            let newFrame = Frame(id: "WXXX", data: Data([0, 0]) + Data(value.trimmed.utf8))
+            if let index = frames.firstIndex(where: { $0.id == "WXXX" && (ID3.wxxxPair($0.data)?.description.isEmpty ?? true) }) {
+                frames.removeAll { $0.id == "WXXX" && (ID3.wxxxPair($0.data)?.description.isEmpty ?? true) }
+                frames.insert(newFrame, at: min(index, frames.count))
+            } else {
+                frames.append(newFrame)
+            }
+        }
+
+        // COMM (comment with empty description, preserving internal iTunes frames like iTunNORM)
+        switch request.extendedChange(.comment) {
+        case .keep: break
+        case .remove:
+            frames.removeAll {
+                $0.id == "COMM" && !(ID3.commentPair($0.data)?.description.lowercased().hasPrefix("itun") ?? false)
+            }
+        case .set(let value):
+            let newFrame = Frame(id: "COMM", data: Data([3]) + Data("eng".utf8) + Data([0]) + Data(value.trimmed.utf8))
+            let predicate: (Frame) -> Bool = {
+                $0.id == "COMM" && !(ID3.commentPair($0.data)?.description.lowercased().hasPrefix("itun") ?? false)
+            }
+            if let index = frames.firstIndex(where: predicate) {
+                frames.removeAll(where: predicate)
+                frames.insert(newFrame, at: min(index, frames.count))
+            } else {
+                frames.append(newFrame)
+            }
+        }
+
+        // TXXX user-defined frames matched by description
+        func setTXXX(_ description: String, _ change: TagWriteRequest.TextChange) {
+            guard change != .keep else { return }
+            let matches: (Frame) -> Bool = {
+                $0.id == "TXXX" && ID3.txxxPair($0.data)?.description.caseInsensitiveCompare(description) == .orderedSame
+            }
+            switch change {
+            case .keep: break
+            case .remove:
+                frames.removeAll(where: matches)
+            case .set(let value):
+                let newFrame = Frame(id: "TXXX", data: Data([3]) + Data(description.utf8) + Data([0]) + Data(value.trimmed.utf8))
+                if let index = frames.firstIndex(where: matches) {
+                    frames.removeAll(where: matches)
+                    frames.insert(newFrame, at: min(index, frames.count))
+                } else {
+                    frames.append(newFrame)
+                }
+            }
+        }
+        setTXXX("CATALOGNUMBER", request.extendedChange(.catalogNumber))
+        if request.clearMediaKind {
+            setTXXX("ITUNESMEDIATYPE", .remove)
+        } else if let kind = request.mediaKind {
+            setTXXX("ITUNESMEDIATYPE", .set(kind.displayName))
+        }
+        setTXXX("TVSHOW", request.extendedChange(.showTitle))
+        if request.clearSeasonNumber {
+            setTXXX("TVSEASON", .remove)
+        } else if let season = request.seasonNumber {
+            setTXXX("TVSEASON", .set(String(season)))
+        }
+        setTXXX("TVEPISODEID", request.extendedChange(.episodeId))
+        if request.clearEpisodeNumber {
+            setTXXX("TVEPISODE", .remove)
+        } else if let episode = request.episodeNumber {
+            setTXXX("TVEPISODE", .set(String(episode)))
+        }
+        setTXXX("SHOWSORT", request.extendedChange(.sortShow))
         if request.clearArtwork {
             frames.removeAll { $0.id == "APIC" }
         } else if let artwork = request.artwork {
@@ -556,7 +784,9 @@ enum MP4Writer {
         }
         setText("@nam", request.change(request.title, cleared: request.clearTitle))
         setText("@ART", request.change(request.artist, cleared: request.clearArtist))
+        setText("aART", request.change(request.albumArtist, cleared: request.clearAlbumArtist))
         setText("@alb", request.change(request.album, cleared: request.clearAlbum))
+        setText("@wrt", request.change(request.composer, cleared: request.clearComposer))
         if request.clearYear { set("@day", nil) } else if let date = request.dateValue { set("@day", item("@day", type: 1, Data(date.utf8))) }
         if request.clearGenre {
             set("@gen", nil)
@@ -565,24 +795,134 @@ enum MP4Writer {
             set("gnre", nil)
             set("@gen", item("@gen", type: 1, Data(genres.joined(separator: Genres.separator).utf8)))
         }
-        if let track = request.trackNumber {
-            // Keeps the total the file already has.
-            // The item's data atom: size, "data", type, locale, then [0, 0, track, total, 0, 0].
-            let old = items.first { $0.name == "trkn" }.map { body($0.box) }
-            let storedTotal = old.flatMap { $0.count >= 22 ? $0.uint16BE(20) : nil } ?? 0
-            let total = Int(storedTotal) >= track ? storedTotal : 0
-            let payload = Data([0, 0, UInt8(track >> 8 & 0xFF), UInt8(track & 0xFF), UInt8(total >> 8), UInt8(total & 0xFF), 0, 0])
-            set("trkn", item("trkn", type: 0, payload))
+        func updatePair(_ atomName: String, number: Int?, total: Int?, clearTotal: Bool, includeTrailingZeros: Bool) {
+            guard number != nil || total != nil || clearTotal else { return }
+            let old = items.first { $0.name == atomName }.map { body($0.box) }
+            let oldNum = old.flatMap { $0.count >= 20 ? Int($0.uint16BE(18)).nonZero : nil }
+            let oldTot = old.flatMap { $0.count >= 22 ? Int($0.uint16BE(20)).nonZero : nil }
+            let newNum = number ?? oldNum ?? 0
+            let newTot: Int
+            if clearTotal {
+                newTot = 0
+            } else if let total {
+                newTot = max(0, total)
+            } else if let number {
+                newTot = (oldTot ?? 0) >= number ? (oldTot ?? 0) : 0
+            } else {
+                newTot = oldTot ?? 0
+            }
+            if newNum == 0 && newTot == 0 {
+                set(atomName, nil)
+                return
+            }
+            var payload = Data([
+                0, 0,
+                UInt8((newNum >> 8) & 0xFF), UInt8(newNum & 0xFF),
+                UInt8((newTot >> 8) & 0xFF), UInt8(newTot & 0xFF),
+            ])
+            if includeTrailingZeros { payload += Data([0, 0]) }
+            set(atomName, item(atomName, type: 0, payload))
         }
+        updatePair("trkn", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal, includeTrailingZeros: true)
         if let bpm = request.bpm { set("tmpo", item("tmpo", type: 21, Data([UInt8(bpm >> 8 & 0xFF), UInt8(bpm & 0xFF)]))) }
-        if let disc = request.discNumber {
-            let old = items.first { $0.name == "disk" }.map { body($0.box) }
-            let storedTotal = old.flatMap { $0.count >= 22 ? $0.uint16BE(20) : nil } ?? 0
-            let total = Int(storedTotal) >= disc ? storedTotal : 0
-            let payload = Data([0, 0, UInt8(disc >> 8 & 0xFF), UInt8(disc & 0xFF), UInt8(total >> 8), UInt8(total & 0xFF)])
-            set("disk", item("disk", type: 0, payload))
+        updatePair("disk", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal, includeTrailingZeros: false)
+        if request.clearLyrics {
+            set("@lyr", nil)
+        } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
+            set("@lyr", item("@lyr", type: 1, Data(lyrics.utf8)))
         }
-        if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty { set("@lyr", item("@lyr", type: 1, Data(lyrics.utf8))) }
+        if let compilation = request.isCompilation {
+            set("cpil", item("cpil", type: 21, Data([compilation ? 1 : 0])))
+        }
+        if let podcast = request.isPodcast {
+            set("pcst", podcast ? item("pcst", type: 21, Data([1])) : nil)
+        }
+        if request.clearMediaKind {
+            set("stik", nil)
+        } else if let kind = request.mediaKind {
+            set("stik", item("stik", type: 21, Data([kind.stikCode])))
+        }
+        if request.clearSeasonNumber {
+            set("tvsn", nil)
+        } else if let season = request.seasonNumber {
+            set("tvsn", item("tvsn", type: 21, Data.be32(season)))
+        }
+        if request.clearEpisodeNumber {
+            set("tves", nil)
+        } else if let episode = request.episodeNumber {
+            set("tves", item("tves", type: 21, Data.be32(episode)))
+        }
+
+        // Standard text atoms
+        setText("@cmt", request.extendedChange(.comment))
+        setText("cprt", request.extendedChange(.copyright))
+        setText("@enc", request.extendedChange(.encodedBy))
+        setText("@grp", request.extendedChange(.grouping))
+        setText("catg", request.extendedChange(.podcastCategory))
+        setText("desc", request.extendedChange(.podcastDescription))
+        setText("egid", request.extendedChange(.podcastId))
+        setText("purl", request.extendedChange(.podcastUrl))
+        setText("tvsh", request.extendedChange(.showTitle))
+        setText("tven", request.extendedChange(.episodeId))
+        setText("sonm", request.extendedChange(.sortTitle))
+        setText("soar", request.extendedChange(.sortArtist))
+        setText("soaa", request.extendedChange(.sortAlbumArtist))
+        setText("soal", request.extendedChange(.sortAlbum))
+        setText("soco", request.extendedChange(.sortComposer))
+        setText("sosn", request.extendedChange(.sortShow))
+
+        // Freeform ----:com.apple.iTunes:<NAME> atoms (only touch matching names)
+        func setFreeform(_ fieldName: String, _ change: TagWriteRequest.TextChange, aliases: [String] = []) {
+            guard change != .keep else { return }
+            let targets = Set(([fieldName] + aliases).map { $0.uppercased() })
+            let predicate: ((name: String, box: Data)) -> Bool = { entry in
+                guard entry.name == "----", let parsed = MP4Tags.freeformItem(body(entry.box)) else { return false }
+                return targets.contains(parsed.name.uppercased())
+            }
+            switch change {
+            case .keep: break
+            case .remove:
+                items.removeAll(where: predicate)
+            case .set(let value):
+                let mean = box("mean", Data([0, 0, 0, 0]) + Data("com.apple.iTunes".utf8))
+                let nameAtom = box("name", Data([0, 0, 0, 0]) + Data(fieldName.utf8))
+                let dataAtom = box("data", Data.be32(1) + Data.be32(0) + Data(value.trimmed.utf8))
+                let fullBox = box("----", mean + nameAtom + dataAtom)
+                if let index = items.firstIndex(where: predicate) {
+                    items.removeAll(where: predicate)
+                    items.insert((name: "----", box: fullBox), at: min(index, items.count))
+                } else {
+                    items.append((name: "----", box: fullBox))
+                }
+            }
+        }
+        if request.clearRating || request.rating == 0 {
+            set("rate", nil)
+            setFreeform("RATING", .remove)
+        } else if let stars = request.rating, (1...5).contains(stars) {
+            set("rate", nil)
+            setFreeform("RATING", .set(String(stars * 20)))
+        }
+        setFreeform("MOOD", request.extendedChange(.mood))
+        setFreeform("ORIGARTIST", request.extendedChange(.originalArtist), aliases: ["ORIGINAL ARTIST"])
+        setFreeform("URL", request.extendedChange(.url))
+        setFreeform("CONDUCTOR", request.extendedChange(.conductor))
+        setFreeform("LYRICIST", request.extendedChange(.lyricist))
+        setFreeform("ORIGINALLYRICIST", request.extendedChange(.originalLyricist), aliases: ["ORIGINAL LYRICIST"])
+        setFreeform("LABEL", request.extendedChange(.label), aliases: ["PUBLISHER"])
+        setFreeform("REMIXEDBY", request.extendedChange(.remixedBy), aliases: ["REMIXER"])
+        setFreeform("RADIOSTATIONNAME", request.extendedChange(.radioStationName))
+        setFreeform("ISRC", request.extendedChange(.isrc))
+        setFreeform("CATALOGNUMBER", request.extendedChange(.catalogNumber))
+        setFreeform("INITIALKEY", request.extendedChange(.initialKey))
+        setFreeform("WWWAUDIOFILE", request.extendedChange(.audioFileWebpage))
+        setFreeform("WWWARTIST", request.extendedChange(.artistWebpage))
+        setFreeform("WWWAUDIOSOURCE", request.extendedChange(.audioSourceWebpage))
+        setFreeform("WWWRADIOSTATION", request.extendedChange(.radioStationWebpage))
+        setFreeform("WWWCOMMERCIALINFO", request.extendedChange(.buyCDWebpage))
+        setFreeform("SUBTITLE", request.extendedChange(.subtitle))
+        setFreeform("RELEASETIME", request.extendedChange(.releaseTime))
+
         if request.clearArtwork {
             set("covr", nil)
         } else if let artwork = request.artwork {
@@ -720,22 +1060,56 @@ enum FLACWriter {
             removed.formUnion(keys)
             if case .set(let value) = change { added.append("\(keys[0])=\(value.trimmed)") }
         }
-        func setNumber(_ key: String, _ number: Int, totalKeys: Set<String>) {
-            removed.insert(key)
-            var suffix = ""
+        func setPosition(_ key: String, number: Int?, total: Int?, clearTotal: Bool, totalKey: String, totalAliases: Set<String>) {
+            guard number != nil || total != nil || clearTotal else { return }
+            var oldNum: Int?
+            var oldInlineTotal: Int?
+            var oldSeparateTotal: Int?
             for comment in comments {
                 let pair = comment.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
                 guard pair.count == 2 else { continue }
                 let name = pair[0].uppercased()
-                if name == key, let raw = pair[1].split(separator: "/").dropFirst().first,
-                   let total = Int(raw), total >= number { suffix = "/\(total)" }
-                if totalKeys.contains(name), let total = Int(pair[1]), total < number { removed.insert(name) }
+                if name == key {
+                    let parts = pair[1].split(separator: "/", maxSplits: 1).map(String.init)
+                    oldNum = oldNum ?? TagReader.leadingNumber(parts.first)
+                    if parts.count > 1 { oldInlineTotal = oldInlineTotal ?? TagReader.leadingNumber(parts[1]) }
+                } else if totalAliases.contains(name) {
+                    oldSeparateTotal = oldSeparateTotal ?? TagReader.leadingNumber(String(pair[1]))
+                }
             }
-            added.append("\(key)=\(number)\(suffix)")
+            let newNum = number ?? oldNum
+            let existingTotal = oldInlineTotal ?? oldSeparateTotal
+            let newTot: Int?
+            if clearTotal {
+                newTot = nil
+                removed.formUnion(totalAliases)
+            } else if let total {
+                newTot = total > 0 ? total : nil
+                removed.formUnion(totalAliases)
+            } else if let number {
+                if let existing = existingTotal, existing >= number {
+                    newTot = existing
+                } else {
+                    newTot = nil
+                    removed.formUnion(totalAliases)
+                }
+            } else {
+                newTot = existingTotal
+            }
+            removed.insert(key)
+            if let newNum {
+                let suffix = (oldInlineTotal != nil || total != nil) && newTot != nil ? "/\(newTot!)" : ""
+                added.append("\(key)=\(newNum)\(suffix)")
+            }
+            if let newTot, total != nil {
+                added.append("\(totalKey)=\(newTot)")
+            }
         }
         setText(["TITLE"], request.change(request.title, cleared: request.clearTitle))
         setText(["ARTIST"], request.change(request.artist, cleared: request.clearArtist))
+        setText(["ALBUMARTIST", "ALBUM ARTIST", "ALBUM_ARTIST"], request.change(request.albumArtist, cleared: request.clearAlbumArtist))
         setText(["ALBUM"], request.change(request.album, cleared: request.clearAlbum))
+        setText(["COMPOSER"], request.change(request.composer, cleared: request.clearComposer))
         if request.clearYear {
             removed.formUnion(["DATE", "YEAR", "ORIGINALDATE"])
         } else if let date = request.dateValue {
@@ -748,20 +1122,86 @@ enum FLACWriter {
             removed.insert("GENRE")
             added += genres.map { "GENRE=\($0)" }
         }
-        if let track = request.trackNumber {
-            setNumber("TRACKNUMBER", track, totalKeys: ["TRACKTOTAL", "TOTALTRACKS"])
-        }
-        if let disc = request.discNumber {
-            setNumber("DISCNUMBER", disc, totalKeys: ["DISCTOTAL", "TOTALDISCS"])
-        }
+        setPosition("TRACKNUMBER", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal, totalKey: "TRACKTOTAL", totalAliases: ["TRACKTOTAL", "TOTALTRACKS"])
+        setPosition("DISCNUMBER", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal, totalKey: "DISCTOTAL", totalAliases: ["DISCTOTAL", "TOTALDISCS"])
         if let bpm = request.bpm {
             removed.formUnion(["BPM", "TEMPO"])
             added.append("BPM=\(bpm)")
         }
-        if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
+        if request.clearLyrics {
+            removed.formUnion(["LYRICS", "UNSYNCEDLYRICS"])
+        } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
             removed.formUnion(["LYRICS", "UNSYNCEDLYRICS"])
             added.append("LYRICS=\(lyrics)")
         }
+        if let compilation = request.isCompilation {
+            removed.insert("COMPILATION")
+            if compilation { added.append("COMPILATION=1") }
+        }
+        if let podcast = request.isPodcast {
+            removed.insert("PODCAST")
+            if podcast { added.append("PODCAST=1") }
+        }
+        if request.clearRating || request.rating == 0 {
+            removed.insert("RATING")
+        } else if let stars = request.rating, (1...5).contains(stars) {
+            removed.insert("RATING")
+            added.append("RATING=\(stars * 20)")
+        }
+        if request.clearMediaKind {
+            removed.formUnion(["MEDIAKIND", "ITUNESMEDIATYPE"])
+        } else if let kind = request.mediaKind {
+            removed.formUnion(["MEDIAKIND", "ITUNESMEDIATYPE"])
+            added.append("MEDIAKIND=\(kind.displayName)")
+        }
+        if request.clearSeasonNumber {
+            removed.insert("TVSEASON")
+        } else if let season = request.seasonNumber {
+            removed.insert("TVSEASON")
+            added.append("TVSEASON=\(season)")
+        }
+        if request.clearEpisodeNumber {
+            removed.insert("TVEPISODE")
+        } else if let episode = request.episodeNumber {
+            removed.insert("TVEPISODE")
+            added.append("TVEPISODE=\(episode)")
+        }
+
+        setText(["COMMENT"], request.extendedChange(.comment))
+        setText(["ORIGINALARTIST", "ORIGARTIST"], request.extendedChange(.originalArtist))
+        setText(["COPYRIGHT"], request.extendedChange(.copyright))
+        setText(["URL", "WEBSITE"], request.extendedChange(.url))
+        setText(["ENCODEDBY", "ENCODED-BY"], request.extendedChange(.encodedBy))
+        setText(["MOOD"], request.extendedChange(.mood))
+        setText(["CONDUCTOR"], request.extendedChange(.conductor))
+        setText(["LYRICIST"], request.extendedChange(.lyricist))
+        setText(["ORIGINALLYRICIST"], request.extendedChange(.originalLyricist))
+        setText(["LABEL", "ORGANIZATION"], request.extendedChange(.label))
+        setText(["REMIXER", "REMIXEDBY"], request.extendedChange(.remixedBy))
+        setText(["RADIOSTATIONNAME"], request.extendedChange(.radioStationName))
+        setText(["ISRC"], request.extendedChange(.isrc))
+        setText(["CATALOGNUMBER"], request.extendedChange(.catalogNumber))
+        setText(["INITIALKEY"], request.extendedChange(.initialKey))
+        setText(["WWWAUDIOFILE"], request.extendedChange(.audioFileWebpage))
+        setText(["WWWARTIST"], request.extendedChange(.artistWebpage))
+        setText(["WWWAUDIOSOURCE"], request.extendedChange(.audioSourceWebpage))
+        setText(["WWWRADIOSTATION"], request.extendedChange(.radioStationWebpage))
+        setText(["WWWCOMMERCIALINFO"], request.extendedChange(.buyCDWebpage))
+        setText(["GROUPING"], request.extendedChange(.grouping))
+        setText(["SUBTITLE"], request.extendedChange(.subtitle))
+        setText(["RELEASETIME"], request.extendedChange(.releaseTime))
+        setText(["PODCASTCATEGORY"], request.extendedChange(.podcastCategory))
+        setText(["PODCASTDESC", "PODCASTDESCRIPTION"], request.extendedChange(.podcastDescription))
+        setText(["PODCASTID"], request.extendedChange(.podcastId))
+        setText(["PODCASTURL"], request.extendedChange(.podcastUrl))
+        setText(["TVSHOW"], request.extendedChange(.showTitle))
+        setText(["TVEPISODEID"], request.extendedChange(.episodeId))
+        setText(["TITLESORT"], request.extendedChange(.sortTitle))
+        setText(["ARTISTSORT"], request.extendedChange(.sortArtist))
+        setText(["ALBUMARTISTSORT"], request.extendedChange(.sortAlbumArtist))
+        setText(["ALBUMSORT"], request.extendedChange(.sortAlbum))
+        setText(["COMPOSERSORT"], request.extendedChange(.sortComposer))
+        setText(["SHOWSORT"], request.extendedChange(.sortShow))
         if request.clearArtwork || request.artwork != nil { removed.insert("METADATA_BLOCK_PICTURE") }
         let kept = comments.filter { comment in
             let key = comment.split(separator: "=", maxSplits: 1).first.map { $0.uppercased() } ?? ""
@@ -862,6 +1302,9 @@ enum RIFFWriter {
         request.year = tags.year
         request.genre = tags.genres.isEmpty ? nil : tags.genres.joined(separator: "; ")
         request.trackNumber = tags.trackNumber
+        for key in [ExtendedTagKey.comment, .copyright, .encodedBy, .label, .isrc] {
+            if let value = tags.extended[key] { request.extended[key] = value }
+        }
         return request.hasChanges ? ID3Writer.apply(request, to: []) : []
     }
 
@@ -883,6 +1326,11 @@ enum RIFFWriter {
         let genres = request.clearGenre ? nil : (request.genres ?? (tags.genres.isEmpty ? nil : tags.genres))
         fields.append(("IGNR", genres?.joined(separator: "; ")))
         fields.append(("ITRK", (request.trackNumber ?? tags.trackNumber).map(String.init)))
+        fields.append(("ICMT", text(request.extendedChange(.comment), tags.extended[.comment])))
+        fields.append(("ICOP", text(request.extendedChange(.copyright), tags.extended[.copyright])))
+        fields.append(("IENG", text(request.extendedChange(.encodedBy), tags.extended[.encodedBy])))
+        fields.append(("IPUB", text(request.extendedChange(.label), tags.extended[.label])))
+        fields.append(("ISRC", text(request.extendedChange(.isrc), tags.extended[.isrc])))
         var data = Data()
         for (id, value) in fields {
             guard let value, !value.isEmpty else { continue }

@@ -237,7 +237,7 @@ struct TrackRow: View {
             HStack(spacing: Spacing.md) {
                 SongArtworkView(url: artworkURL ?? song.url, maxPixels: 144)
                     .frame(width: 58, height: 58)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(song.title)
                         .font(.system(size: 16, weight: .semibold))
@@ -273,7 +273,7 @@ struct TrackRow: View {
         } else {
             SongArtworkView(url: artworkURL ?? song.url, maxPixels: 144)
                 .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         }
     }
 }

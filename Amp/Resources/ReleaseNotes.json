@@ -1,6 +1,10 @@
 {
   "new": [
     {
+      "symbol": "slider.horizontal.3",
+      "text": "Expanded Edit Tags into a 5-tab AudioShell-style editor (General, Lyrics tools, Additional, More Additional, and Sorting) with Track/Disc totals, Rating, Mood, Comment, Composer, Credits, ISRC, Catalog, Webpages, Podcast/TV fields, and Sort tags across MP3, M4A, FLAC, WAV, and AIFF."
+    },
+    {
       "symbol": "sparkles",
       "text": "Added Frosted artwork 6x6 seam-matched mesh backdrop (top & bottom)."
     },
@@ -26,6 +30,14 @@
     }
   ],
   "fixes": [
+    {
+      "symbol": "rectangle.bottomhalf.inset.filled",
+      "text": "Added bottom MiniPlayer clearance on Sound Capsule, Wi-Fi Transfer, Fix Tags, Artwork Fetcher, Artwork Upgrade, and Transition Studio so bottom content is never covered."
+    },
+    {
+      "symbol": "sparkles.rectangle.stack",
+      "text": "Unified UI & animations across Playlists, Settings search, Visualizer controls, sheet themes, cover corner radii, Sleep Timer swipe-down dismiss, Expanded Lyrics drag tracking, and Reduce Motion."
+    },
     {
       "symbol": "shuffle",
       "text": "Active Shuffle, Repeat, and secondary player toggles now highlight purely in crisp white without the circular background disc, matching the Favorite star."
