@@ -33,7 +33,7 @@ final class TransferNetworkTests: XCTestCase {
         XCTAssertNotEqual(port, 0)
         let page = try await request(port: port, path: "/")
         XCTAssertEqual(page.status, 200)
-        XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("amp Wi-Fi Transfer"))
+        XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("amp · Wi-Fi Transfer"))
 
         let pair = try await request(port: port, path: "/api/pair", method: "POST", headers: [
             TransferRouter.clientHeader: "1", TransferRouter.codeHeader: session.pairingCode,

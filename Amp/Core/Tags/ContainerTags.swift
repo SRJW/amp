@@ -151,10 +151,11 @@ enum MP4Tags {
     /// The payload of the first "data" atom inside an ilst item (after its type and locale).
     private static func dataPayload(_ item: Data) -> Data? {
         var offset = 0
-        while offset + 16 <= item.count {
+        while offset + 8 <= item.count {
             let size = Int(item.uint32BE(offset))
-            guard size >= 16, offset + size <= item.count else { return nil }
+            guard size >= 8, offset + size <= item.count else { return nil }
             if item.ascii(offset + 4, 4) == "data" {
+                guard size >= 16 else { return nil }
                 return item.slice(offset + 16, size - 16)
             }
             offset += size

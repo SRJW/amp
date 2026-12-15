@@ -21,8 +21,8 @@ final class ArtworkUpgradeTests: XCTestCase {
     }
 
     func testSearchDoesNotOfferAnUpgradeThatTheSaveLimitWouldUndo() {
-        let original = ArtworkImageFacts(width: 1400, height: 1400, digest: "old")
-        let candidate = ArtworkImageFacts(width: 3000, height: 3000, digest: "new")
+        let original = ArtworkImageFacts(width: 2800, height: 2800, digest: "old")
+        let candidate = ArtworkImageFacts(width: 6000, height: 6000, digest: "new")
         XCTAssertFalse(ArtworkUpgradeMatch.isLarger(candidate, than: original))
         XCTAssertFalse(ArtworkUpgradeMatch.isLarger(ArtworkImageFacts(width: 600, height: 1000, digest: "crop"),
                                                   than: ArtworkImageFacts(width: 100, height: 100, digest: "old")))

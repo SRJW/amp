@@ -131,8 +131,8 @@ final class LibraryCategoryTests: XCTestCase {
         XCTAssertEqual(SongAlphabet.indexAnchors([s1, s2, s3], title: \.title), ["#": 0, "A": 1, "Z": 2])
 
         let album = Album(id: negAlbumId, title: "departure", artist: "fat jon", artistId: negArtistId, songCount: 2, year: 2004)
-        let dedupURL = LibraryStore.thumbnailURL(for: s2, albumsById: [negAlbumId: album], albumCoverSong: [negAlbumId: s1])
-        XCTAssertEqual(dedupURL, s1.url, "Negative FNV-1a album IDs must still deduplicate list thumbnails")
+        let trackURL = LibraryStore.thumbnailURL(for: s2, albumsById: [negAlbumId: album], albumCoverSong: [negAlbumId: s1])
+        XCTAssertEqual(trackURL, s2.url, "Each track must use its own artwork URL so album lists match MiniPlayer and Now Playing")
 
         let actions = SongActions(
             toggleFavorite: { _ in },

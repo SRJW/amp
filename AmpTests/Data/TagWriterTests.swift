@@ -200,7 +200,7 @@ final class TagWriterTests: XCTestCase {
         var request = TagWriteRequest()
         request.title = "x"
         XCTAssertThrowsError(try TagWriter.write(request, to: url)) { error in
-            XCTAssertEqual(error as? TagWriteError, .unsupportedFormat("wav"))
+            XCTAssertEqual(error as? TagWriteError, .unsupportedFormat("wav (not a RIFF/WAVE file)"))
         }
         XCTAssertThrowsError(try TagWriter.write(TagWriteRequest(), to: url)) { error in
             XCTAssertEqual(error as? TagWriteError, .nothingToWrite)

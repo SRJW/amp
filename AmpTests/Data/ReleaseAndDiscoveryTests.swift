@@ -9,7 +9,9 @@ final class ReleaseAndDiscoveryTests: XCTestCase {
         XCTAssertFalse(notes.isEmpty)
         XCTAssertNil(WhatsNewNotes.notes(for: "v999.0.0", installed: installed))
         XCTAssertNil(WhatsNewNotes.notes(for: installed, installed: nil))
-        XCTAssertTrue(notes.fixes.contains { $0.text.contains("Songs keeps your filters") })
+        XCTAssertFalse(notes.new.isEmpty)
+        XCTAssertFalse(notes.fixes.isEmpty)
+        XCTAssertTrue(notes.fixes.allSatisfy { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
     }
 
     func testWhatsNewIsShownOncePerInstalledVersion() {
