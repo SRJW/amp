@@ -47,7 +47,7 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.04, 0.36, t)
+        smoothstep(0.00, 0.14, t)
     }
 
     static func contentFade(_ t: CGFloat) -> CGFloat {
@@ -55,7 +55,7 @@ enum PlayerDockMotion {
     }
 
     static func miniPillFade(_ t: CGFloat) -> CGFloat {
-        1 - smoothstep(0.06, 0.30, t)
+        1 - smoothstep(0.00, 0.08, t)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
@@ -110,7 +110,8 @@ struct DockFrame: Equatable {
 
     func artworkRect(open: CGRect) -> CGRect {
         guard docks, let mini else { return open }
-        return PlayerDockMotion.rect(open: open, mini: mini.rect, t: t, travel: travel)
+        let p = pow(PlayerDockMotion.clamp(t, 0, 1), 1.20)
+        return PlayerDockMotion.rect(open: open, mini: mini.rect, t: p, travel: travel)
     }
 
     func artworkCorner(openCorner: CGFloat = 0) -> CGFloat {
@@ -298,7 +299,7 @@ final class PlayerDock {
     private func refreshFlags() {
         let calm = reduceMotionProvider()
         let moving = isPresented && fraction < 1 && !calm && miniArt != nil
-        let covers = isPresented && attached && !calm && fraction > 0
+        let covers = isPresented && !calm && (attached || fraction > 0)
         if moving != isMoving { isMoving = moving }
         if covers != coversMiniArt { coversMiniArt = covers }
     }

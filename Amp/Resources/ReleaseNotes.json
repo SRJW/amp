@@ -32,7 +32,7 @@
     },
     {
       "symbol": "bolt.fill",
-      "text": "Silky 120Hz Pill-to-Canvas player transition: 1:1 interactive swipe-up from MiniPlayer and pull-down anywhere in Play Now, continuous velocity handoff, seamless glass crossfade, and isolated layer rendering."
+      "text": "Silky 120Hz Pill-to-Canvas transition: eliminated double-cover ghost frames and translucent mid-flight cards, added 1:1 swipe-up from MiniPlayer and pull-down anywhere in Play Now."
     },
     {
       "symbol": "photo.on.rectangle",

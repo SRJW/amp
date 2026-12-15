@@ -115,11 +115,12 @@ struct PlayerForegroundMotion: ViewModifier {
     let drag: PlayerDragState
     var externallyFaded = false
     @Environment(\.playerReduceMotion) private var reduceMotion
+    @Environment(\.playerArtworkInFlight) private var parentInFlight
 
     func body(content: Content) -> some View {
         content
             .environment(\.playerCoverProgress, drag.progress)
-            .environment(\.playerArtworkInFlight, drag.isMoving && drag.isReady && !reduceMotion)
+            .environment(\.playerArtworkInFlight, parentInFlight || (drag.isMoving && drag.isReady && !reduceMotion))
             .coordinateSpace(name: PlayerArtworkSpace.expanded)
             .opacity(!externallyFaded && reduceMotion ? Double(drag.progress) : 1)
     }
