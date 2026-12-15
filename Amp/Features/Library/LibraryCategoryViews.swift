@@ -184,27 +184,39 @@ struct FolderHierarchyView: View {
                     if !directSongs.isEmpty {
                         VStack(spacing: 0) {
                             ForEach(Array(directSongs.enumerated()), id: \.element.id) { index, song in
-                                TrackRow(
-                                    song: song,
-                                    thumbnailURL: library.listThumbnailURL(for: song),
-                                    playing: player.currentSongID == song.id,
-                                    selected: selecting ? selected.contains(song.id) : nil,
-                                    showsFileDetails: true,
-                                    tap: {
-                                        if selecting {
+                                HStack(spacing: 0) {
+                                    if selecting {
+                                        Button {
                                             if selected.contains(song.id) { selected.remove(song.id) } else { selected.insert(song.id) }
-                                        } else {
-                                            if player.currentSongID != song.id {
-                                                actions.play(directSongs, startIndex: index, origin: nil, source: .library)
-                                            } else if !player.state.isPlaying {
-                                                player.play()
-                                            }
-                                            router.openPlayer()
+                                        } label: {
+                                            Image(systemName: selected.contains(song.id) ? "checkmark.circle.fill" : "circle")
+                                                .font(.title3)
+                                                .foregroundStyle(selected.contains(song.id) ? palette.primary : palette.onSurfaceVariant)
+                                                .padding(.leading, Spacing.gutter)
                                         }
-                                    },
-                                    actions: actionsMap
-                                )
-                                Divider().padding(.leading, Spacing.gutter + ArtworkSize.row + Spacing.md)
+                                        .buttonStyle(.plain)
+                                    }
+                                    TrackRow(
+                                        song: song,
+                                        isCurrent: player.currentSongID == song.id,
+                                        showsFileDetails: true,
+                                        showsDivider: true,
+                                        artworkURL: library.listThumbnailURL(for: song),
+                                        actions: actionsMap,
+                                        onTap: {
+                                            if selecting {
+                                                if selected.contains(song.id) { selected.remove(song.id) } else { selected.insert(song.id) }
+                                            } else {
+                                                if player.currentSongID != song.id {
+                                                    actions.play(directSongs, startIndex: index, origin: nil, source: .library)
+                                                } else if !player.state.isPlaying {
+                                                    player.play()
+                                                }
+                                                router.openPlayer()
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -422,7 +434,7 @@ struct LibraryBookmarksView: View {
                     } label: {
                         HStack(spacing: Spacing.md) {
                             SongArtworkView(song: item.song, maxPixels: 96)
-                                .frame(width: ArtworkSize.row, height: ArtworkSize.row)
+                                .frame(width: ArtworkSize.list, height: ArtworkSize.list)
                                 .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.song.title)
