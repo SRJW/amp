@@ -1030,7 +1030,6 @@ struct ExpandedLyrics: View {
             : (artworkControls?.buttonIcon ?? (themedControls ? palette.onFilledButton : .white)))
         let scale = PlayerControlPreferences.clamped(buttonScale)
         let controlSize = 44 * min(max(scale, 0.85), 1.15)
-        let topButtonSize: CGFloat = 38
         let playIntent = state.isPlaying || state.status == .buffering
         let dismissProgress = min(max(dragOffset / 240.0, 0.0), 1.0)
         let contentOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - dismissProgress * 1.35)
@@ -1154,32 +1153,6 @@ struct ExpandedLyrics: View {
                         }
                     }
 
-                    // Top-right cover control: translation toggle styled after Now Playing controls.
-                    HStack {
-                        Spacer()
-                        Button {
-                            settings.lyricsTranslationEnabled.toggle()
-                        } label: {
-                            Text("文A")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(iconColor.opacity(settings.lyricsTranslationEnabled ? 1.0 : 0.84))
-                                .frame(width: topButtonSize, height: topButtonSize)
-                                .background { if !glassButtons { Circle().fill(circleFill) } }
-                                .overlay {
-                                    if settings.lyricsTranslationEnabled {
-                                        Circle()
-                                            .strokeBorder(iconColor.opacity(0.55), lineWidth: 1.25)
-                                    }
-                                }
-                                .glassIf(glassButtons, in: Circle(), interactive: true)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(PlayerTransportPressStyle(reduceMotion: reduceMotion))
-                        .accessibilityLabel(L("Translate lyrics"))
-                    }
-                    .padding(.top, 8)
-                    .padding(.trailing, 20)
-
                     // Bottom bar: Artist/Title options menu on bottom-left + PlayNow-styled vertical controls on bottom-right.
                     VStack {
                         Spacer()
@@ -1207,6 +1180,21 @@ struct ExpandedLyrics: View {
                             }
 
                             VStack(spacing: 10) {
+                                Button {
+                                    settings.lyricsTranslationEnabled.toggle()
+                                } label: {
+                                    Text("文A")
+                                        .font(.system(size: controlSize * 0.34, weight: .bold))
+                                        .foregroundStyle(iconColor.opacity(settings.lyricsTranslationEnabled ? 1.0 : 0.45))
+                                        .frame(width: controlSize, height: controlSize)
+                                        .background { if !glassButtons { Circle().fill(circleFill) } }
+                                        .glassIf(glassButtons, in: Circle(), interactive: true)
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(PlayerTransportPressStyle(reduceMotion: reduceMotion))
+                                .animation(.easeInOut(duration: 0.2), value: settings.lyricsTranslationEnabled)
+                                .accessibilityLabel(L("Translate lyrics"))
+
                                 if let song = liveSong {
                                     ExpandedLyricsFavoriteButton(
                                         songID: song.id,
