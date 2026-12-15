@@ -32,7 +32,7 @@
     },
     {
       "symbol": "bolt.fill",
-      "text": "Silky 120Hz Pill-to-Canvas transition: eliminated double-cover ghost frames and translucent mid-flight cards, added 1:1 swipe-up from MiniPlayer and pull-down anywhere in Play Now."
+      "text": "Silky 120Hz Pill-to-Canvas transition: eliminated double-cover ghost frames, translucent mid-flight cards, and late blur pop with sharp flight + final-stretch edge feathering."
     },
     {
       "symbol": "photo.on.rectangle",

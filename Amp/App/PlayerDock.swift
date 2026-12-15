@@ -58,6 +58,10 @@ enum PlayerDockMotion {
         1 - smoothstep(0.00, 0.08, t)
     }
 
+    static func featherDissolve(_ t: CGFloat) -> CGFloat {
+        smoothstep(0.72, 0.95, t)
+    }
+
     static func pullRelease(offset: CGFloat, travel: CGFloat,
                             releaseVelocity: CGFloat, averageVelocity: CGFloat) -> (closes: Bool, velocity: CGFloat) {
         let speed = abs(releaseVelocity) >= abs(averageVelocity) ? releaseVelocity : averageVelocity
@@ -94,6 +98,7 @@ struct DockFrame: Equatable {
     var stageOffset: CGFloat { 0 }
     var fade: Double { Double(PlayerDockMotion.fade(t)) }
     var contentFade: Double { Double(PlayerDockMotion.contentFade(t)) }
+    var featherDissolve: CGFloat { PlayerDockMotion.featherDissolve(t) }
     var controlsOffsetY: CGFloat { PlayerDockMotion.clamp(1 - t, 0, 1) * PlayerDockMotion.controlsSlide }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
 
@@ -117,7 +122,8 @@ struct DockFrame: Equatable {
     func artworkCorner(openCorner: CGFloat = 0) -> CGFloat {
         guard docks, let mini else { return openCorner }
         let cornerTarget = openCorner == 0 ? PlayerDockMotion.cardCorner * (1 - t) : openCorner
-        return mini.corner * (1 - t) + cornerTarget * t
+        let base = mini.corner * (1 - t) + cornerTarget * t
+        return openCorner == 0 ? base * (1 - featherDissolve) : base
     }
 }
 
@@ -374,7 +380,8 @@ struct PlayerDockCover: View {
             fadeStart: CGFloat(appearance.fadeStart),
             frosted: appearance.gradientStyle == .frostedArtwork
         )
-        let dissolve = frame.t
+        let dissolve = frame.featherDissolve
+        let shadowAlpha = Double(1 - PlayerDockMotion.smoothstep(0.0, 0.35, frame.t))
         Group {
             if let image, imagePath == song.url.path {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -392,7 +399,7 @@ struct PlayerDockCover: View {
                 Color.white.opacity(Double(1 - dissolve))
             }
         }
-        .shadow(color: .black.opacity(0.20 * Double(1 - dissolve)), radius: 6 * (1 - dissolve), y: 2 * (1 - dissolve))
+        .shadow(color: .black.opacity(0.20 * shadowAlpha), radius: 6 * shadowAlpha, y: 2 * shadowAlpha)
         .position(x: rect.midX, y: rect.midY)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

@@ -122,7 +122,9 @@ struct RootView: View {
                 .onChange(of: player.state.currentSong?.url, initial: true) { _, url in
                     if let url {
                         Task.detached(priority: .userInitiated) {
-                            _ = await ArtworkLoader.shared.image(for: url, maxPixels: 800)
+                            async let artwork = ArtworkLoader.shared.image(for: url, maxPixels: 800)
+                            async let palette = LyricsPaletteCache.shared.palette(for: url)
+                            _ = await (artwork, palette)
                         }
                     }
                     guard !dock.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }

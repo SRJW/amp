@@ -61,7 +61,7 @@ struct ReferencePlayerBackdrop: View {
             } else if let cachedImage = ArtworkLoader.shared.cachedImage(
                 for: url,
                 maxPixels: 1600,
-                fallbackSizes: [600, 500, 320, 150, 144, 120]
+                fallbackSizes: [800, 600, 500, 320, 150, 144, 120]
             ) {
                 let dominantARGB = LyricsPaletteCache.shared.cachedPalette(for: url)?.artworkDominant
                     ?? LyricsPalette.fallback.artworkDominant
