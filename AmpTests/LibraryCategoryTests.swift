@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Amp
@@ -220,5 +221,40 @@ final class LibraryCategoryTests: XCTestCase {
 
         let reloaded = StreamsStore(store: JSONStore<[AudioStream]>(name: "streams.json", debounce: .milliseconds(10), folder: dir))
         XCTAssertEqual(reloaded.streams.map(\.name), ["Lofi Beats"])
+    }
+
+    @MainActor func testSelectableSearchFieldKeepsSingleLineHeightAndSelectsQueryOnFocus() async throws {
+        var text = "age"
+        var focused = false
+        let view = SelectableSearchTextField(
+            text: .init(get: { text }, set: { text = $0 }),
+            prompt: "Search",
+            identifier: "testSearch",
+            isFocused: focused,
+            onFocusChange: { focused = $0 },
+            onSubmit: {}
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        let host = UIHostingController(rootView: EmptyView())
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+
+        let field = UITextField(frame: CGRect(x: 0, y: 0, width: 260, height: 30))
+        field.font = .preferredFont(forTextStyle: .body)
+        field.text = "age"
+        field.setContentHuggingPriority(.required, for: .vertical)
+        host.view.addSubview(field)
+
+        let compact = SelectableSearchTextField.measuredSize(for: .init(width: 260, height: nil)) { field.sizeThatFits($0) }
+        XCTAssertLessThan(compact.height, 48)
+        let infiniteProposal = SelectableSearchTextField.measuredSize(for: .init(width: .infinity, height: .infinity)) { field.sizeThatFits($0) }
+        XCTAssertLessThan(infiniteProposal.height, 48)
+
+        let coordinator = SelectableSearchTextField.Coordinator(view)
+        field.delegate = coordinator
+        field.becomeFirstResponder()
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(focused)
+        XCTAssertEqual(field.selectedTextRange.flatMap { field.text(in: $0) }, "age")
     }
 }

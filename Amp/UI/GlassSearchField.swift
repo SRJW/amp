@@ -42,7 +42,7 @@ struct GlassSearchField: View {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: text.isEmpty)
-                .padding(.horizontal, Spacing.md).frame(minHeight: 48)
+                .padding(.horizontal, Spacing.md).frame(height: 48)
                 .glassCapsule(enabled: settings.glassEnabled, interactive: true)
                 .modifier(SearchFieldMorph(namespace: reduceMotion ? nil : morphNamespace))
                 Button { SearchHistoryStore.shared.remember(text, in: historyScope); focused = false; close() } label: {
@@ -65,7 +65,7 @@ struct GlassSearchField: View {
     }
 }
 
-private struct SelectableSearchTextField: UIViewRepresentable {
+struct SelectableSearchTextField: UIViewRepresentable {
     @Binding var text: String
     let prompt: String
     let identifier: String
@@ -80,6 +80,7 @@ private struct SelectableSearchTextField: UIViewRepresentable {
         field.delegate = context.coordinator
         field.placeholder = prompt
         field.text = text
+        field.textColor = .label
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
@@ -90,8 +91,21 @@ private struct SelectableSearchTextField: UIViewRepresentable {
         field.accessibilityIdentifier = identifier
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        field.setContentCompressionResistancePriority(.required, for: .vertical)
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return field
+    }
+
+    static func measuredSize(for proposal: ProposedViewSize, fitting sizeThatFits: (CGSize) -> CGSize) -> CGSize {
+        let finiteWidth = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let intrinsic = sizeThatFits(CGSize(width: finiteWidth ?? 10_000, height: .greatestFiniteMagnitude))
+        let resolvedWidth = proposal.width ?? max(intrinsic.width, 40)
+        return CGSize(width: max(resolvedWidth, 40), height: max(ceil(intrinsic.height), 22))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        Self.measuredSize(for: proposal) { uiView.sizeThatFits($0) }
     }
 
     func updateUIView(_ field: UITextField, context: Context) {
@@ -130,9 +144,8 @@ private struct SelectableSearchTextField: UIViewRepresentable {
         func textFieldDidBeginEditing(_ textField: UITextField) {
             parent.onFocusChange(true)
             DispatchQueue.main.async {
-                if textField.isFirstResponder, let current = textField.text, !current.isEmpty {
-                    textField.selectAll(nil)
-                }
+                guard textField.isFirstResponder, let current = textField.text, !current.isEmpty else { return }
+                textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
             }
         }
 
