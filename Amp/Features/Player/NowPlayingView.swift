@@ -562,19 +562,12 @@ struct NowPlayingView: View {
         return Button {
             showsSleepTimer = true
         } label: {
-            ZStack {
-                if active || showsSleepTimer {
-                    Circle()
-                        .fill(playerInk.opacity(0.16))
-                        .frame(width: 40, height: 40)
-                }
-                Image(systemName: active ? "moon.zzz.fill" : "moon.zzz")
-                    .resizable().scaledToFit()
-                    .frame(width: iconWidth, height: iconWidth)
-                    .foregroundStyle(playerInk.opacity(active || showsSleepTimer ? 1 : PlayerLayoutMetrics.idleOpacity))
-            }
-            .frame(width: 48, height: 48)
-            .contentShape(Rectangle())
+            Image(systemName: active ? "moon.zzz.fill" : "moon.zzz")
+                .resizable().scaledToFit()
+                .frame(width: iconWidth, height: iconWidth)
+                .foregroundStyle(playerInk.opacity(active || showsSleepTimer ? 1 : PlayerLayoutMetrics.idleOpacity))
+                .frame(width: 48, height: 48)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(L("Sleep timer"))
@@ -785,14 +778,13 @@ private struct PlayerFavoriteButton: View {
     }
 }
 
-/// A toggle in the controls (shuffle, repeat): its icon dimmed when off, on a soft disc when on.
+/// A toggle in the controls (shuffle, repeat): dimmed when off, highlighted in full ink when on.
 private struct ToggleIcon: View {
     let systemImage: String
     let active: Bool
     let iconWidth: CGFloat
     let action: () -> Void
     @Environment(\.playerForegroundInk) private var playerInk
-    @Environment(\.palette) private var palette
 
     var body: some View {
         Button(action: action) {
@@ -801,7 +793,6 @@ private struct ToggleIcon: View {
                 .font(.system(size: 25, weight: .black))
                 .foregroundStyle(playerInk.opacity(active ? 1 : PlayerLayoutMetrics.idleOpacity))
                 .frame(width: 48, height: 48)
-                .background(Circle().fill(palette.primary.opacity(active ? 0.18 : 0)))
                 .contentShape(Circle())
         }
         .animation(.easeInOut(duration: 0.2), value: active)
