@@ -5,6 +5,9 @@ import UIKit
 struct AllSongsView: View {
     var folderPath: String? = nil
     var category: LibraryCategory = .songs
+    var genreFilter: String? = nil
+    var yearFilter: Int? = nil
+    var composerFilter: String? = nil
     @Environment(LibraryStore.self) private var library
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
@@ -33,14 +36,23 @@ struct AllSongsView: View {
     @State private var scrollHandle = NativeScrollHandle()
     @FocusState private var searchFocused: Bool
 
-    init(folderPath: String? = nil, category: LibraryCategory = .songs) {
+    init(folderPath: String? = nil, category: LibraryCategory = .songs,
+         genreFilter: String? = nil, yearFilter: Int? = nil, composerFilter: String? = nil) {
         self.folderPath = folderPath
         self.category = category
+        self.genreFilter = genreFilter
+        self.yearFilter = yearFilter
+        self.composerFilter = composerFilter
         let key = category == .songs ? "library.songs.sort" : "library.\(category.rawValue).sort"
         _sort = AppStorage(wrappedValue: category.defaultSort.rawValue, key)
         // Filters belong to a collection, not to a temporary navigation view.
-        // Folder keys are isolated so a filter cannot silently affect another folder.
-        let scope = folderPath.map { "folder." + Data($0.utf8).base64EncodedString() } ?? category.rawValue
+        // Scoped keys are isolated so a filter cannot silently affect another folder/tag view.
+        let scope: String
+        if let folderPath { scope = "folder." + Data(folderPath.utf8).base64EncodedString() }
+        else if let genreFilter { scope = "genre." + Data(genreFilter.utf8).base64EncodedString() }
+        else if let yearFilter { scope = "year.\(yearFilter)" }
+        else if let composerFilter { scope = "composer." + Data(composerFilter.utf8).base64EncodedString() }
+        else { scope = category.rawValue }
         let prefix = "library.\(scope).filters."
         _query = AppStorage(wrappedValue: "", prefix + "query")
         _showsSearch = AppStorage(wrappedValue: false, prefix + "showsSearch")
@@ -51,8 +63,16 @@ struct AllSongsView: View {
         _format = AppStorage(wrappedValue: "", prefix + "format")
     }
 
+    private var hasExplicitSubfilter: Bool {
+        folderPath != nil || genreFilter != nil || yearFilter != nil || composerFilter != nil
+    }
+
     private var destination: Route {
-        folderPath.map(Route.songFolder) ?? (category == .songs ? .allSongs : .category(category))
+        if let folderPath { return .songFolder(folderPath) }
+        if let genreFilter { return .genreSongs(genreFilter) }
+        if let yearFilter { return .yearSongs(yearFilter) }
+        if let composerFilter { return .composerSongs(composerFilter) }
+        return category == .songs ? .allSongs : .category(category)
     }
 
     private var readyRevealRequest: SongRevealRequest? {
@@ -62,20 +82,61 @@ struct AllSongsView: View {
     }
 
     private var scopedSongs: [Song] {
-        guard let folderPath else {
-            switch category {
-            case .favorites: return library.favorites
-            case .mostPlayed: return library.songs.filter { (library.browseFacts[$0.id]?.plays ?? 0) > 0 }
-            case .recentlyPlayed: return library.songs.filter { (library.browseFacts[$0.id]?.lastPlayedAt ?? 0) > 0 }
-            default: return library.songs
+        if let folderPath {
+            return library.songs.filter { ($0.path as NSString).deletingLastPathComponent == folderPath }
+        }
+        if let genreFilter {
+            if genreFilter == LibraryBrowse.untaggedGenre {
+                return library.songs.filter { Genres.parse($0.genre).isEmpty }
+            }
+            let target = SectionSearch.key(genreFilter)
+            return library.songs.filter { Genres.parse($0.genre).contains { SectionSearch.key($0) == target } }
+        }
+        if let yearFilter {
+            return library.songs.filter { $0.year == yearFilter }
+        }
+        if let composerFilter {
+            if composerFilter.isEmpty {
+                return library.songs.filter { ($0.composer ?? "").trimmed.isEmpty }
+            }
+            let target = SectionSearch.key(composerFilter)
+            return library.songs.filter {
+                let c = ($0.composer ?? "").trimmed
+                return !c.isEmpty && SectionSearch.key(c) == target
             }
         }
-        return library.songs.filter { ($0.path as NSString).deletingLastPathComponent == folderPath }
+        switch category {
+        case .favorites: return library.favorites
+        case .mostPlayed: return library.songs.filter { (library.browseFacts[$0.id]?.plays ?? 0) > 0 }
+        case .recentlyPlayed: return library.songs.filter { (library.browseFacts[$0.id]?.lastPlayedAt ?? 0) > 0 }
+        case .topRated: return library.songs.filter { $0.rating >= 4 || ($0.rating == 0 && $0.isFavorite) }
+        case .lowRated: return library.songs.filter { $0.rating == 1 || $0.rating == 2 }
+        case .long: return library.songs.filter { $0.durationMs >= 300_000 }
+        default: return library.songs
+        }
     }
     private var title: String {
-        guard let folderPath else { return category.title }
-        let name = (folderPath as NSString).lastPathComponent
-        return name.isEmpty ? "Music folder" : name
+        if let folderPath {
+            let name = (folderPath as NSString).lastPathComponent
+            return name.isEmpty ? "Music folder" : name
+        }
+        if let genreFilter {
+            return genreFilter == LibraryBrowse.untaggedGenre ? L("Untagged") : genreFilter
+        }
+        if let yearFilter {
+            return yearFilter > 0 ? String(yearFilter) : L("Unknown year")
+        }
+        if let composerFilter {
+            return composerFilter.isEmpty ? L("Unknown composer") : composerFilter
+        }
+        return category.title
+    }
+    private var headerIcon: String {
+        if folderPath != nil { return "folder" }
+        if genreFilter != nil { return "guitars" }
+        if yearFilter != nil { return "calendar" }
+        if composerFilter != nil { return "music.quarternote.3" }
+        return category.icon
     }
     private var hasFilters: Bool { added != .any || !genre.isEmpty || mood != .all || !format.isEmpty }
     private var request: SongBrowseRequest {
@@ -94,6 +155,9 @@ struct AllSongsView: View {
         let contentRevision: Int
         let statsRevision: Int
         let folderPath: String?
+        let genreFilter: String?
+        let yearFilter: Int?
+        let composerFilter: String?
         let category: LibraryCategory
         let sort: String
         let query: String
@@ -113,6 +177,9 @@ struct AllSongsView: View {
             contentRevision: library.contentRevision,
             statsRevision: needsStats ? library.statsRevision : 0,
             folderPath: folderPath,
+            genreFilter: genreFilter,
+            yearFilter: yearFilter,
+            composerFilter: composerFilter,
             category: category,
             sort: sort,
             query: query,
@@ -124,7 +191,7 @@ struct AllSongsView: View {
     }
 
     private var precomputedMatch: LibraryStore.CachedAllSongs? {
-        guard folderPath == nil, (category == .songs || category == .recentlyAdded), !hasFilters, query.trimmed.isEmpty else { return nil }
+        guard !hasExplicitSubfilter, (category == .songs || category == .recentlyAdded), !hasFilters, query.trimmed.isEmpty else { return nil }
         let sortMode = LibrarySort(rawValue: sort) ?? .title
         return library.cachedAllSongs(for: sortMode)
     }
@@ -227,7 +294,7 @@ struct AllSongsView: View {
             let snapshot = request
             let albumCovers = library.albumCoverSong
             let albumsMap = Dictionary(library.albums.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let canCacheAllSongs = folderPath == nil && (category == .songs || category == .recentlyAdded) && !hasFilters && snapshot.query.trimmed.isEmpty
+            let canCacheAllSongs = !hasExplicitSubfilter && (category == .songs || category == .recentlyAdded) && !hasFilters && snapshot.query.trimmed.isEmpty
             if !snapshot.query.isEmpty { try? await Task.sleep(for: .milliseconds(30)) }
             guard !Task.isCancelled else { return }
             let updated = await Task.detached(priority: .userInitiated) { () -> ([Song], [NativeSongRow], [String: Int]) in
@@ -322,7 +389,7 @@ struct AllSongsView: View {
     private var header: some View {
         CategoryHeader(
             title: title,
-            icon: folderPath == nil ? category.icon : "folder",
+            icon: headerIcon,
             count: (results ?? scopedSongs).count,
             selecting: selecting,
             shuffle: { dismissSearchKeyboard(); actions.playShuffled(results ?? [], source: playbackSource) },

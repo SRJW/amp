@@ -84,6 +84,10 @@ enum Route: Hashable {
     case allSongs
     case category(LibraryCategory)
     case songFolder(String)
+    case folderHierarchy(String)
+    case genreSongs(String)
+    case yearSongs(Int)
+    case composerSongs(String)
     case tool(Tool)
     case settingsPage(SettingsPageRoute)
     case transitionStudio(CollectionRef)
@@ -260,6 +264,7 @@ final class AppRouter {
                 self.open(.radio(.song(song.id)))
             },
             addToPlaylist: { [weak self] song in self?.songsForPlaylist = [song] },
+            setRating: { actions.setRating($0, rating: $1) },
             share: { [weak self] song in self?.share(song, actions: actions) },
             goToAlbum: { [weak self] song in
                 guard let self, song.albumId != 0 else { return }

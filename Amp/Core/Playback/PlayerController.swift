@@ -75,6 +75,14 @@ final class PlayerController {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
     @ObservationIgnored private var artworkSongId: Int64?
+    private(set) var activeStream: AudioStream?
+    private(set) var isStreamPlaying = false
+    private(set) var streamBuffering = false
+    private(set) var streamError: String?
+    @ObservationIgnored private var streamPlayer: AVPlayer?
+    @ObservationIgnored private var streamTimeControlObserver: NSKeyValueObservation?
+    @ObservationIgnored private var streamFailureObserver: NSObjectProtocol?
+    @ObservationIgnored private var wasStreamPlayingBeforeInterruption = false
 
     func setSleepTimer(minutes: Int, playLastSongToEnd: Bool = false) {
         cancelSleepTimer()
@@ -201,6 +209,7 @@ final class PlayerController {
     }
 
     func play() {
+        stopStream(clearNowPlaying: false)
         guard !state.queue.isEmpty else { return }
         headphonePolicy.userDidPlay()
         if state.status == .idle || engine.currentPosition()?.entryId != state.currentEntry?.id {
@@ -230,6 +239,10 @@ final class PlayerController {
     }
 
     func togglePlayPause() {
+        if activeStream != nil {
+            toggleStreamPlayPause()
+            return
+        }
         if intendsToPlay { pause() }
         else { play() }
     }
@@ -242,6 +255,7 @@ final class PlayerController {
     /// Plays [songs] as album or playlist [origin] (its transition settings apply); [slots] are the
     /// playlist positions (parallel), so duplicates stay distinct.
     func playCollection(_ songs: [Song], startIndex: Int, origin: CollectionRef?, slots: [Int]? = nil, source: PlaybackSource? = nil) {
+        stopStream(clearNowPlaying: false)
         guard !songs.isEmpty else { return }
         headphonePolicy.userDidPlay()
         let index = songs.indices.contains(startIndex) ? startIndex : 0
@@ -613,6 +627,7 @@ final class PlayerController {
     }
 
     private func moveTo(_ index: Int, playing: Bool, sameEntryRepeated: Bool, direction: Int = 1) {
+        stopStream(clearNowPlaying: false)
         cancelPendingTransitionCommit()
         artworkDirection = direction
         engine.cancelCrossfade()
@@ -1043,15 +1058,23 @@ final class PlayerController {
         guard let type, let interruption = AVAudioSession.InterruptionType(rawValue: type) else { return }
         switch interruption {
         case .began:
+            if activeStream != nil {
+                wasStreamPlayingBeforeInterruption = isStreamPlaying || streamBuffering
+                if wasStreamPlayingBeforeInterruption { pauseStream() }
+            }
             wasPlayingBeforeInterruption = intendsToPlay
             if wasPlayingBeforeInterruption {
                 pauseInternal()
             }
         case .ended:
-            let shouldResume = wasPlayingBeforeInterruption
-                && AVAudioSession.InterruptionOptions(rawValue: options ?? 0).contains(.shouldResume)
+            let shouldResume = AVAudioSession.InterruptionOptions(rawValue: options ?? 0).contains(.shouldResume)
+            if activeStream != nil && wasStreamPlayingBeforeInterruption {
+                wasStreamPlayingBeforeInterruption = false
+                if shouldResume { resumeStream() }
+            }
+            let resumeLocal = wasPlayingBeforeInterruption && shouldResume
             wasPlayingBeforeInterruption = false
-            if shouldResume { play() }
+            if resumeLocal { play() }
         @unknown default:
             break
         }
@@ -1061,11 +1084,17 @@ final class PlayerController {
         UIApplication.shared.beginReceivingRemoteControlEvents()
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.play() }
+            Task { @MainActor in
+                guard let self else { return }
+                if self.activeStream != nil { self.resumeStream() } else { self.play() }
+            }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.pause() }
+            Task { @MainActor in
+                guard let self else { return }
+                if self.activeStream != nil { self.pauseStream() } else { self.pause() }
+            }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
@@ -1088,6 +1117,103 @@ final class PlayerController {
         }
     }
 
+    func playStream(_ stream: AudioStream) {
+        if activeStream?.id == stream.id {
+            toggleStreamPlayPause()
+            return
+        }
+        guard let url = stream.url else {
+            streamError = L("Invalid stream URL.")
+            return
+        }
+        if intendsToPlay || engine.isPlaying { pauseInternal() }
+        stopStream(clearNowPlaying: false)
+        activateAudioSession()
+        let item = AVPlayerItem(url: url)
+        let avPlayer = AVPlayer(playerItem: item)
+        streamPlayer = avPlayer
+        activeStream = stream
+        isStreamPlaying = false
+        streamBuffering = true
+        streamError = nil
+        streamTimeControlObserver = avPlayer.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] observed, _ in
+            let status = observed.timeControlStatus
+            Task { @MainActor [weak self] in
+                guard let self, self.streamPlayer === observed else { return }
+                self.streamBuffering = status == .waitingToPlayAtSpecifiedRate
+                self.isStreamPlaying = status == .playing
+                self.publishStreamNowPlaying()
+            }
+        }
+        streamFailureObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] note in
+            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+                ?? L("Couldn't connect to stream.")
+            MainActor.assumeIsolated {
+                guard let self, self.activeStream?.id == stream.id else { return }
+                self.streamError = message
+                self.stopStream(clearNowPlaying: true)
+            }
+        }
+        avPlayer.play()
+        publishStreamNowPlaying()
+    }
+
+    func toggleStreamPlayPause() {
+        guard activeStream != nil else { return }
+        if isStreamPlaying || streamBuffering { pauseStream() } else { resumeStream() }
+    }
+
+    func pauseStream() {
+        streamPlayer?.pause()
+        isStreamPlaying = false
+        streamBuffering = false
+        publishStreamNowPlaying()
+    }
+
+    func resumeStream() {
+        guard let streamPlayer, activeStream != nil else { return }
+        activateAudioSession()
+        streamBuffering = true
+        streamPlayer.play()
+        publishStreamNowPlaying()
+    }
+
+    func stopStream(clearNowPlaying: Bool = true) {
+        streamTimeControlObserver?.invalidate()
+        streamTimeControlObserver = nil
+        if let token = streamFailureObserver {
+            NotificationCenter.default.removeObserver(token)
+            streamFailureObserver = nil
+        }
+        streamPlayer?.pause()
+        streamPlayer = nil
+        let hadStream = activeStream != nil
+        activeStream = nil
+        isStreamPlaying = false
+        streamBuffering = false
+        if hadStream && clearNowPlaying {
+            updateNowPlaying()
+        }
+    }
+
+    private func publishStreamNowPlaying() {
+        guard let stream = activeStream else { return }
+        let info: [String: Any] = [
+            MPNowPlayingInfoPropertyExternalContentIdentifier: "amp.stream.\(stream.id.uuidString)",
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPMediaItemPropertyTitle: stream.displayName,
+            MPMediaItemPropertyArtist: stream.url?.host ?? L("Stream"),
+            MPNowPlayingInfoPropertyPlaybackRate: isStreamPlaying ? 1.0 : 0.0,
+        ]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isStreamPlaying ? .playing : .paused
+    }
+
     private func recordAlbumPlayed(_ songID: Int64) {
         let database = database
         albumHistoryQueue.async { try? database.recordAlbumOfSongPlayed(songID) }
@@ -1101,6 +1227,10 @@ final class PlayerController {
     /// Coalesce duplicate state/artwork publications. During gestures, keep MediaPlayer IPC
     /// off the initial input frame; a bounded delay also guarantees updates on a held drag.
     private func updateNowPlaying() {
+        guard activeStream == nil else {
+            publishStreamNowPlaying()
+            return
+        }
         nowPlayingUpdate?.cancel()
         let delayed = !visualMotion.isEmpty && UIApplication.shared.applicationState == .active
         nowPlayingUpdate = Task { @MainActor [weak self] in

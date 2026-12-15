@@ -8,6 +8,7 @@ struct AlbumsView: View {
 struct LibraryOverviewView: View {
     @Environment(AppRouter.self) private var router
     @Environment(LibraryStore.self) private var library
+    @Environment(PlayerController.self) private var player
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var themeScheme
     @State private var releases = ReleaseChecker.shared
@@ -66,6 +67,15 @@ struct LibraryOverviewView: View {
                                     .font(.system(size: 18, weight: .regular))
                                     .foregroundStyle(palette.onSurface)
                                 Spacer()
+                                if category == .queue {
+                                    Text(player.state.queue.isEmpty ? L("empty") : "\(player.state.queue.count)")
+                                        .font(.subheadline)
+                                        .foregroundStyle(palette.onSurfaceVariant)
+                                } else if category == .streams, player.activeStream != nil {
+                                    Image(systemName: player.isStreamPlaying ? "speaker.wave.2.fill" : "antenna.radiowaves.left.and.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(palette.primary)
+                                }
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(palette.onSurfaceVariant.opacity(0.6))

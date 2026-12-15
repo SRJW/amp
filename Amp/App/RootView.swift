@@ -302,11 +302,25 @@ struct RootView: View {
             case .category(let category):
                 Group {
                     switch category {
-                    case .songs, .mostPlayed, .recentlyPlayed, .recentlyAdded, .favorites: AllSongsView(category: category)
-                    default: EntityCategoryView(category: category)
+                    case .songs, .mostPlayed, .recentlyPlayed, .recentlyAdded, .favorites, .topRated, .lowRated, .long:
+                        AllSongsView(category: category)
+                    case .foldersHierarchy:
+                        FolderHierarchyView()
+                    case .streams:
+                        StreamsView()
+                    case .queue:
+                        LibraryQueueView()
+                    case .bookmarks:
+                        LibraryBookmarksView()
+                    default:
+                        EntityCategoryView(category: category)
                     }
                 }.navigationBarBackButtonHidden().toolbar { categoryBack }
             case .songFolder(let path): AllSongsView(folderPath: path)
+            case .folderHierarchy(let path): FolderHierarchyView(folderPath: path)
+            case .genreSongs(let genre): AllSongsView(genreFilter: genre)
+            case .yearSongs(let year): AllSongsView(yearFilter: year)
+            case .composerSongs(let composer): AllSongsView(composerFilter: composer)
             case .tool(let tool): ToolView(tool: tool).tracksLibraryScrolling(usesUIKit: true)
             case .settingsPage(let page): SettingsDestinationView(page: page).tracksLibraryScrolling(usesUIKit: true)
             case .transitionStudio(let collection): TransitionStudioView(collection: collection).tracksLibraryScrolling(usesUIKit: true)
@@ -361,7 +375,7 @@ private struct DestinationNavigationVisibility: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch route {
-        case .allSongs, .category, .songFolder:
+        case .allSongs, .category, .songFolder, .genreSongs, .yearSongs, .composerSongs, .folderHierarchy:
             content
         default:
             content.toolbar(.visible, for: .navigationBar)

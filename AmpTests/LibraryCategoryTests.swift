@@ -151,4 +151,74 @@ final class LibraryCategoryTests: XCTestCase {
         XCTAssertTrue(flattened.contains { $0.title == L("Go to artist") && $0.subtitle == "fat jon" })
         XCTAssertTrue(flattened.contains { $0.title == L("Share") })
     }
+
+    func testNewLibraryCategoriesDurationAndRatingSortsAndHierarchy() {
+        let required: [LibraryCategory] = [
+            .foldersHierarchy, .genres, .years, .composers, .streams,
+            .queue, .bookmarks, .topRated, .lowRated, .long
+        ]
+        for category in required {
+            XCTAssertTrue(LibraryCategory.allCases.contains(category))
+            XCTAssertFalse(category.title.isEmpty)
+            XCTAssertFalse(category.icon.isEmpty)
+        }
+        XCTAssertEqual(LibraryCategory.topRated.defaultSort, .ratingDescending)
+        XCTAssertEqual(LibraryCategory.lowRated.defaultSort, .ratingAscending)
+        XCTAssertEqual(LibraryCategory.long.defaultSort, .durationDescending)
+        XCTAssertEqual(LibraryCategory.years.defaultSort, .newestYear)
+
+        let shortOneStar = Song(id: 1, title: "A", artist: "X", album: "Y", durationMs: 120_000, path: "/Music/Rock/A.flac", rating: 1)
+        let longFiveStar = Song(id: 2, title: "B", artist: "X", album: "Y", durationMs: 420_000, path: "/Music/Rock/Live/B.flac", rating: 5)
+        let midTwoStar = Song(id: 3, title: "C", artist: "X", album: "Y", durationMs: 240_000, path: "/Music/Jazz/C.flac", rating: 2)
+
+        let byLength = SongBrowseRequest(songs: [shortOneStar, longFiveStar, midTwoStar], facts: [:], query: "", sort: .durationDescending).results()
+        XCTAssertEqual(byLength.map(\.id), [2, 3, 1])
+
+        let byTopRated = SongBrowseRequest(songs: [shortOneStar, longFiveStar, midTwoStar], facts: [:], query: "", sort: .ratingDescending).results()
+        XCTAssertEqual(byTopRated.map(\.id), [2, 3, 1])
+
+        let byLowRated = SongBrowseRequest(songs: [shortOneStar, longFiveStar, midTwoStar], facts: [:], query: "", sort: .ratingAscending).results()
+        XCTAssertEqual(byLowRated.map(\.id), [1, 3, 2])
+
+        let root = FolderHierarchyBuilder.commonRoot(of: [shortOneStar, longFiveStar, midTwoStar])
+        XCTAssertEqual(root, "/Music")
+        let level1 = FolderHierarchyBuilder.children(at: root, songs: [shortOneStar, longFiveStar, midTwoStar])
+        XCTAssertEqual(level1.folders.map(\.name), ["Jazz", "Rock"])
+        XCTAssertEqual(level1.folders.first { $0.name == "Rock" }?.recursiveSongCount, 2)
+        XCTAssertEqual(level1.folders.first { $0.name == "Rock" }?.subfolderCount, 1)
+    }
+
+    @MainActor func testStreamsStoreParsingAndPersistence() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("amp-streams-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let m3u = """
+        #EXTM3U
+        #EXTINF:-1,Lofi Beats
+        https://stream.example.com/lofi.mp3
+        """
+        let pls = """
+        [playlist]
+        File1=https://radio.example.org:8000/live
+        Title1=Jazz FM
+        NumberOfEntries=1
+        """
+
+        let parsedM3U = StreamsStore.parsePlaylistText(m3u)
+        XCTAssertEqual(parsedM3U.count, 1)
+        XCTAssertEqual(parsedM3U[0].name, "Lofi Beats")
+
+        let parsedPLS = StreamsStore.parsePlaylistText(pls)
+        XCTAssertEqual(parsedPLS.count, 1)
+        XCTAssertEqual(parsedPLS[0].name, "Jazz FM")
+
+        let store = StreamsStore(store: JSONStore<[AudioStream]>(name: "streams.json", debounce: .milliseconds(10), folder: dir))
+        XCTAssertEqual(store.importPlaylistText(m3u), 1)
+        XCTAssertNil(store.add(name: "Bad", urlString: "not-a-url"))
+        XCTAssertEqual(store.streams.count, 1)
+
+        let reloaded = StreamsStore(store: JSONStore<[AudioStream]>(name: "streams.json", debounce: .milliseconds(10), folder: dir))
+        XCTAssertEqual(reloaded.streams.map(\.name), ["Lofi Beats"])
+    }
 }

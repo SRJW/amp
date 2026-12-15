@@ -271,7 +271,8 @@ final class LibraryScanner: @unchecked Sendable {
             sampleRate: format.sampleRate,
             bitrate: format.bitrate,
             channels: format.channels,
-            bitDepth: format.bitDepth
+            bitDepth: format.bitDepth,
+            rating: tags.rating ?? 0
         )
         let raw = RawTrack(
             songId: id, title: song.title, rawArtist: rawArtist, rawAlbumArtist: tags.albumArtist?.nonBlank,
@@ -307,6 +308,10 @@ final class LibraryScanner: @unchecked Sendable {
         try db.transaction {
             // Re-read mutable user state inside the write lock so favorites or artist photos changed while scanning are never overwritten.
             let liveFavorites = Set(try db.query("SELECT id FROM songs WHERE is_favorite != 0") { $0.int64("id") })
+            let liveRatings = Dictionary(
+                try db.query("SELECT id, rating FROM songs WHERE rating != 0") { ($0.int64("id"), $0.int("rating")) },
+                uniquingKeysWith: { a, _ in a }
+            )
             let artwork = try database.artistArtworkByKey()
             for chunk in removed.chunked(into: 500) {
                 try db.execute("DELETE FROM library_imports WHERE song_id IN (\(placeholders(chunk.count)))", chunk)
@@ -340,6 +345,9 @@ final class LibraryScanner: @unchecked Sendable {
                 if needsRowWrite {
                     var current = item
                     current.song.isFavorite = liveFavorites.contains(id)
+                    if current.song.rating == 0, let liveRating = liveRatings[id] {
+                        current.song.rating = liveRating
+                    }
                     try insert(current, assignment: assignment, into: db)
                 }
             }
@@ -390,14 +398,14 @@ final class LibraryScanner: @unchecked Sendable {
         var args: [SQLBindable] = [s.id, s.title, s.artist, s.album, artistId, albumId, s.durationMs]
         args += [s.path, s.path, s.trackNumber, s.year, s.dateModified, s.path] as [SQLBindable]
         args += [item.lyrics, s.discNumber, s.composer, s.genre, s.isFavorite, s.bpm] as [SQLBindable]
-        args += [s.fileSize, s.codec, s.sampleRate, s.bitrate, s.channels, s.bitDepth] as [SQLBindable]
+        args += [s.fileSize, s.codec, s.sampleRate, s.bitrate, s.channels, s.bitDepth, s.rating] as [SQLBindable]
         args += [item.raw.rawArtist, item.raw.rawAlbumArtist, item.raw.album, item.raw.isCompilation] as [SQLBindable]
         try db.execute("""
             INSERT OR REPLACE INTO songs (id, title, artist, album, artist_id, album_id, duration_ms, uri, file_path,
                 track_number, year, date_modified, artwork_uri, is_enriched, lyrics, disc_number, composer, genre,
-                is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, bit_depth, raw_artist, raw_album_artist,
+                is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, bit_depth, rating, raw_artist, raw_album_artist,
                 raw_album, is_compilation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, args)
     }
 }

@@ -357,7 +357,7 @@ struct EditTagsSheet: View {
                 } catch {
                     if let latin = try? String(contentsOf: url, encoding: .isoLatin1) {
                         lyrics = latin
-                        error = nil
+                        self.error = nil
                     } else {
                         self.error = error.localizedDescription
                     }

@@ -25,6 +25,7 @@ struct Song: Identifiable, Hashable, Codable, Sendable {
     var bitrate = 0
     var channels = 2
     var bitDepth = 0
+    var rating = 0
 
     var url: URL { LibraryPaths.musicFolder.appendingPathComponent(path) }
 
@@ -37,6 +38,41 @@ struct Song: Identifiable, Hashable, Codable, Sendable {
     var isLossless: Bool {
         let lower = path.lowercased()
         return ["flac", "alac", "wav", "aiff", "aif"].contains { codec?.lowercased().contains($0) == true || lower.hasSuffix(".\($0)") }
+    }
+}
+
+extension Song {
+    private enum CodingKeys: String, CodingKey {
+        case id, title, artist, album, artistId, albumId, durationMs, path
+        case trackNumber, discNumber, year, dateModified, isFavorite, genre, bpm, composer
+        case fileSize, codec, sampleRate, bitrate, channels, bitDepth, rating
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int64.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        artist = try c.decode(String.self, forKey: .artist)
+        album = try c.decode(String.self, forKey: .album)
+        artistId = try c.decodeIfPresent(Int64.self, forKey: .artistId) ?? 0
+        albumId = try c.decodeIfPresent(Int64.self, forKey: .albumId) ?? 0
+        durationMs = try c.decode(Int64.self, forKey: .durationMs)
+        path = try c.decode(String.self, forKey: .path)
+        trackNumber = try c.decodeIfPresent(Int.self, forKey: .trackNumber) ?? 0
+        discNumber = try c.decodeIfPresent(Int.self, forKey: .discNumber) ?? 1
+        year = try c.decodeIfPresent(Int.self, forKey: .year) ?? 0
+        dateModified = try c.decodeIfPresent(Int64.self, forKey: .dateModified) ?? 0
+        isFavorite = try c.decodeIfPresent(Bool.self, forKey: .isFavorite) ?? false
+        genre = try c.decodeIfPresent(String.self, forKey: .genre)
+        bpm = try c.decodeIfPresent(Int.self, forKey: .bpm)
+        composer = try c.decodeIfPresent(String.self, forKey: .composer)
+        fileSize = try c.decodeIfPresent(Int64.self, forKey: .fileSize) ?? 0
+        codec = try c.decodeIfPresent(String.self, forKey: .codec)
+        sampleRate = try c.decodeIfPresent(Int.self, forKey: .sampleRate) ?? 0
+        bitrate = try c.decodeIfPresent(Int.self, forKey: .bitrate) ?? 0
+        channels = try c.decodeIfPresent(Int.self, forKey: .channels) ?? 2
+        bitDepth = try c.decodeIfPresent(Int.self, forKey: .bitDepth) ?? 0
+        rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 0
     }
 }
 

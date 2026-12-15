@@ -1,7 +1,7 @@
 import Foundation
 
 enum LibrarySort: String, CaseIterable, Sendable {
-    case title, titleDescending, recentlyAdded, recentlyPlayed, artist, album, newestYear, oldestYear, mostPlayed
+    case title, titleDescending, recentlyAdded, recentlyPlayed, artist, album, newestYear, oldestYear, mostPlayed, durationDescending, ratingDescending, ratingAscending
 
     var supportsAlphabetIndex: Bool {
         switch self {
@@ -21,6 +21,9 @@ enum LibrarySort: String, CaseIterable, Sendable {
         case .newestYear: "Year · newest first"
         case .oldestYear: "Year · oldest first"
         case .mostPlayed: "Most played"
+        case .durationDescending: "Longest first"
+        case .ratingDescending: "Top rated"
+        case .ratingAscending: "Lowest rated"
         }
     }
 
@@ -35,11 +38,14 @@ enum LibrarySort: String, CaseIterable, Sendable {
         case .newestYear: "Newest"
         case .oldestYear: "Oldest"
         case .mostPlayed: "Most played"
+        case .durationDescending: "Longest"
+        case .ratingDescending: "Top rated"
+        case .ratingAscending: "Low rated"
         }
     }
 
     static let albums: [Self] = [.title, .titleDescending, .recentlyAdded, .recentlyPlayed, .artist, .newestYear, .oldestYear, .mostPlayed]
-    static let songs: [Self] = [.title, .titleDescending, .recentlyAdded, .recentlyPlayed, .artist, .album, .mostPlayed]
+    static let songs: [Self] = [.title, .titleDescending, .recentlyAdded, .recentlyPlayed, .artist, .album, .mostPlayed, .durationDescending, .ratingDescending]
 }
 
 enum LibraryMood: String, CaseIterable, Sendable {
@@ -142,7 +148,7 @@ struct SongBrowseRequest: Hashable, Sendable {
             let fact = facts[song.id] ?? LibraryBrowseFact(addedAt: song.dateModified)
             return BrowseEntry(value: song, id: song.id, title: song.title, artist: song.artist, album: song.album,
                                year: song.year, added: fact.addedAt, played: fact.lastPlayedAt, plays: fact.plays,
-                               relevance: relevance)
+                               durationMs: song.durationMs, rating: song.rating, relevance: relevance)
         }.sorted { BrowseEntry.precedes($0, $1, sort: sort, prioritizeRelevance: isSearching) }.map(\.value)
     }
 }
@@ -223,14 +229,16 @@ private struct BrowseEntry<Value> {
     let added: Int64
     let played: Int64
     let plays: Int
+    let durationMs: Int64
+    let rating: Int
     let relevance: Int
 
     init(value: Value, id: Int64, title: String, artist: String, album: String, year: Int,
-         added: Int64, played: Int64, plays: Int, relevance: Int = 0) {
+         added: Int64, played: Int64, plays: Int, durationMs: Int64 = 0, rating: Int = 0, relevance: Int = 0) {
         self.value = value; self.id = id
         self.title = SectionSearch.key(title); self.artist = SectionSearch.key(artist); self.album = SectionSearch.key(album)
         self.year = year; self.added = added; self.played = played; self.plays = plays
-        self.relevance = relevance
+        self.durationMs = durationMs; self.rating = rating; self.relevance = relevance
     }
 
     static func precedes(_ a: Self, _ b: Self, sort: LibrarySort, prioritizeRelevance: Bool = false) -> Bool {
@@ -242,6 +250,12 @@ private struct BrowseEntry<Value> {
         case .recentlyAdded: if a.added != b.added { return a.added > b.added }
         case .recentlyPlayed: if a.played != b.played { return a.played > b.played }
         case .mostPlayed: if a.plays != b.plays { return a.plays > b.plays }
+        case .durationDescending: if a.durationMs != b.durationMs { return a.durationMs > b.durationMs }
+        case .ratingDescending: if a.rating != b.rating { return a.rating > b.rating }
+        case .ratingAscending:
+            let ar = a.rating > 0 ? a.rating : Int.max
+            let br = b.rating > 0 ? b.rating : Int.max
+            if ar != br { return ar < br }
         case .newestYear, .oldestYear:
             if (a.year > 0) != (b.year > 0) { return a.year > 0 }
             if a.year != b.year { return sort == .newestYear ? a.year > b.year : a.year < b.year }

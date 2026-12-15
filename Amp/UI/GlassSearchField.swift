@@ -19,14 +19,20 @@ struct GlassSearchField: View {
             HStack(spacing: Spacing.sm) {
                 HStack(spacing: Spacing.sm) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField(prompt, text: $text)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .focused($focused).submitLabel(.search).onSubmit {
+                    SelectableSearchTextField(
+                        text: $text,
+                        prompt: prompt,
+                        identifier: identifier,
+                        isFocused: focused,
+                        onFocusChange: { active in
+                            if focused != active { focused = active }
+                        },
+                        onSubmit: {
                             SearchHistoryStore.shared.remember(text, in: historyScope)
                             focused = false
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                         }
-                        .accessibilityIdentifier(identifier)
+                    )
                     if !text.isEmpty {
                         Button { SearchHistoryStore.shared.remember(text, in: historyScope); text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                             .frame(width: 44, height: 44).contentShape(Rectangle()) }
@@ -55,6 +61,88 @@ struct GlassSearchField: View {
         .onDisappear { SearchHistoryStore.shared.remember(text, in: historyScope) }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active && focused { SearchHistoryStore.shared.remember(text, in: historyScope) }
+        }
+    }
+}
+
+private struct SelectableSearchTextField: UIViewRepresentable {
+    @Binding var text: String
+    let prompt: String
+    let identifier: String
+    let isFocused: Bool
+    let onFocusChange: (Bool) -> Void
+    let onSubmit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField(frame: .zero)
+        field.delegate = context.coordinator
+        field.placeholder = prompt
+        field.text = text
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.returnKeyType = .search
+        field.clearButtonMode = .never
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.accessibilityIdentifier = identifier
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.parent = self
+        if field.text != text { field.text = text }
+        if field.placeholder != prompt { field.placeholder = prompt }
+        if field.accessibilityIdentifier != identifier { field.accessibilityIdentifier = identifier }
+        guard field.window != nil else { return }
+        if isFocused, !field.isFirstResponder {
+            DispatchQueue.main.async {
+                if self.isFocused, field.window != nil, !field.isFirstResponder {
+                    field.becomeFirstResponder()
+                }
+            }
+        } else if !isFocused, field.isFirstResponder {
+            DispatchQueue.main.async {
+                if !self.isFocused, field.isFirstResponder {
+                    field.resignFirstResponder()
+                }
+            }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: SelectableSearchTextField
+
+        init(_ parent: SelectableSearchTextField) {
+            self.parent = parent
+        }
+
+        @objc func editingChanged(_ sender: UITextField) {
+            let next = sender.text ?? ""
+            if parent.text != next { parent.text = next }
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            parent.onFocusChange(true)
+            DispatchQueue.main.async {
+                if textField.isFirstResponder, let current = textField.text, !current.isEmpty {
+                    textField.selectAll(nil)
+                }
+            }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            parent.onFocusChange(false)
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            parent.onSubmit()
+            return true
         }
     }
 }

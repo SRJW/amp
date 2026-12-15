@@ -123,6 +123,24 @@ final class LibraryActions {
         } catch { show("Couldn't change the favourite: \(error.localizedDescription)") }
     }
 
+    func setRating(_ song: Song, rating: Int) {
+        let clamped = max(0, min(5, rating))
+        do {
+            try database.setRating(songId: song.id, clamped)
+        } catch {
+            show("Couldn't save rating: \(error.localizedDescription)")
+            return
+        }
+        let url = song.url
+        Task.detached(priority: .utility) {
+            var request = TagWriteRequest()
+            if clamped > 0 { request.rating = clamped }
+            else { request.clearRating = true }
+            try? TagWriter.write(request, to: url)
+        }
+        show(clamped > 0 ? String(repeating: "★", count: clamped) : L("Rating cleared"))
+    }
+
     /// The library songs with [ids], in that order (missing ones left out).
     func songs(_ ids: [Int64]) -> [Song] {
         let found = (try? database.songs(ids: ids)) ?? []

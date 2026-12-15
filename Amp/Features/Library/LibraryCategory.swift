@@ -1,42 +1,66 @@
 import SwiftUI
 
 enum LibraryCategory: String, CaseIterable, Identifiable {
-    case songs, albums, artists, playlists, mostPlayed, recentlyPlayed, recentlyAdded, favorites, folders, albumArtists, radio
+    case songs, folders, foldersHierarchy, albums, artists, albumArtists, genres, years, composers, playlists, streams, queue, bookmarks, mostPlayed, topRated, lowRated, recentlyPlayed, recentlyAdded, long, favorites, radio
     var id: String { rawValue }
     var title: String {
         switch self {
         case .songs: "Songs"
+        case .folders: "Folders"
+        case .foldersHierarchy: "Folders Hierarchy"
         case .albums: "Albums"
         case .artists: "Artists"
+        case .albumArtists: "Album Artists"
+        case .genres: "Genres"
+        case .years: "Years"
+        case .composers: "Composers"
         case .playlists: "Playlists"
+        case .streams: "Streams"
+        case .queue: "Queue"
+        case .bookmarks: "Bookmarks"
         case .mostPlayed: "Most Played"
+        case .topRated: "Top Rated"
+        case .lowRated: "Low Rated"
         case .recentlyPlayed: "Recently Played"
         case .recentlyAdded: "Recently Added"
+        case .long: "Long"
         case .favorites: "Favorites"
-        case .folders: "Folders"
-        case .albumArtists: "Album Artists"
         case .radio: "Radio"
         }
     }
     var icon: String {
         switch self {
         case .songs: "music.note"
+        case .folders: "folder"
+        case .foldersHierarchy: "list.bullet.indent"
         case .albums: "square.stack"
         case .artists, .albumArtists: "music.mic"
+        case .genres: "guitars"
+        case .years: "calendar"
+        case .composers: "music.quarternote.3"
         case .playlists: "music.note.list"
+        case .streams: "antenna.radiowaves.left.and.right"
+        case .queue: "list.number"
+        case .bookmarks: "bookmark"
         case .mostPlayed: "chart.bar"
+        case .topRated: "star.leadinghalf.filled"
+        case .lowRated: "star.slash"
         case .recentlyPlayed: "clock"
         case .recentlyAdded: "calendar.badge.plus"
+        case .long: "hourglass"
         case .favorites: "star"
-        case .folders: "folder"
         case .radio: "dot.radiowaves.left.and.right"
         }
     }
     var defaultSort: LibrarySort {
         switch self {
+        case .years: .newestYear
         case .mostPlayed: .mostPlayed
+        case .topRated: .ratingDescending
+        case .lowRated: .ratingAscending
         case .recentlyPlayed: .recentlyPlayed
         case .recentlyAdded: .recentlyAdded
+        case .long: .durationDescending
         default: .title
         }
     }

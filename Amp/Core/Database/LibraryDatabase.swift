@@ -6,7 +6,7 @@ import Foundation
 final class LibraryDatabase: @unchecked Sendable {
     let db: SQLiteDatabase
 
-    static let schemaVersion = 4
+    static let schemaVersion = 5
 
     init(db: SQLiteDatabase) throws {
         self.db = db
@@ -55,6 +55,15 @@ final class LibraryDatabase: @unchecked Sendable {
                 try db.execute("PRAGMA user_version = 4")
             }
         }
+        if db.userVersion < 5 {
+            try db.transaction {
+                let columns = try db.query("PRAGMA table_info(songs)") { $0.string("name") }
+                if !columns.contains("rating") {
+                    try db.execute("ALTER TABLE songs ADD COLUMN rating INTEGER NOT NULL DEFAULT 0")
+                }
+                try db.execute("PRAGMA user_version = 5")
+            }
+        }
     }
 
     private static let schemaV1 = """
@@ -66,6 +75,7 @@ final class LibraryDatabase: @unchecked Sendable {
         composer TEXT, genre TEXT, is_favorite INTEGER NOT NULL DEFAULT 0, bpm INTEGER,
         file_size INTEGER NOT NULL DEFAULT 0, codec TEXT, sample_rate INTEGER NOT NULL DEFAULT 0,
         bitrate INTEGER NOT NULL DEFAULT 0, channels INTEGER NOT NULL DEFAULT 2, bit_depth INTEGER NOT NULL DEFAULT 0,
+        rating INTEGER NOT NULL DEFAULT 0,
         raw_artist TEXT NOT NULL DEFAULT '', raw_album_artist TEXT, raw_album TEXT NOT NULL DEFAULT '',
         is_compilation INTEGER NOT NULL DEFAULT 0
     );
@@ -171,7 +181,8 @@ final class LibraryDatabase: @unchecked Sendable {
             year: r.int("year"), dateModified: r.int64("date_modified"), isFavorite: r.bool("is_favorite"),
             genre: r.optionalString("genre"), bpm: r.optionalInt("bpm"), composer: r.optionalString("composer"),
             fileSize: r.int64("file_size"), codec: r.optionalString("codec"), sampleRate: r.int("sample_rate"),
-            bitrate: r.int("bitrate"), channels: r.int("channels"), bitDepth: r.int("bit_depth")
+            bitrate: r.int("bitrate"), channels: r.int("channels"), bitDepth: r.int("bit_depth"),
+            rating: r.int("rating")
         )
     }
 
@@ -224,6 +235,10 @@ extension LibraryDatabase {
 
     func toggleFavorite(songId: Int64) throws {
         try db.execute("UPDATE songs SET is_favorite = 1 - is_favorite WHERE id = ?", [songId])
+    }
+
+    func setRating(songId: Int64, _ rating: Int) throws {
+        try db.execute("UPDATE songs SET rating = ? WHERE id = ?", [max(0, min(5, rating)), songId])
     }
 
     func songsOfAlbum(_ albumId: Int64) throws -> [Song] {
@@ -538,6 +553,13 @@ extension LibraryDatabase {
 
     func bookmarks(songId: Int64) throws -> [TrackBookmark] {
         try db.query("SELECT * FROM track_bookmarks WHERE song_id = ? ORDER BY position_ms ASC, id ASC", [songId]) {
+            TrackBookmark(id: $0.int64("id"), songId: $0.int64("song_id"), positionMs: $0.int64("position_ms"),
+                          label: $0.string("label"), createdAt: $0.int64("created_at"))
+        }
+    }
+
+    func allBookmarks() throws -> [TrackBookmark] {
+        try db.query("SELECT * FROM track_bookmarks ORDER BY created_at DESC, id DESC") {
             TrackBookmark(id: $0.int64("id"), songId: $0.int64("song_id"), positionMs: $0.int64("position_ms"),
                           label: $0.string("label"), createdAt: $0.int64("created_at"))
         }

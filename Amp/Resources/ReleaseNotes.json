@@ -1,6 +1,14 @@
 {
   "new": [
     {
+      "symbol": "square.grid.2x2",
+      "text": "Added Folders Hierarchy, Genres, Years, Composers, Internet Streams (URL & M3U/PLS playback), Queue, Bookmarks, Top Rated, Low Rated, and Long sections to Library, plus quick 1–5 star rating in track menus."
+    },
+    {
+      "symbol": "magnifyingglass",
+      "text": "Focusing Search now highlights your previous query for one-tap replacement while letting you tap the side to keep typing."
+    },
+    {
       "symbol": "slider.horizontal.3",
       "text": "Expanded Edit Tags into a 5-tab AudioShell-style editor (General, Lyrics tools, Additional, More Additional, and Sorting) with Track/Disc totals, Rating, Mood, Comment, Composer, Credits, ISRC, Catalog, Webpages, Podcast/TV fields, and Sort tags across MP3, M4A, FLAC, WAV, and AIFF."
     },

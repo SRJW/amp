@@ -7,6 +7,7 @@ struct SongActions {
     var addToQueue: (Song) -> Void
     var startRadio: (Song) -> Void
     var addToPlaylist: (Song) -> Void
+    var setRating: ((Song, Int) -> Void)? = nil
     var share: ((Song) -> Void)? = nil
     var goToAlbum: ((Song) -> Void)? = nil
     var goToArtist: ((Song) -> Void)? = nil
@@ -42,6 +43,20 @@ struct SongActionItems: View {
         }
         Section {
             Button { actions.addToPlaylist(song) } label: { Label(L("Add to playlist"), systemImage: "text.badge.plus") }
+            if let setRating = actions.setRating {
+                Menu {
+                    Button { setRating(song, 0) } label: {
+                        Label(L("Unrated"), systemImage: song.rating == 0 ? "checkmark" : "star.slash")
+                    }
+                    ForEach((1...5).reversed(), id: \.self) { stars in
+                        Button { setRating(song, stars) } label: {
+                            Label(String(repeating: "★", count: stars), systemImage: song.rating == stars ? "checkmark" : "star.fill")
+                        }
+                    }
+                } label: {
+                    Label(song.rating > 0 ? "\(L("Rating")): \(String(repeating: "★", count: song.rating))" : L("Rate"), systemImage: "star.leadinghalf.filled")
+                }
+            }
         }
         Section {
             Button { actions.playNext(song) } label: { Label(L("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward") }

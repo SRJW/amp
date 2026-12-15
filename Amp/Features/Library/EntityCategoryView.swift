@@ -1,6 +1,14 @@
 import SwiftUI
 
-/// Existing album/artist/playlist cards live inside one category scaffold.
+private struct BrowseBucket: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let filterValue: String
+    let yearValue: Int
+    let songCount: Int
+}
+
+/// Existing album/artist/playlist/genre/year/composer cards live inside one category scaffold.
 struct EntityCategoryView: View {
     let category: LibraryCategory
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,6 +24,7 @@ struct EntityCategoryView: View {
     @State private var resolvedGridItems: [NativeEntityItem] = []
     @State private var resolvedGridAnchors: [String: Int] = [:]
     @State private var resolvedFolders: [String] = []
+    @State private var resolvedBuckets: [BrowseBucket] = []
     @State private var resolvedSongs: [Song] = []
     @State private var resolvedAnchors: [String: String] = [:]
     @State private var loaded = false
@@ -24,7 +33,7 @@ struct EntityCategoryView: View {
 
     init(category: LibraryCategory) {
         self.category = category
-        _sort = AppStorage(wrappedValue: LibrarySort.title.rawValue, "library.\(category.rawValue).sort")
+        _sort = AppStorage(wrappedValue: category.defaultSort.rawValue, "library.\(category.rawValue).sort")
     }
 
     private var usesNativeGrid: Bool {
@@ -154,7 +163,8 @@ struct EntityCategoryView: View {
             select: { selecting.toggle(); if !selecting { selected.removeAll() } },
             options: {
                 Picker("Sort by", selection: $sort) {
-                    ForEach(category == .albums ? LibrarySort.albums : [.title, .titleDescending], id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                    let choices: [LibrarySort] = category == .albums ? LibrarySort.albums : (category == .years ? [.newestYear, .oldestYear] : [.title, .titleDescending])
+                    ForEach(choices, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
                 if category == .playlists { Button("New playlist", systemImage: "plus") { router.showsNewPlaylist = true } }
                 Button("Import music", systemImage: "plus") { router.showsImporter = true }
@@ -213,12 +223,13 @@ struct EntityCategoryView: View {
         let albumCovers = library.albumCoverSong
         let database = library.database
 
-        let computed = await Task.detached(priority: .userInitiated) { () -> ([NativeEntityItem], [String: Int], [String], [Song], [String: String]) in
+        let computed = await Task.detached(priority: .userInitiated) { () -> ([NativeEntityItem], [String: Int], [String], [BrowseBucket], [Song], [String: String]) in
             let match = SectionSearch(query)
             let isSearching = !match.isEmpty
             var gridItems: [NativeEntityItem] = []
             var gridAnchors: [String: Int] = [:]
             var folders: [String] = []
+            var buckets: [BrowseBucket] = []
             var songs: [Song] = []
 
             func rankedByName<T>(_ items: [T], name: (T) -> String) -> [T] {
@@ -342,6 +353,77 @@ struct EntityCategoryView: View {
                 }
                 let paths = Set(folders)
                 songs = allSongs.filter { paths.contains(($0.path as NSString).deletingLastPathComponent) }
+            case .genres:
+                var map: [String: (title: String, value: String, ids: Set<Int64>)] = [:]
+                for song in allSongs {
+                    let list = Genres.parse(song.genre)
+                    if list.isEmpty {
+                        var existing = map[LibraryBrowse.untaggedGenre] ?? (L("Untagged"), LibraryBrowse.untaggedGenre, [])
+                        existing.ids.insert(song.id)
+                        map[LibraryBrowse.untaggedGenre] = existing
+                    } else {
+                        for g in list {
+                            let key = SectionSearch.key(g)
+                            var existing = map[key] ?? (g, g, [])
+                            existing.ids.insert(song.id)
+                            map[key] = existing
+                        }
+                    }
+                }
+                let rawBuckets = map.map { key, entry in
+                    BrowseBucket(id: key, title: entry.title, filterValue: entry.value, yearValue: 0, songCount: entry.ids.count)
+                }
+                buckets = rankedByName(rawBuckets, name: \.title)
+                let matchedIDs = buckets.reduce(into: Set<Int64>()) { acc, bucket in
+                    if let ids = map[bucket.id]?.ids { acc.formUnion(ids) }
+                }
+                songs = allSongs.filter { matchedIDs.contains($0.id) }
+            case .years:
+                var map: [Int: Set<Int64>] = [:]
+                for song in allSongs {
+                    map[song.year, default: []].insert(song.id)
+                }
+                let rawBuckets = map.map { year, ids in
+                    BrowseBucket(id: String(year), title: year > 0 ? String(year) : L("Unknown year"), filterValue: "", yearValue: year, songCount: ids.count)
+                }
+                if isSearching {
+                    buckets = rawBuckets
+                        .compactMap { b -> (BrowseBucket, Int)? in
+                            let s = match.score(primary: b.title)
+                            return s > 0 ? (b, s) : nil
+                        }
+                        .sorted { a, b in
+                            if a.1 != b.1 { return a.1 > b.1 }
+                            return a.0.yearValue > b.0.yearValue
+                        }
+                        .map(\.0)
+                } else {
+                    let oldest = sortRaw == LibrarySort.oldestYear.rawValue
+                    buckets = rawBuckets.sorted { a, b in
+                        if (a.yearValue > 0) != (b.yearValue > 0) { return a.yearValue > 0 }
+                        if a.yearValue != b.yearValue { return oldest ? a.yearValue < b.yearValue : a.yearValue > b.yearValue }
+                        return a.title.localizedStandardCompare(b.title) == .orderedAscending
+                    }
+                }
+                let matchedYears = Set(buckets.map(\.yearValue))
+                songs = allSongs.filter { matchedYears.contains($0.year) }
+            case .composers:
+                var map: [String: (title: String, value: String, ids: Set<Int64>)] = [:]
+                for song in allSongs {
+                    let raw = (song.composer ?? "").trimmed
+                    let key = raw.isEmpty ? "__untagged__" : SectionSearch.key(raw)
+                    var existing = map[key] ?? (raw.isEmpty ? L("Unknown composer") : raw, raw, [])
+                    existing.ids.insert(song.id)
+                    map[key] = existing
+                }
+                let rawBuckets = map.map { key, entry in
+                    BrowseBucket(id: key, title: entry.title, filterValue: entry.value, yearValue: 0, songCount: entry.ids.count)
+                }
+                buckets = rankedByName(rawBuckets, name: \.title)
+                let matchedIDs = buckets.reduce(into: Set<Int64>()) { acc, bucket in
+                    if let ids = map[bucket.id]?.ids { acc.formUnion(ids) }
+                }
+                songs = allSongs.filter { matchedIDs.contains($0.id) }
             default:
                 songs = SongBrowseRequest(songs: allSongs, facts: facts, query: query, sort: .title).results()
             }
@@ -356,23 +438,26 @@ struct EntityCategoryView: View {
                     let name = (folder as NSString).lastPathComponent
                     return name.isEmpty ? "Music folder" : name
                 }
+            } else if category == .genres || category == .composers {
+                anchors = SongAlphabet.anchors(buckets, id: { "amp-entity-bucket-\($0.id)" }, title: \.title)
             } else {
                 anchors = [:]
             }
-            return (gridItems, gridAnchors, folders, songs, anchors)
+            return (gridItems, gridAnchors, folders, buckets, songs, anchors)
         }.value
 
         guard !Task.isCancelled else { return }
         resolvedGridItems = computed.0
         resolvedGridAnchors = computed.1
         resolvedFolders = computed.2
-        resolvedSongs = computed.3
-        resolvedAnchors = computed.4
+        resolvedBuckets = computed.3
+        resolvedSongs = computed.4
+        resolvedAnchors = computed.5
         loaded = true
 
         if usesNativeGrid && query.trimmed.isEmpty {
             library.storeCachedEntityGrid(
-                .init(items: computed.0, anchors: computed.1, songs: computed.3),
+                .init(items: computed.0, anchors: computed.1, songs: computed.4),
                 category: category,
                 sortRaw: sortRaw
             )
@@ -396,6 +481,43 @@ struct EntityCategoryView: View {
                 }
                 .buttonStyle(.plain)
                 .id("amp-entity-folder-\(folder)")
+            }
+        case .genres, .years, .composers:
+            if resolvedBuckets.isEmpty { empty }
+            ForEach(resolvedBuckets) { bucket in
+                Button {
+                    remember()
+                    switch category {
+                    case .genres: router.open(.genreSongs(bucket.filterValue))
+                    case .years: router.open(.yearSongs(bucket.yearValue))
+                    case .composers: router.open(.composerSongs(bucket.filterValue))
+                    default: break
+                    }
+                } label: {
+                    HStack(spacing: Spacing.md) {
+                        Image(systemName: category.icon)
+                            .foregroundStyle(palette.primary)
+                            .frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(bucket.title)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(palette.onSurface)
+                                .lineLimit(1)
+                            Text(countLabel(bucket.songCount, "song"))
+                                .font(.caption)
+                                .foregroundStyle(palette.onSurfaceVariant)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.onSurfaceVariant.opacity(0.6))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                    .padding(.horizontal, Spacing.gutter)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .id("amp-entity-bucket-\(bucket.id)")
             }
         case .radio:
             if library.songs.isEmpty { empty } else { RadioStationShelf() }
