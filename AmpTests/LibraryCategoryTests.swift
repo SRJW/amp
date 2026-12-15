@@ -239,11 +239,10 @@ final class LibraryCategoryTests: XCTestCase {
         window.rootViewController = host
         window.makeKeyAndVisible()
 
-        let field = UITextField(frame: CGRect(x: 0, y: 0, width: 260, height: 30))
+        let field = FocusableSearchTextField(frame: CGRect(x: 0, y: 0, width: 260, height: 30))
         field.font = .preferredFont(forTextStyle: .body)
         field.text = "age"
         field.setContentHuggingPriority(.required, for: .vertical)
-        host.view.addSubview(field)
 
         let compact = SelectableSearchTextField.measuredSize(for: .init(width: 260, height: nil)) { field.sizeThatFits($0) }
         XCTAssertLessThan(compact.height, 48)
@@ -252,8 +251,10 @@ final class LibraryCategoryTests: XCTestCase {
 
         let coordinator = SelectableSearchTextField.Coordinator(view)
         field.delegate = coordinator
-        field.becomeFirstResponder()
+        field.pendingFocus = true
+        host.view.addSubview(field)
         try await Task.sleep(for: .milliseconds(80))
+        XCTAssertTrue(field.isFirstResponder)
         XCTAssertTrue(focused)
         XCTAssertEqual(field.selectedTextRange.flatMap { field.text(in: $0) }, "age")
     }

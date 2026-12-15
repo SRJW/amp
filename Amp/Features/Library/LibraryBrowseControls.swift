@@ -12,7 +12,7 @@ struct LibraryBrowseScrollView<Controls: View, Content: View>: View {
     @ViewBuilder let controls: Controls
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
     @ScaledMetric(relativeTo: .body) private var drawerHeight: CGFloat = 64
     @State private var drawer = SectionSearchDrawerState()
 
@@ -77,7 +77,7 @@ private struct LibraryBrowseHeader<Controls: View>: View {
     let title: String
     let showsControls: Bool
     @Binding var query: String
-    @FocusState.Binding var focused: Bool
+    @Binding var focused: Bool
     let drawer: SectionSearchDrawerState
     let height: CGFloat
     let close: () -> Void

@@ -458,7 +458,7 @@ struct LyricsSearchSheet: View {
     let onDismiss: () -> Void
     @Environment(LyricsStore.self) private var store
     @Environment(\.palette) private var palette
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
 
     var body: some View {
         NavigationStack {

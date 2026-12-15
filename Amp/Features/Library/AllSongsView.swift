@@ -34,7 +34,7 @@ struct AllSongsView: View {
     @State private var genres: [String] = []
     @State private var formats: [String] = []
     @State private var scrollHandle = NativeScrollHandle()
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
 
     init(folderPath: String? = nil, category: LibraryCategory = .songs,
          genreFilter: String? = nil, yearFilter: Int? = nil, composerFilter: String? = nil) {

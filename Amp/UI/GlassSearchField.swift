@@ -7,7 +7,7 @@ struct GlassSearchField: View {
     @Environment(AppSettings.self) private var settings
     @Binding var text: String
     let prompt: String
-    @FocusState.Binding var focused: Bool
+    @Binding var focused: Bool
     let close: () -> Void
     var identifier = "librarySearchField"
     var historyScope = "library"
@@ -65,6 +65,20 @@ struct GlassSearchField: View {
     }
 }
 
+final class FocusableSearchTextField: UITextField {
+    var pendingFocus = false
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, pendingFocus, !isFirstResponder else { return }
+        pendingFocus = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.window != nil, !self.isFirstResponder else { return }
+            self.becomeFirstResponder()
+        }
+    }
+}
+
 struct SelectableSearchTextField: UIViewRepresentable {
     @Binding var text: String
     let prompt: String
@@ -75,8 +89,8 @@ struct SelectableSearchTextField: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeUIView(context: Context) -> UITextField {
-        let field = UITextField(frame: .zero)
+    func makeUIView(context: Context) -> FocusableSearchTextField {
+        let field = FocusableSearchTextField(frame: .zero)
         field.delegate = context.coordinator
         field.placeholder = prompt
         field.text = text
@@ -94,6 +108,7 @@ struct SelectableSearchTextField: UIViewRepresentable {
         field.setContentHuggingPriority(.required, for: .vertical)
         field.setContentCompressionResistancePriority(.required, for: .vertical)
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
+        field.pendingFocus = isFocused
         return field
     }
 
@@ -104,36 +119,43 @@ struct SelectableSearchTextField: UIViewRepresentable {
         return CGSize(width: max(resolvedWidth, 40), height: max(ceil(intrinsic.height), 22))
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: FocusableSearchTextField, context: Context) -> CGSize? {
         Self.measuredSize(for: proposal) { uiView.sizeThatFits($0) }
     }
 
-    func updateUIView(_ field: UITextField, context: Context) {
+    func updateUIView(_ field: FocusableSearchTextField, context: Context) {
         context.coordinator.parent = self
         if field.text != text { field.text = text }
         if field.placeholder != prompt { field.placeholder = prompt }
         if field.accessibilityIdentifier != identifier { field.accessibilityIdentifier = identifier }
-        guard field.window != nil else { return }
-        if isFocused, !field.isFirstResponder {
+        let desired = isFocused
+        let prevDesired = context.coordinator.lastRequestedFocus
+        context.coordinator.lastRequestedFocus = desired
+        guard field.window != nil else {
+            field.pendingFocus = desired
+            return
+        }
+        field.pendingFocus = false
+        if desired && !field.isFirstResponder {
             DispatchQueue.main.async {
-                if self.isFocused, field.window != nil, !field.isFirstResponder {
-                    field.becomeFirstResponder()
-                }
+                guard self.isFocused, field.window != nil, !field.isFirstResponder else { return }
+                field.becomeFirstResponder()
             }
-        } else if !isFocused, field.isFirstResponder {
+        } else if !desired && prevDesired && field.isFirstResponder {
             DispatchQueue.main.async {
-                if !self.isFocused, field.isFirstResponder {
-                    field.resignFirstResponder()
-                }
+                guard !self.isFocused, field.isFirstResponder else { return }
+                field.resignFirstResponder()
             }
         }
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SelectableSearchTextField
+        var lastRequestedFocus: Bool
 
         init(_ parent: SelectableSearchTextField) {
             self.parent = parent
+            self.lastRequestedFocus = parent.isFocused
         }
 
         @objc func editingChanged(_ sender: UITextField) {
@@ -142,7 +164,8 @@ struct SelectableSearchTextField: UIViewRepresentable {
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
-            parent.onFocusChange(true)
+            lastRequestedFocus = true
+            if !parent.isFocused { parent.onFocusChange(true) }
             DispatchQueue.main.async {
                 guard textField.isFirstResponder, let current = textField.text, !current.isEmpty else { return }
                 textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
@@ -150,7 +173,8 @@ struct SelectableSearchTextField: UIViewRepresentable {
         }
 
         func textFieldDidEndEditing(_ textField: UITextField) {
-            parent.onFocusChange(false)
+            lastRequestedFocus = false
+            if parent.isFocused { parent.onFocusChange(false) }
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {

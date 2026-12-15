@@ -29,7 +29,7 @@ struct EntityCategoryView: View {
     @State private var resolvedAnchors: [String: String] = [:]
     @State private var loaded = false
     @State private var scrollHandle = NativeScrollHandle()
-    @FocusState private var focused: Bool
+    @State private var focused = false
 
     init(category: LibraryCategory) {
         self.category = category

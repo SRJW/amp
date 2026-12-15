@@ -78,7 +78,7 @@ struct FolderHierarchyView: View {
     @State private var showsSearch = false
     @State private var selecting = false
     @State private var selected = Set<Int64>()
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
 
     private var activePath: String {
         folderPath ?? FolderHierarchyBuilder.commonRoot(of: library.songs)

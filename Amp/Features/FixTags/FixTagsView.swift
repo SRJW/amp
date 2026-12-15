@@ -369,7 +369,7 @@ private struct AddSongsSheet: View {
     @Environment(LibraryStore.self) private var library
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var searchFocused: Bool
+    @State private var searchFocused = false
     @State private var query = ""
     @State private var selected = Set<Int64>()
 

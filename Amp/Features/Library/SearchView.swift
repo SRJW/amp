@@ -142,7 +142,7 @@ struct SearchView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @FocusState private var focused: Bool
+    @State private var focused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("library.search.sort") private var sort = "relevance"
     @State private var playlistMatchSongIDs: Set<Int64> = []
