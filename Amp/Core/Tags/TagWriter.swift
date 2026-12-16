@@ -37,8 +37,11 @@ struct TagWriteRequest: Equatable, Codable, Sendable {
     var episodeNumber: Int?
     var clearAlbumArtist = false
     var clearComposer = false
+    var clearTrackNumber = false
     var clearTrackTotal = false
+    var clearDiscNumber = false
     var clearDiscTotal = false
+    var clearBpm = false
     var clearLyrics = false
     var clearRating = false
     var clearMediaKind = false
@@ -53,7 +56,8 @@ struct TagWriteRequest: Equatable, Codable, Sendable {
             || albumArtist != nil || composer != nil || trackTotal != nil || discTotal != nil
             || rating != nil || isCompilation != nil || isPodcast != nil || mediaKind != nil
             || seasonNumber != nil || episodeNumber != nil
-            || clearAlbumArtist || clearComposer || clearTrackTotal || clearDiscTotal
+            || clearAlbumArtist || clearComposer || clearTrackNumber || clearTrackTotal
+            || clearDiscNumber || clearDiscTotal || clearBpm
             || clearLyrics || clearRating || clearMediaKind || clearSeasonNumber || clearEpisodeNumber
             || !extended.isEmpty
     }
@@ -196,10 +200,14 @@ enum TagWriter {
         } else if let genres = request.genres, tags.genres != genres {
             throw TagWriteError.verificationFailed("wrote genres \(genres), the file reads \(tags.genres)")
         }
-        if let bpm = request.bpm, usableBpm(tags.bpmText) != bpm {
+        if request.clearBpm {
+            if usableBpm(tags.bpmText) != nil { throw TagWriteError.verificationFailed("BPM remains after removing it") }
+        } else if let bpm = request.bpm, usableBpm(tags.bpmText) != bpm {
             throw TagWriteError.verificationFailed("wrote BPM \(bpm), the file reads '\(tags.bpmText ?? "")'")
         }
-        if let track = request.trackNumber, tags.trackNumber != track {
+        if request.clearTrackNumber {
+            if tags.trackNumber != nil { throw TagWriteError.verificationFailed("track number remains after removing it") }
+        } else if let track = request.trackNumber, tags.trackNumber != track {
             throw TagWriteError.verificationFailed("wrote track \(track), the file reads \(tags.trackNumber.map(String.init) ?? "none")")
         }
         if request.clearTrackTotal {
@@ -207,7 +215,9 @@ enum TagWriter {
         } else if let total = request.trackTotal, tags.trackTotal != total {
             throw TagWriteError.verificationFailed("wrote track total \(total), the file reads \(tags.trackTotal.map(String.init) ?? "none")")
         }
-        if let disc = request.discNumber, tags.discNumber != disc {
+        if request.clearDiscNumber {
+            if tags.discNumber != nil { throw TagWriteError.verificationFailed("disc number remains after removing it") }
+        } else if let disc = request.discNumber, tags.discNumber != disc {
             throw TagWriteError.verificationFailed("wrote disc \(disc), the file reads \(tags.discNumber.map(String.init) ?? "none")")
         }
         if request.clearDiscTotal {
@@ -460,15 +470,15 @@ enum ID3Writer {
         } else if let genres = request.genres {
             replace("TCON", with: texts("TCON", genres))
         }
-        func updatePosition(_ id: String, number: Int?, total: Int?, clearTotal: Bool) {
-            guard number != nil || total != nil || clearTotal else { return }
+        func updatePosition(_ id: String, number: Int?, clearNumber: Bool, total: Int?, clearTotal: Bool) {
+            guard number != nil || clearNumber || total != nil || clearTotal else { return }
             let existingParts = frames.first { $0.id == id }
                 .flatMap { ID3.text($0.data) }?
                 .split(separator: "/", maxSplits: 1)
                 .map(String.init) ?? []
             let oldNum = TagReader.leadingNumber(existingParts.first)
             let oldTot = existingParts.count > 1 ? TagReader.leadingNumber(existingParts[1]) : nil
-            let newNum = number ?? oldNum
+            let newNum = clearNumber ? nil : (number ?? oldNum)
             let newTot: Int?
             if clearTotal {
                 newTot = nil
@@ -487,9 +497,13 @@ enum ID3Writer {
                 frames.removeAll { $0.id == id }
             }
         }
-        updatePosition("TRCK", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal)
-        if let bpm = request.bpm { replace("TBPM", with: text("TBPM", String(bpm))) }
-        updatePosition("TPOS", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal)
+        updatePosition("TRCK", number: request.trackNumber, clearNumber: request.clearTrackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal)
+        if request.clearBpm {
+            frames.removeAll { $0.id == "TBPM" }
+        } else if let bpm = request.bpm {
+            replace("TBPM", with: text("TBPM", String(bpm)))
+        }
+        updatePosition("TPOS", number: request.discNumber, clearNumber: request.clearDiscNumber, total: request.discTotal, clearTotal: request.clearDiscTotal)
         if request.clearLyrics {
             frames.removeAll { $0.id == "USLT" }
         } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
@@ -795,12 +809,12 @@ enum MP4Writer {
             set("gnre", nil)
             set("@gen", item("@gen", type: 1, Data(genres.joined(separator: Genres.separator).utf8)))
         }
-        func updatePair(_ atomName: String, number: Int?, total: Int?, clearTotal: Bool, includeTrailingZeros: Bool) {
-            guard number != nil || total != nil || clearTotal else { return }
+        func updatePair(_ atomName: String, number: Int?, clearNumber: Bool, total: Int?, clearTotal: Bool, includeTrailingZeros: Bool) {
+            guard number != nil || clearNumber || total != nil || clearTotal else { return }
             let old = items.first { $0.name == atomName }.map { body($0.box) }
             let oldNum = old.flatMap { $0.count >= 20 ? Int($0.uint16BE(18)).nonZero : nil }
             let oldTot = old.flatMap { $0.count >= 22 ? Int($0.uint16BE(20)).nonZero : nil }
-            let newNum = number ?? oldNum ?? 0
+            let newNum = clearNumber ? 0 : (number ?? oldNum ?? 0)
             let newTot: Int
             if clearTotal {
                 newTot = 0
@@ -823,9 +837,13 @@ enum MP4Writer {
             if includeTrailingZeros { payload += Data([0, 0]) }
             set(atomName, item(atomName, type: 0, payload))
         }
-        updatePair("trkn", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal, includeTrailingZeros: true)
-        if let bpm = request.bpm { set("tmpo", item("tmpo", type: 21, Data([UInt8(bpm >> 8 & 0xFF), UInt8(bpm & 0xFF)]))) }
-        updatePair("disk", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal, includeTrailingZeros: false)
+        updatePair("trkn", number: request.trackNumber, clearNumber: request.clearTrackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal, includeTrailingZeros: true)
+        if request.clearBpm {
+            set("tmpo", nil)
+        } else if let bpm = request.bpm {
+            set("tmpo", item("tmpo", type: 21, Data([UInt8(bpm >> 8 & 0xFF), UInt8(bpm & 0xFF)])))
+        }
+        updatePair("disk", number: request.discNumber, clearNumber: request.clearDiscNumber, total: request.discTotal, clearTotal: request.clearDiscTotal, includeTrailingZeros: false)
         if request.clearLyrics {
             set("@lyr", nil)
         } else if let lyrics = request.lyrics, !lyrics.trimmed.isEmpty {
@@ -1060,8 +1078,8 @@ enum FLACWriter {
             removed.formUnion(keys)
             if case .set(let value) = change { added.append("\(keys[0])=\(value.trimmed)") }
         }
-        func setPosition(_ key: String, number: Int?, total: Int?, clearTotal: Bool, totalKey: String, totalAliases: Set<String>) {
-            guard number != nil || total != nil || clearTotal else { return }
+        func setPosition(_ key: String, number: Int?, total: Int?, clearNumber: Bool, clearTotal: Bool, totalKey: String, totalAliases: Set<String>) {
+            guard number != nil || total != nil || clearNumber || clearTotal else { return }
             var oldNum: Int?
             var oldInlineTotal: Int?
             var oldSeparateTotal: Int?
@@ -1077,7 +1095,7 @@ enum FLACWriter {
                     oldSeparateTotal = oldSeparateTotal ?? TagReader.leadingNumber(String(pair[1]))
                 }
             }
-            let newNum = number ?? oldNum
+            let newNum = clearNumber ? nil : (number ?? oldNum)
             let existingTotal = oldInlineTotal ?? oldSeparateTotal
             let newTot: Int?
             if clearTotal {
@@ -1122,9 +1140,11 @@ enum FLACWriter {
             removed.insert("GENRE")
             added += genres.map { "GENRE=\($0)" }
         }
-        setPosition("TRACKNUMBER", number: request.trackNumber, total: request.trackTotal, clearTotal: request.clearTrackTotal, totalKey: "TRACKTOTAL", totalAliases: ["TRACKTOTAL", "TOTALTRACKS"])
-        setPosition("DISCNUMBER", number: request.discNumber, total: request.discTotal, clearTotal: request.clearDiscTotal, totalKey: "DISCTOTAL", totalAliases: ["DISCTOTAL", "TOTALDISCS"])
-        if let bpm = request.bpm {
+        setPosition("TRACKNUMBER", number: request.trackNumber, total: request.trackTotal, clearNumber: request.clearTrackNumber, clearTotal: request.clearTrackTotal, totalKey: "TRACKTOTAL", totalAliases: ["TRACKTOTAL", "TOTALTRACKS"])
+        setPosition("DISCNUMBER", number: request.discNumber, total: request.discTotal, clearNumber: request.clearDiscNumber, clearTotal: request.clearDiscTotal, totalKey: "DISCTOTAL", totalAliases: ["DISCTOTAL", "TOTALDISCS"])
+        if request.clearBpm {
+            removed.formUnion(["BPM", "TEMPO"])
+        } else if let bpm = request.bpm {
             removed.formUnion(["BPM", "TEMPO"])
             added.append("BPM=\(bpm)")
         }
@@ -1325,7 +1345,7 @@ enum RIFFWriter {
         fields.append(("ICRD", date))
         let genres = request.clearGenre ? nil : (request.genres ?? (tags.genres.isEmpty ? nil : tags.genres))
         fields.append(("IGNR", genres?.joined(separator: "; ")))
-        fields.append(("ITRK", (request.trackNumber ?? tags.trackNumber).map(String.init)))
+        fields.append(("ITRK", request.clearTrackNumber ? nil : (request.trackNumber ?? tags.trackNumber).map(String.init)))
         fields.append(("ICMT", text(request.extendedChange(.comment), tags.extended[.comment])))
         fields.append(("ICOP", text(request.extendedChange(.copyright), tags.extended[.copyright])))
         fields.append(("IENG", text(request.extendedChange(.encodedBy), tags.extended[.encodedBy])))

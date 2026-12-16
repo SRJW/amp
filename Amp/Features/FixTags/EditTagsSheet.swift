@@ -893,7 +893,7 @@ struct EditTagsSheet: View {
 
 /// Online cover search page pushed inside Edit Tags using the app's existing ArtworkSearch providers
 /// (iTunes, MusicBrainz, Deezer and Wikimedia Commons).
-private struct SongOnlineArtworkSheet: View {
+struct SongOnlineArtworkSheet: View {
     @State var queryAlbum: String
     @State var queryArtist: String
     let initialYear: Int
@@ -1020,7 +1020,7 @@ private struct SongOnlineArtworkSheet: View {
     }
 }
 
-private struct ExportedArtworkDocument: FileDocument {
+struct ExportedArtworkDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.jpeg, .png, .image] }
     let data: Data
 

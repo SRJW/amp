@@ -1,6 +1,10 @@
 {
   "new": [
     {
+      "symbol": "checklist",
+      "text": "Added AudioShell-style Multi-Tag Editor (General tab) in Albums with per-field checkboxes, Check All / Uncheck All / Clear All, tri-state compilation, mood presets, and cover art management."
+    },
+    {
       "symbol": "square.grid.2x2",
       "text": "Added Folders Hierarchy, Genres, Years, Composers, Internet Streams (URL & M3U/PLS playback), Queue, Bookmarks, Top Rated, Low Rated, and Long sections to Library, plus quick 1–5 star rating in track menus."
     },

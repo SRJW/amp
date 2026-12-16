@@ -81,8 +81,10 @@ struct AlbumDetailView: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var themeScheme
     @State private var songs: [Song] = []
     @State private var showsAlbumInfo = false
+    @State private var showsMultiTagEditor = false
     @State private var pendingAlbumDeletion = false
 
     var body: some View {
@@ -128,6 +130,11 @@ struct AlbumDetailView: View {
                 Button { songs.forEach { actions.addToQueue($0) } } label: { Label(L("Add to queue"), systemImage: "text.badge.plus") }
                 if radioAvailable { Button { router.open(.radio(.album(albumId))) } label: { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right") } }
                 Button { router.songsForPlaylist = songs } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
+                if !songs.isEmpty {
+                    Button { showsMultiTagEditor = true } label: {
+                        Label(L("Edit tags"), systemImage: "pencil")
+                    }
+                }
                 if library.album(albumId) != nil {
                     Button { showsAlbumInfo = true } label: {
                         Label(L("Info & tags"), systemImage: "info.circle")
@@ -160,9 +167,14 @@ struct AlbumDetailView: View {
             let albumTitle = library.album(albumId).map { CollectionDisplayTitle.normalized($0.title) } ?? ""
             Text(L("Permanently delete %d songs from “%@” from amp's folder in Files, the library and playlists? This cannot be undone.", songs.count, albumTitle))
         }
+        .sheet(isPresented: $showsMultiTagEditor) {
+            MultiTagEditSheet(songs: songs, album: library.album(albumId))
+                .preferredColorScheme(themeScheme)
+        }
         .sheet(isPresented: $showsAlbumInfo) {
             if let album = library.album(albumId) {
                 AlbumInfoSheet(album: album, songs: songs)
+                    .preferredColorScheme(themeScheme)
             }
         }
         .task(id: "\(albumId)-\(library.contentRevision)") { songs = (try? library.database.songsOfAlbum(albumId)) ?? [] }
@@ -1095,7 +1107,7 @@ private struct AlbumInfoSheet: View {
                 ArtworkPickerSheet(target: .album(current), embedded: true)
             }
             .navigationDestination(isPresented: $editingAlbumTags) {
-                AlbumBatchEditTagsView(album: current, songs: songs)
+                MultiTagEditSheet(songs: songs, album: current, embedded: true)
             }
         }
         .task(id: "\(current.id)-\(library.contentRevision)") {
@@ -1120,106 +1132,6 @@ private struct AlbumInfoSheet: View {
                     .multilineTextAlignment(.trailing)
                     .textSelection(.enabled)
             }
-        }
-    }
-}
-
-private struct AlbumBatchEditTagsView: View {
-    let album: Album
-    let songs: [Song]
-    @Environment(LibraryStore.self) private var library
-    @Environment(\.dismiss) private var dismiss
-    @State private var albumTitle: String
-    @State private var artistName: String
-    @State private var yearText: String
-    @State private var genreText: String
-    @State private var saving = false
-    @State private var errorMessage: String?
-
-    init(album: Album, songs: [Song]) {
-        self.album = album
-        self.songs = songs
-        let resolvedYear = (1900...2099).contains(album.year)
-            ? album.year
-            : songs.map(\.year).first(where: { (1900...2099).contains($0) })
-        let initialGenre = songs.compactMap { $0.genre?.nonBlank }.first ?? ""
-        _albumTitle = State(initialValue: CollectionDisplayTitle.normalized(album.title))
-        _artistName = State(initialValue: album.artist)
-        _yearText = State(initialValue: resolvedYear.map(String.init) ?? "")
-        _genreText = State(initialValue: initialGenre)
-    }
-
-    private var hasChanges: Bool {
-        !songs.isEmpty && (
-            albumTitle.trimmed != CollectionDisplayTitle.normalized(album.title)
-            || artistName.trimmed != album.artist
-            || !yearText.trimmed.isEmpty
-            || !genreText.trimmed.isEmpty
-        )
-    }
-
-    var body: some View {
-        Form {
-            Section {
-                TextField(L("Album"), text: $albumTitle)
-                TextField(L("Artist"), text: $artistName)
-                TextField(L("Year or date (2019 or 2019-05-17)"), text: $yearText)
-                    .keyboardType(.numbersAndPunctuation)
-                TextField(L("Genre (separate several with ;)"), text: $genreText)
-            } footer: {
-                Text("Applies these album tags across all \(songs.count) tracks. Track titles and track numbers stay untouched.")
-            }
-            if let errorMessage {
-                Section {
-                    Text(errorMessage).foregroundStyle(.red).font(.footnote)
-                }
-            }
-        }
-        .navigationTitle(L("Edit tags"))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(saving ? L("Saving…") : L("Save")) {
-                    Task { await saveAll() }
-                }
-                .disabled(saving || !hasChanges)
-            }
-        }
-    }
-
-    private func saveAll() async {
-        guard !saving else { return }
-        saving = true
-        errorMessage = nil
-        var request = TagWriteRequest()
-        if let titleVal = albumTitle.nonBlank { request.album = titleVal }
-        if let artistVal = artistName.nonBlank { request.artist = artistVal }
-        if let parsedYear = TagReader.year(yearText) {
-            request.year = parsedYear
-            request.releaseDate = yearText.trimmed
-        }
-        if let g = genreText.nonBlank { request.genre = g }
-        guard request.hasChanges else { saving = false; return }
-
-        let targets = songs
-        let failures = await Task.detached(priority: .userInitiated) { () -> [String] in
-            var errs: [String] = []
-            for song in targets {
-                do {
-                    try TagWriter.write(request, to: song.url)
-                } catch {
-                    errs.append("\(song.title): \(error.localizedDescription)")
-                }
-            }
-            return errs
-        }.value
-
-        library.scan()
-        saving = false
-        if failures.isEmpty {
-            dismiss()
-        } else {
-            errorMessage = failures.first
         }
     }
 }

@@ -435,4 +435,111 @@ final class TagWriterTests: XCTestCase {
         let expected = "[00:01.00]Line one\nLine two\n\nLine three  "
         XCTAssertEqual(EditTagsSheet.removingLeadingSpaces(from: input), expected)
     }
+
+    func testClearingTrackDiscAndBpmAcrossEveryWritableFormat() throws {
+        func minimalWav() -> Data {
+            let fmt = Data("fmt ".utf8) + Data.le32(16) + Data(repeating: 0, count: 16)
+            let dataChunk = Data("data".utf8) + Data.le32(audio.count) + audio
+            let body = Data("WAVE".utf8) + fmt + dataChunk
+            return Data("RIFF".utf8) + Data.le32(body.count) + body
+        }
+
+        let fixtures: [(String, Data)] = [
+            ("mp3", TagFixtures.mp3(v4: true) + audio),
+            ("m4a", TagFixtures.m4a()),
+            ("flac", TagFixtures.flac() + audio),
+            ("wav", minimalWav()),
+            ("aif", TagFixtures.aiff(withID3: true, audio: audio)),
+        ]
+
+        for (ext, data) in fixtures {
+            let url = TagFixtures.write(data, name: "clear-pos.\(ext)")
+            var write = TagWriteRequest()
+            write.title = "Keep Me"
+            write.trackNumber = 4
+            write.trackTotal = 12
+            write.discNumber = 2
+            write.discTotal = 3
+            write.bpm = 124
+            try TagWriter.write(write, to: url)
+
+            var clear = TagWriteRequest()
+            clear.clearTrackNumber = true
+            clear.clearDiscNumber = true
+            clear.clearBpm = true
+            try TagWriter.write(clear, to: url)
+
+            let after = TagReader.read(url)
+            XCTAssertEqual(after.title, "Keep Me", ext)
+            XCTAssertNil(after.trackNumber, ext)
+            XCTAssertEqual(after.trackTotal, 12, ext)
+            XCTAssertNil(after.discNumber, ext)
+            XCTAssertEqual(after.discTotal, 3, ext)
+            XCTAssertNil(after.bpmText, ext)
+        }
+    }
+
+    func testMultiTagBuildRequestRespectsCheckboxesMixedTotalsAndClearAll() throws {
+        var unchecked = MultiTagEditSheet.Draft()
+        unchecked.album = "Changed"
+        XCTAssertNil(try MultiTagEditSheet.buildRequest(from: unchecked))
+
+        var partial = MultiTagEditSheet.Draft()
+        partial.checked = [.album, .genre, .mood, .compilation]
+        partial.album = "Random Access Memories"
+        partial.genre = "Electronic; Disco"
+        partial.mood = "Energetic"
+        partial.compilation = .yes
+        partial.artist = "Should Stay Ignored"
+        let req = try XCTUnwrap(try MultiTagEditSheet.buildRequest(from: partial))
+        XCTAssertEqual(req.album, "Random Access Memories")
+        XCTAssertEqual(req.genre, "Electronic; Disco")
+        XCTAssertEqual(req.extended[.mood], "Energetic")
+        XCTAssertEqual(req.isCompilation, true)
+        XCTAssertNil(req.artist)
+        XCTAssertFalse(req.clearArtist)
+
+        var mixedTrackWithTotal = MultiTagEditSheet.Draft()
+        mixedTrackWithTotal.checked = [.trackNumber]
+        mixedTrackWithTotal.trackNumberMixed = true
+        mixedTrackWithTotal.trackTotal = "14"
+        let totalReq = try XCTUnwrap(try MultiTagEditSheet.buildRequest(from: mixedTrackWithTotal))
+        XCTAssertEqual(totalReq.trackTotal, 14)
+        XCTAssertFalse(totalReq.clearTrackNumber)
+
+        var clearAll = MultiTagEditSheet.Draft(
+            checked: Set(MultiTagEditSheet.Field.allCases),
+            compilation: .no,
+            removeArtwork: true
+        )
+        clearAll.trackNumberMixed = false
+        clearAll.discNumberMixed = false
+        let clearedReq = try XCTUnwrap(try MultiTagEditSheet.buildRequest(from: clearAll))
+        XCTAssertTrue(clearedReq.clearTitle)
+        XCTAssertTrue(clearedReq.clearArtist)
+        XCTAssertTrue(clearedReq.clearAlbum)
+        XCTAssertTrue(clearedReq.clearYear)
+        XCTAssertTrue(clearedReq.clearGenre)
+        XCTAssertTrue(clearedReq.clearTrackNumber)
+        XCTAssertTrue(clearedReq.clearTrackTotal)
+        XCTAssertTrue(clearedReq.clearDiscNumber)
+        XCTAssertTrue(clearedReq.clearDiscTotal)
+        XCTAssertTrue(clearedReq.clearRating)
+        XCTAssertTrue(clearedReq.clearBpm)
+        XCTAssertEqual(clearedReq.isCompilation, false)
+        XCTAssertTrue(clearedReq.clearComposer)
+        XCTAssertEqual(clearedReq.extended[.mood], "")
+        XCTAssertEqual(clearedReq.extended[.comment], "")
+        XCTAssertEqual(clearedReq.extended[.originalArtist], "")
+        XCTAssertEqual(clearedReq.extended[.copyright], "")
+        XCTAssertEqual(clearedReq.extended[.url], "")
+        XCTAssertEqual(clearedReq.extended[.encodedBy], "")
+        XCTAssertTrue(clearedReq.clearArtwork)
+
+        var badBpm = MultiTagEditSheet.Draft()
+        badBpm.checked = [.bpm]
+        badBpm.bpm = "99999"
+        XCTAssertThrowsError(try MultiTagEditSheet.buildRequest(from: badBpm))
+    }
 }
+
