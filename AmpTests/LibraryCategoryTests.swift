@@ -234,10 +234,16 @@ final class LibraryCategoryTests: XCTestCase {
             onFocusChange: { focused = $0 },
             onSubmit: {}
         )
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { wScene -> UIWindow in
+            let w = UIWindow(windowScene: wScene)
+            w.frame = CGRect(x: 0, y: 0, width: 320, height: 120)
+            return w
+        } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 120))
         let host = UIHostingController(rootView: EmptyView())
         window.rootViewController = host
         window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
 
         let field = FocusableSearchTextField(frame: CGRect(x: 0, y: 0, width: 260, height: 30))
         field.font = .preferredFont(forTextStyle: .body)
@@ -253,7 +259,8 @@ final class LibraryCategoryTests: XCTestCase {
         field.delegate = coordinator
         field.pendingFocus = true
         host.view.addSubview(field)
-        try await Task.sleep(for: .milliseconds(80))
+        host.view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(150))
         XCTAssertTrue(field.isFirstResponder)
         XCTAssertTrue(focused)
         XCTAssertEqual(field.selectedTextRange.flatMap { field.text(in: $0) }, "age")

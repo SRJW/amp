@@ -166,9 +166,12 @@ struct SelectableSearchTextField: UIViewRepresentable {
         func textFieldDidBeginEditing(_ textField: UITextField) {
             lastRequestedFocus = true
             if !parent.isFocused { parent.onFocusChange(true) }
-            DispatchQueue.main.async {
-                guard textField.isFirstResponder, let current = textField.text, !current.isEmpty else { return }
+            if let current = textField.text, !current.isEmpty {
                 textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
+                DispatchQueue.main.async {
+                    guard textField.isFirstResponder, let latest = textField.text, !latest.isEmpty else { return }
+                    textField.selectedTextRange = textField.textRange(from: textField.beginningOfDocument, to: textField.endOfDocument)
+                }
             }
         }
 
