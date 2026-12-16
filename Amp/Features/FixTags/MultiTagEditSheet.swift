@@ -206,7 +206,7 @@ struct MultiTagEditSheet: View {
                 SongOnlineArtworkSheet(
                     initialAlbum: draft.album.nonBlank ?? album?.title ?? songs.first?.album ?? "",
                     initialArtist: draft.artist.nonBlank ?? album?.artist ?? songs.first?.artist ?? "",
-                    initialYear: Int(draft.year.prefix(4))
+                    initialYear: TagReader.year(draft.year) ?? album?.year ?? songs.first?.year ?? 0
                 ) { data in
                     applyPickedArtwork(data)
                 }
