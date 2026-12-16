@@ -518,18 +518,27 @@ struct AllSongsView: View {
                 Button("Select all") { selected.formUnion((results ?? []).map(\.id)) }
                 Button("Clear") { selected.removeAll() }
             }.buttonStyle(.bordered)
-            HStack {
-                Button {
-                    SearchHistoryStore.shared.remember(query, in: "songs")
-                    router.songsForPlaylist = selectedSongs
-                } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
-                .accessibilityIdentifier("songsAddToPlaylist")
-                Button(role: .destructive) {
-                    pendingDeletion = selectedSongs
-                    confirmsDeletion = true
-                } label: { Label("Delete", systemImage: "trash") }
-                .accessibilityIdentifier("songsDeleteSelected")
-            }.buttonStyle(.bordered).disabled(selectedSongs.isEmpty)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Button {
+                        SearchHistoryStore.shared.remember(query, in: "songs")
+                        router.songsForPlaylist = selectedSongs
+                    } label: { Label("Add to playlist", systemImage: "text.badge.plus") }
+                    .accessibilityIdentifier("songsAddToPlaylist")
+                    Button {
+                        SearchHistoryStore.shared.remember(query, in: "songs")
+                        router.editTags(selectedSongs)
+                    } label: { Label(L("Edit tags"), systemImage: "pencil") }
+                    .accessibilityIdentifier("songsEditTagsSelected")
+                    Button(role: .destructive) {
+                        pendingDeletion = selectedSongs
+                        confirmsDeletion = true
+                    } label: { Label("Delete", systemImage: "trash") }
+                    .accessibilityIdentifier("songsDeleteSelected")
+                }
+                .buttonStyle(.bordered)
+                .disabled(selectedSongs.isEmpty)
+            }
         }.padding(.horizontal, Spacing.gutter)
     }
 

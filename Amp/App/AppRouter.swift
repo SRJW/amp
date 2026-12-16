@@ -93,6 +93,12 @@ enum Route: Hashable {
     case transitionStudio(CollectionRef)
 }
 
+struct TagEditBatch: Identifiable, Equatable {
+    let songs: [Song]
+    var album: Album? = nil
+    var id: [Int64] { songs.map(\.id) }
+}
+
 /// Where the app is: the section, each section's own back stack, and what is presented on top.
 @MainActor
 @Observable
@@ -113,6 +119,8 @@ final class AppRouter {
     var songForDetails: Song?
     /// The song whose tags are being edited by hand.
     var songForTagEdit: Song?
+    /// Multiple songs selected for batch tag editing.
+    var tagEditBatch: TagEditBatch?
     var songToShare: PreparedAudioShare?
     var songReveal: SongRevealRequest?
     /// A title tap must reveal an unfiltered All Songs view even when that route is already open.
@@ -121,6 +129,15 @@ final class AppRouter {
     var showsNewPlaylist = false
     var playerHasArtwork = true
     var playerStatusBarScheme: ColorScheme?
+
+    func editTags(_ songs: [Song], album: Album? = nil) {
+        guard !songs.isEmpty else { return }
+        if songs.count == 1, let only = songs.first {
+            songForTagEdit = only
+        } else {
+            tagEditBatch = TagEditBatch(songs: songs, album: album)
+        }
+    }
 
     func open(_ route: Route) {
         if presentedTool != nil { toolPath.append(route) }

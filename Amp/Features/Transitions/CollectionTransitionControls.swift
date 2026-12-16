@@ -8,6 +8,7 @@ struct CollectionTransitionTrackList: View {
     var albumStyle = false
     var showConnectors: Bool? = nil
     var songActions: SongActions? = nil
+    var selection: Binding<Set<Int64>>? = nil
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
@@ -20,7 +21,7 @@ struct CollectionTransitionTrackList: View {
         let slots = collection.kind == .playlist ? tracks.compactMap(\.occurrence.slot) : nil
         let pairs = collectionTransitionPairs(collection, tracks: tracks, config: transitions.config)
         let rowActions = songActions ?? router.songActions(actions, source: PlaybackSource(collection))
-        let displaysConnectors = showConnectors ?? !albumStyle
+        let displaysConnectors = selection == nil && (showConnectors ?? !albumStyle)
         LazyVStack(spacing: 0) {
             if albumStyle && !tracks.isEmpty {
                 Rectangle()
@@ -32,7 +33,45 @@ struct CollectionTransitionTrackList: View {
                 let isCurrent = track.song.id == player.state.currentSong?.id
                 let anchorID = tracks.firstIndex(where: { $0.song.id == track.song.id }) == index
                     ? "amp-song-\(track.song.id)" : "amp-occurrence-\(index)"
-                if albumStyle {
+                if let selection {
+                    let isSelected = selection.wrappedValue.contains(track.song.id)
+                    VStack(spacing: 0) {
+                        Button {
+                            if isSelected { selection.wrappedValue.remove(track.song.id) }
+                            else { selection.wrappedValue.insert(track.song.id) }
+                        } label: {
+                            HStack(spacing: 0) {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(isSelected ? palette.primary : palette.onSurfaceVariant)
+                                    .frame(width: 44, height: 44)
+                                Group {
+                                    if albumStyle {
+                                        let displayNumber = track.song.trackNumber > 0 ? track.song.trackNumber : index + 1
+                                        AlbumTrackRow(song: track.song, isCurrent: isCurrent, trackNumber: displayNumber, showsActions: false, actions: rowActions, onTap: {})
+                                    } else {
+                                        TrackRow(song: track.song, isCurrent: isCurrent,
+                                                 showTrackNumber: showTrackNumbers, displayTrackNumber: showTrackNumbers ? index + 1 : nil,
+                                                 showsActions: false, showsDivider: false, actions: rowActions, onTap: {})
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(SongRowText.accessibilityLabel(track.song, includingFileDetails: !albumStyle))
+                        .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
+
+                        Rectangle()
+                            .fill(palette.onSurface.opacity(0.14))
+                            .frame(height: 0.5)
+                            .padding(.leading, albumStyle ? (index == tracks.count - 1 ? Spacing.lg : 56) : Spacing.lg)
+                            .padding(.trailing, Spacing.lg)
+                    }
+                    .id(anchorID)
+                } else if albumStyle {
                     let displayNumber = track.song.trackNumber > 0 ? track.song.trackNumber : index + 1
                     VStack(spacing: 0) {
                         AlbumTrackRow(song: track.song, isCurrent: isCurrent, trackNumber: displayNumber, actions: rowActions) {
@@ -72,6 +111,7 @@ private struct AlbumTrackRow: View {
     let song: Song
     let isCurrent: Bool
     let trackNumber: Int
+    var showsActions = true
     let actions: SongActions
     let onTap: () -> Void
     @Environment(\.palette) private var palette
@@ -133,18 +173,20 @@ private struct AlbumTrackRow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap() }
 
-            Menu {
-                SongActionItems(song: song, actions: actions)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(palette.onSurfaceVariant)
-                    .frame(width: 36, height: 44)
-                    .contentShape(Rectangle())
+            if showsActions {
+                Menu {
+                    SongActionItems(song: song, actions: actions)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.onSurfaceVariant)
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("More options"))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("More options"))
         }
         .padding(.leading, Spacing.xs)
         .padding(.trailing, Spacing.sm)

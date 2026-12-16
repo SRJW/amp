@@ -244,6 +244,8 @@ struct LibraryQueueView: View {
     @State private var saving = false
     @State private var feedback: String?
     @State private var feedbackID = UUID()
+    @State private var selecting = false
+    @State private var selected: Set<Int64> = []
 
     var body: some View {
         let state = player.state
@@ -264,6 +266,11 @@ struct LibraryQueueView: View {
                 if page == 0 {
                     Menu {
                         Button {
+                            selecting.toggle()
+                            if !selecting { selected.removeAll() }
+                        } label: { Label(selecting ? L("Done") : L("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checklist") }
+                            .disabled(state.queue.isEmpty)
+                        Button {
                             if !player.shuffleUpcoming() { showFeedback(L("Fewer than two songs are coming up")) }
                         } label: { Label(L("Shuffle upcoming"), systemImage: "shuffle") }
                         Button { saving = true } label: { Label(L("Save as playlist"), systemImage: "square.and.arrow.down") }
@@ -280,6 +287,34 @@ struct LibraryQueueView: View {
             }
             .padding(.horizontal, Spacing.gutter)
             .padding(.bottom, Spacing.xs)
+
+            if selecting && page == 0 {
+                let queueSongs = state.queue.map(\.song)
+                let chosen = queueSongs.filter { selected.contains($0.id) }
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    HStack {
+                        Text("\(chosen.count) selected").font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Button(L("Select all")) { selected = Set(queueSongs.map(\.id)) }
+                        Button(L("Clear")) { selected.removeAll() }
+                        Button(L("Done")) {
+                            selecting = false
+                            selected.removeAll()
+                        }
+                    }
+                    .font(.footnote)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            Button(L("Add to playlist"), systemImage: "text.badge.plus") { router.songsForPlaylist = chosen }
+                            Button(L("Edit tags"), systemImage: "pencil") { router.editTags(chosen) }
+                        }
+                        .disabled(chosen.isEmpty)
+                    }
+                }
+                .buttonStyle(.bordered)
+                .padding(.horizontal, Spacing.gutter)
+                .padding(.bottom, Spacing.sm)
+            }
 
             if page == 0 {
                 queueList(state)
@@ -324,10 +359,23 @@ struct LibraryQueueView: View {
             } else {
                 ForEach(Array(state.queue.enumerated()), id: \.element.id) { index, entry in
                     Button {
-                        player.skipToQueueItem(index)
-                        router.openPlayer()
+                        if selecting {
+                            if selected.contains(entry.song.id) { selected.remove(entry.song.id) }
+                            else { selected.insert(entry.song.id) }
+                        } else {
+                            player.skipToQueueItem(index)
+                            router.openPlayer()
+                        }
                     } label: {
-                        row(entry.song, highlighted: index == state.currentIndex)
+                        HStack(spacing: Spacing.sm) {
+                            if selecting {
+                                let isChosen = selected.contains(entry.song.id)
+                                Image(systemName: isChosen ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundStyle(isChosen ? palette.primary : palette.onSurfaceVariant)
+                            }
+                            row(entry.song, highlighted: index == state.currentIndex)
+                        }
                     }
                     .buttonStyle(.plain)
                     .opacity(index < state.currentIndex ? 0.55 : 1)
@@ -342,7 +390,7 @@ struct LibraryQueueView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .environment(\.editMode, .constant(state.queue.isEmpty ? .inactive : .active))
+        .environment(\.editMode, .constant((selecting || state.queue.isEmpty) ? .inactive : .active))
     }
 
     private func historyList(_ state: PlaybackState) -> some View {

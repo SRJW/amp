@@ -541,5 +541,25 @@ final class TagWriterTests: XCTestCase {
         badBpm.bpm = "99999"
         XCTAssertThrowsError(try MultiTagEditSheet.buildRequest(from: badBpm))
     }
+
+    @MainActor
+    func testAppRouterEditTagsRoutesSingleVsMultiSongSelection() {
+        let song1 = Song(id: 1, title: "One", artist: "Artist", album: "Album", durationMs: 120_000, path: "/tmp/one.mp3")
+        let song2 = Song(id: 2, title: "Two", artist: "Artist", album: "Album", durationMs: 120_000, path: "/tmp/two.mp3")
+
+        let router = AppRouter()
+        router.editTags([])
+        XCTAssertNil(router.songForTagEdit)
+        XCTAssertNil(router.tagEditBatch)
+
+        router.editTags([song1])
+        XCTAssertEqual(router.songForTagEdit?.id, song1.id)
+        XCTAssertNil(router.tagEditBatch)
+
+        router.songForTagEdit = nil
+        router.editTags([song1, song2])
+        XCTAssertNil(router.songForTagEdit)
+        XCTAssertEqual(router.tagEditBatch?.songs.map(\.id), [1, 2])
+    }
 }
 

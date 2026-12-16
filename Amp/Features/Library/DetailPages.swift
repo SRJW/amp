@@ -84,7 +84,8 @@ struct AlbumDetailView: View {
     @Environment(\.colorScheme) private var themeScheme
     @State private var songs: [Song] = []
     @State private var showsAlbumInfo = false
-    @State private var showsMultiTagEditor = false
+    @State private var selecting = false
+    @State private var selected: Set<Int64> = []
     @State private var pendingAlbumDeletion = false
 
     var body: some View {
@@ -104,13 +105,21 @@ struct AlbumDetailView: View {
                             onOpenArtist: album.artistId != 0 ? { router.open(.artist(album.artistId)) } : nil
                         )
                         ScopedTagRepairSummary(songs: songs)
+                        if selecting {
+                            SongSelectionBar(songs: songs, selected: $selected, album: album) {
+                                selecting = false
+                                selected.removeAll()
+                            }
+                            .padding(.bottom, Spacing.sm)
+                        }
                         let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
                         CollectionTransitionTrackList(
                             collection: origin,
                             tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
                             showTrackNumbers: !showsTrackArtwork,
                             albumStyle: !showsTrackArtwork,
-                            showConnectors: false
+                            showConnectors: false,
+                            selection: selecting ? $selected : nil
                         )
                         AlbumFooterSummary(album: album, songs: songs)
                             .padding(.bottom, Spacing.md)
@@ -131,7 +140,13 @@ struct AlbumDetailView: View {
                 if radioAvailable { Button { router.open(.radio(.album(albumId))) } label: { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right") } }
                 Button { router.songsForPlaylist = songs } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
                 if !songs.isEmpty {
-                    Button { showsMultiTagEditor = true } label: {
+                    Button {
+                        selecting.toggle()
+                        if !selecting { selected.removeAll() }
+                    } label: {
+                        Label(selecting ? L("Done") : L("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checklist")
+                    }
+                    Button { router.editTags(songs, album: library.album(albumId)) } label: {
                         Label(L("Edit tags"), systemImage: "pencil")
                     }
                 }
@@ -166,10 +181,6 @@ struct AlbumDetailView: View {
         } message: {
             let albumTitle = library.album(albumId).map { CollectionDisplayTitle.normalized($0.title) } ?? ""
             Text(L("Permanently delete %d songs from “%@” from amp's folder in Files, the library and playlists? This cannot be undone.", songs.count, albumTitle))
-        }
-        .sheet(isPresented: $showsMultiTagEditor) {
-            MultiTagEditSheet(songs: songs, album: library.album(albumId))
-                .preferredColorScheme(themeScheme)
         }
         .sheet(isPresented: $showsAlbumInfo) {
             if let album = library.album(albumId) {
@@ -729,6 +740,11 @@ struct ArtistDetailView: View {
                         Label(L("Add to queue"), systemImage: "text.badge.plus")
                     }
                     .disabled(allSongs.isEmpty)
+                    if !allSongs.isEmpty {
+                        Button { router.editTags(allSongs) } label: {
+                            Label(L("Edit tags"), systemImage: "pencil")
+                        }
+                    }
                     if radioAvailable || library.artist(artistId) != nil {
                         Divider()
                     }
@@ -1107,7 +1123,11 @@ private struct AlbumInfoSheet: View {
                 ArtworkPickerSheet(target: .album(current), embedded: true)
             }
             .navigationDestination(isPresented: $editingAlbumTags) {
-                MultiTagEditSheet(songs: songs, album: current, embedded: true)
+                if songs.count == 1, let only = songs.first {
+                    EditTagsSheet(song: only, embedded: true)
+                } else {
+                    MultiTagEditSheet(songs: songs, album: current, embedded: true)
+                }
             }
         }
         .task(id: "\(current.id)-\(library.contentRevision)") {
@@ -1211,6 +1231,8 @@ struct PlaylistDetailView: View {
     @State private var confirmingDelete = false
     @State private var coverItem: PhotosPickerItem?
     @State private var choosingCover = false
+    @State private var selecting = false
+    @State private var selected: Set<Int64> = []
 
     var body: some View {
         let origin = CollectionRef.playlist(playlistId)
@@ -1224,14 +1246,22 @@ struct PlaylistDetailView: View {
                         CollectionHeader(title: playlist.name, subtitle: nil, facts: collectionFacts(songs: songs), canPlay: !songs.isEmpty,
                                          onPlay: { actions.playInOrder(songs, origin: origin, slots: slots) },
                                          onShuffle: { actions.playShuffled(songs, origin: origin, slots: slots) }) { PlaylistCoverView(playlist: playlist) }
-                        if songs.count > 1 { TransitionStudioRow(collection: origin).padding(.bottom, Spacing.sm) }
+                        if songs.count > 1 && !selecting { TransitionStudioRow(collection: origin).padding(.bottom, Spacing.sm) }
                         if songs.isEmpty {
                             EmptyState(message: "This playlist is empty. Add songs from any song's menu.", systemImage: "music.note.list")
                         }
                         ScopedTagRepairSummary(songs: songs)
+                        if selecting {
+                            SongSelectionBar(songs: songs, selected: $selected) {
+                                selecting = false
+                                selected.removeAll()
+                            }
+                            .padding(.bottom, Spacing.sm)
+                        }
                         CollectionTransitionTrackList(collection: origin,
                             tracks: entries.map { StudioTrack(song: $0.song, occurrence: TrackOccurrence($0.song.id, $0.position)) },
-                            songActions: songActions)
+                            songActions: songActions,
+                            selection: selecting ? $selected : nil)
                     }
                 } else {
                     EmptyState(message: "This playlist no longer exists.", systemImage: "music.note.list")
@@ -1245,6 +1275,13 @@ struct PlaylistDetailView: View {
                 if radioAvailable {
                     Button { router.open(.radio(.song(songs.first?.id ?? 0))) } label: { Label("Browse radio", systemImage: "dot.radiowaves.left.and.right") }
                         .disabled(songs.isEmpty)
+                }
+                if !songs.isEmpty {
+                    Button {
+                        selecting.toggle()
+                        if !selecting { selected.removeAll() }
+                    } label: { Label(selecting ? L("Done") : L("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checklist") }
+                    Button { router.editTags(songs) } label: { Label(L("Edit tags"), systemImage: "pencil") }
                 }
                 Button {
                     newName = library.playlist(playlistId)?.name ?? ""

@@ -428,6 +428,9 @@ private struct RouterSheets: ViewModifier {
             .sheet(item: Binding(get: { active ? router.songForTagEdit : nil }, set: { router.songForTagEdit = $0 })) { song in
                 EditTagsSheet(song: song).preferredColorScheme(themeScheme)
             }
+            .sheet(item: Binding(get: { active ? router.tagEditBatch : nil }, set: { router.tagEditBatch = $0 })) { batch in
+                MultiTagEditSheet(songs: batch.songs, album: batch.album).preferredColorScheme(themeScheme)
+            }
             .sheet(item: Binding(get: { active ? router.songToShare : nil }, set: { next in
                 if next == nil, let current = router.songToShare { current.remove() }
                 router.songToShare = next

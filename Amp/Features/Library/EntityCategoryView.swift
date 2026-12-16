@@ -532,30 +532,37 @@ struct EntityCategoryView: View {
 struct SongSelectionBar: View {
     let songs: [Song]
     @Binding var selected: Set<Int64>
+    var album: Album? = nil
+    var onDone: (() -> Void)? = nil
     @Environment(AppRouter.self) private var router
     @Environment(LibraryActions.self) private var actions
     @State private var pendingDeletion: [Song] = []
     @State private var confirmsDeletion = false
-    @State private var showsMultiTag = false
     private var selectedSongs: [Song] { songs.filter { selected.contains($0.id) } }
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text("\(selectedSongs.count) selected").font(.headline)
+            HStack {
+                Text("\(selectedSongs.count) selected").font(.headline)
+                Spacer()
+                if let onDone {
+                    Button(L("Done"), action: onDone)
+                }
+            }
             HStack {
                 Button("Select all") { selected = Set(songs.map(\.id)) }
                 Button("Clear") { selected.removeAll() }
             }
-            HStack {
-                Button("Add to playlist", systemImage: "text.badge.plus") { router.songsForPlaylist = selectedSongs }
-                Button(L("Edit tags"), systemImage: "pencil") { showsMultiTag = true }
-                Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = selectedSongs; confirmsDeletion = true }
-            }.disabled(selectedSongs.isEmpty)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Button("Add to playlist", systemImage: "text.badge.plus") { router.songsForPlaylist = selectedSongs }
+                    Button(L("Edit tags"), systemImage: "pencil") { router.editTags(selectedSongs, album: album) }
+                    Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = selectedSongs; confirmsDeletion = true }
+                }
+                .disabled(selectedSongs.isEmpty)
+            }
         }
         .buttonStyle(.bordered).padding(.horizontal, Spacing.gutter)
         .onChange(of: songs) { _, songs in selected.formIntersection(songs.map(\.id)) }
-        .sheet(isPresented: $showsMultiTag) {
-            MultiTagEditSheet(songs: selectedSongs, album: nil)
-        }
         .alert("Delete \(countLabel(pendingDeletion.count, "song")) from device?", isPresented: $confirmsDeletion) {
             Button("Delete from device", role: .destructive) { selected.subtract(actions.deleteFromDevice(pendingDeletion)); pendingDeletion = [] }
             Button("Cancel", role: .cancel) { pendingDeletion = [] }
