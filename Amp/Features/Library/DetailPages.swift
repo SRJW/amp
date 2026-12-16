@@ -105,13 +105,6 @@ struct AlbumDetailView: View {
                             onOpenArtist: album.artistId != 0 ? { router.open(.artist(album.artistId)) } : nil
                         )
                         ScopedTagRepairSummary(songs: songs)
-                        if selecting {
-                            SongSelectionBar(songs: songs, selected: $selected, album: album) {
-                                selecting = false
-                                selected.removeAll()
-                            }
-                            .padding(.bottom, Spacing.sm)
-                        }
                         let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
                         CollectionTransitionTrackList(
                             collection: origin,
@@ -129,41 +122,63 @@ struct AlbumDetailView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if selecting {
+                SongSelectionBar(songs: songs, selected: $selected, album: library.album(albumId)) {
+                    selecting = false
+                    selected.removeAll()
+                }
+                .padding(.vertical, Spacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 0.5)
+                }
+            }
+        }
         .tracksLibraryScrolling()
         .toolbarBackground(.hidden, for: .navigationBar)
         .modifier(CollectionTopEdgeEffect())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Menu {
-                Button { songs.reversed().forEach { actions.playNext($0) } } label: { Label(L("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward") }
-                Button { songs.forEach { actions.addToQueue($0) } } label: { Label(L("Add to queue"), systemImage: "text.badge.plus") }
-                if radioAvailable { Button { router.open(.radio(.album(albumId))) } label: { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right") } }
-                Button { router.songsForPlaylist = songs } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
-                if !songs.isEmpty {
-                    Button {
-                        selecting.toggle()
-                        if !selecting { selected.removeAll() }
-                    } label: {
-                        Label(selecting ? L("Done") : L("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checklist")
-                    }
-                    Button { router.editTags(songs, album: library.album(albumId)) } label: {
-                        Label(L("Edit tags"), systemImage: "pencil")
+            if selecting {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L("Done")) {
+                        selecting = false
+                        selected.removeAll()
                     }
                 }
-                if library.album(albumId) != nil {
-                    Button { showsAlbumInfo = true } label: {
-                        Label(L("Info & tags"), systemImage: "info.circle")
-                    }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { songs.reversed().forEach { actions.playNext($0) } } label: { Label(L("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward") }
+                        Button { songs.forEach { actions.addToQueue($0) } } label: { Label(L("Add to queue"), systemImage: "text.badge.plus") }
+                        if radioAvailable { Button { router.open(.radio(.album(albumId))) } label: { Label(L("Browse radio"), systemImage: "dot.radiowaves.left.and.right") } }
+                        Button { router.songsForPlaylist = songs } label: { Label(L("Add to playlist"), systemImage: "music.note.list") }
+                        if !songs.isEmpty {
+                            Button { selecting = true } label: {
+                                Label(L("Select"), systemImage: "checklist")
+                            }
+                            Button { router.editTags(songs, album: library.album(albumId)) } label: {
+                                Label(L("Edit tags"), systemImage: "pencil")
+                            }
+                        }
+                        if library.album(albumId) != nil {
+                            Button { showsAlbumInfo = true } label: {
+                                Label(L("Info & tags"), systemImage: "info.circle")
+                            }
+                        }
+                        if !songs.isEmpty {
+                            Divider()
+                            Button(role: .destructive) { pendingAlbumDeletion = true } label: {
+                                Label(L("Delete from device"), systemImage: "trash")
+                            }
+                        }
+                    } label: { Image(systemName: "ellipsis") }
+                    .tint(.primary)
+                    .accessibilityLabel("Album options")
                 }
-                if !songs.isEmpty {
-                    Divider()
-                    Button(role: .destructive) { pendingAlbumDeletion = true } label: {
-                        Label(L("Delete from device"), systemImage: "trash")
-                    }
-                }
-            } label: { Image(systemName: "ellipsis") }
-            .tint(.primary)
-            .accessibilityLabel("Album options")
+            }
         }
         .confirmationDialog(
             L("Delete album from device?"),
@@ -1242,7 +1257,7 @@ struct PlaylistDetailView: View {
         PlayerSongReveal(destination: .playlist(playlistId), songs: songs, alphabetEnabled: true) {
             ScrollView {
                 if let playlist = library.playlist(playlistId) {
-                    LazyVStack(spacing: 0) {
+                    VStack(spacing: 0) {
                         CollectionHeader(title: playlist.name, subtitle: nil, facts: collectionFacts(songs: songs), canPlay: !songs.isEmpty,
                                          onPlay: { actions.playInOrder(songs, origin: origin, slots: slots) },
                                          onShuffle: { actions.playShuffled(songs, origin: origin, slots: slots) }) { PlaylistCoverView(playlist: playlist) }
@@ -1251,13 +1266,6 @@ struct PlaylistDetailView: View {
                             EmptyState(message: "This playlist is empty. Add songs from any song's menu.", systemImage: "music.note.list")
                         }
                         ScopedTagRepairSummary(songs: songs)
-                        if selecting {
-                            SongSelectionBar(songs: songs, selected: $selected) {
-                                selecting = false
-                                selected.removeAll()
-                            }
-                            .padding(.bottom, Spacing.sm)
-                        }
                         CollectionTransitionTrackList(collection: origin,
                             tracks: entries.map { StudioTrack(song: $0.song, occurrence: TrackOccurrence($0.song.id, $0.position)) },
                             songActions: songActions,
@@ -1268,33 +1276,55 @@ struct PlaylistDetailView: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if selecting {
+                SongSelectionBar(songs: songs, selected: $selected) {
+                    selecting = false
+                    selected.removeAll()
+                }
+                .padding(.vertical, Spacing.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 0.5)
+                }
+            }
+        }
         .tracksLibraryScrolling()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            Menu {
-                if radioAvailable {
-                    Button { router.open(.radio(.song(songs.first?.id ?? 0))) } label: { Label("Browse radio", systemImage: "dot.radiowaves.left.and.right") }
-                        .disabled(songs.isEmpty)
+            if selecting {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(L("Done")) {
+                        selecting = false
+                        selected.removeAll()
+                    }
                 }
-                if !songs.isEmpty {
-                    Button {
-                        selecting.toggle()
-                        if !selecting { selected.removeAll() }
-                    } label: { Label(selecting ? L("Done") : L("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checklist") }
-                    Button { router.editTags(songs) } label: { Label(L("Edit tags"), systemImage: "pencil") }
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if radioAvailable {
+                            Button { router.open(.radio(.song(songs.first?.id ?? 0))) } label: { Label("Browse radio", systemImage: "dot.radiowaves.left.and.right") }
+                                .disabled(songs.isEmpty)
+                        }
+                        if !songs.isEmpty {
+                            Button { selecting = true } label: { Label(L("Select"), systemImage: "checklist") }
+                            Button { router.editTags(songs) } label: { Label(L("Edit tags"), systemImage: "pencil") }
+                        }
+                        Button {
+                            newName = library.playlist(playlistId)?.name ?? ""
+                            renaming = true
+                        } label: { Label("Rename", systemImage: "pencil") }
+                        Button { actions.fixTags(songs) } label: { Label("Fix tags online", systemImage: "wand.and.stars") }
+                        Button { choosingCover = true } label: { Label("Choose cover", systemImage: "photo") }
+                        if let playlist = library.playlist(playlistId), playlist.artworkPath != nil {
+                            Button { AppServices.shared.artwork.removePlaylistCover(playlist) } label: { Label("Remove cover", systemImage: "photo.badge.minus") }
+                        }
+                        Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete playlist", systemImage: "trash") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("Playlist options")
                 }
-                Button {
-                    newName = library.playlist(playlistId)?.name ?? ""
-                    renaming = true
-                } label: { Label("Rename", systemImage: "pencil") }
-                Button { actions.fixTags(songs) } label: { Label("Fix tags online", systemImage: "wand.and.stars") }
-                Button { choosingCover = true } label: { Label("Choose cover", systemImage: "photo") }
-                if let playlist = library.playlist(playlistId), playlist.artworkPath != nil {
-                    Button { AppServices.shared.artwork.removePlaylistCover(playlist) } label: { Label("Remove cover", systemImage: "photo.badge.minus") }
-                }
-                Button(role: .destructive) { confirmingDelete = true } label: { Label("Delete playlist", systemImage: "trash") }
-            } label: { Image(systemName: "ellipsis.circle") }
-            .accessibilityLabel("Playlist options")
+            }
         }
         .photosPicker(isPresented: $choosingCover, selection: $coverItem, matching: .images)
         .onChange(of: coverItem) { _, item in

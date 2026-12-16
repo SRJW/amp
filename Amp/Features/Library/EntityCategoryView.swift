@@ -540,24 +540,27 @@ struct SongSelectionBar: View {
     @State private var confirmsDeletion = false
     private var selectedSongs: [Song] { songs.filter { selected.contains($0.id) } }
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack {
-                Text("\(selectedSongs.count) selected").font(.headline)
-                Spacer()
-                if let onDone {
-                    Button(L("Done"), action: onDone)
-                }
-            }
-            HStack {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            HStack(spacing: Spacing.xs) {
+                Text("\(selectedSongs.count) selected")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 Button("Select all") { selected = Set(songs.map(\.id)) }
                 Button("Clear") { selected.removeAll() }
+                if let onDone {
+                    Button(L("Done"), action: onDone)
+                        .fontWeight(.semibold)
+                }
             }
+            .controlSize(.small)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
+                HStack(spacing: Spacing.xs) {
                     Button("Add to playlist", systemImage: "text.badge.plus") { router.songsForPlaylist = selectedSongs }
                     Button(L("Edit tags"), systemImage: "pencil") { router.editTags(selectedSongs, album: album) }
                     Button("Delete", systemImage: "trash", role: .destructive) { pendingDeletion = selectedSongs; confirmsDeletion = true }
                 }
+                .controlSize(.small)
                 .disabled(selectedSongs.isEmpty)
             }
         }

@@ -21,86 +21,143 @@ struct CollectionTransitionTrackList: View {
         let slots = collection.kind == .playlist ? tracks.compactMap(\.occurrence.slot) : nil
         let pairs = collectionTransitionPairs(collection, tracks: tracks, config: transitions.config)
         let rowActions = songActions ?? router.songActions(actions, source: PlaybackSource(collection))
-        let displaysConnectors = selection == nil && (showConnectors ?? !albumStyle)
-        LazyVStack(spacing: 0) {
-            if albumStyle && !tracks.isEmpty {
-                Rectangle()
-                    .fill(palette.onSurface.opacity(0.14))
-                    .frame(height: 0.5)
-                    .padding(.horizontal, Spacing.lg)
-            }
-            ForEach(Array(tracks.enumerated()), id: \.element.occurrence) { index, track in
-                let isCurrent = track.song.id == player.state.currentSong?.id
-                let anchorID = tracks.firstIndex(where: { $0.song.id == track.song.id }) == index
-                    ? "amp-song-\(track.song.id)" : "amp-occurrence-\(index)"
-                if let selection {
-                    let isSelected = selection.wrappedValue.contains(track.song.id)
-                    VStack(spacing: 0) {
-                        Button {
-                            if isSelected { selection.wrappedValue.remove(track.song.id) }
-                            else { selection.wrappedValue.insert(track.song.id) }
-                        } label: {
-                            HStack(spacing: 0) {
-                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(isSelected ? palette.primary : palette.onSurfaceVariant)
-                                    .frame(width: 44, height: 44)
-                                Group {
-                                    if albumStyle {
-                                        let displayNumber = track.song.trackNumber > 0 ? track.song.trackNumber : index + 1
-                                        AlbumTrackRow(song: track.song, isCurrent: isCurrent, trackNumber: displayNumber, showsActions: false, actions: rowActions, onTap: {})
-                                    } else {
-                                        TrackRow(song: track.song, isCurrent: isCurrent,
-                                                 showTrackNumber: showTrackNumbers, displayTrackNumber: showTrackNumbers ? index + 1 : nil,
-                                                 showsActions: false, showsDivider: false, actions: rowActions, onTap: {})
-                                    }
-                                }
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(SongRowText.accessibilityLabel(track.song, includingFileDetails: !albumStyle))
-                        .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
-
-                        Rectangle()
-                            .fill(palette.onSurface.opacity(0.14))
-                            .frame(height: 0.5)
-                            .padding(.leading, albumStyle ? (index == tracks.count - 1 ? Spacing.lg : 56) : Spacing.lg)
-                            .padding(.trailing, Spacing.lg)
-                    }
-                    .id(anchorID)
-                } else if albumStyle {
-                    let displayNumber = track.song.trackNumber > 0 ? track.song.trackNumber : index + 1
-                    VStack(spacing: 0) {
-                        AlbumTrackRow(song: track.song, isCurrent: isCurrent, trackNumber: displayNumber, actions: rowActions) {
-                            actions.play(songs, startIndex: index, origin: collection, slots: slots)
-                        }
-                        Rectangle()
-                            .fill(palette.onSurface.opacity(0.14))
-                            .frame(height: 0.5)
-                            .padding(.leading, index == tracks.count - 1 ? Spacing.lg : 56)
-                            .padding(.trailing, Spacing.lg)
-                    }
-                    .id(anchorID)
+        let isSelecting = selection != nil
+        let displaysConnectors = !isSelecting && (showConnectors ?? !albumStyle)
+        let rows = ForEach(Array(tracks.enumerated()), id: \.element.occurrence) { index, track in
+            let isCurrent = track.song.id == player.state.currentSong?.id
+            let isSelected = selection?.wrappedValue.contains(track.song.id) ?? false
+            let anchorID = tracks.firstIndex(where: { $0.song.id == track.song.id }) == index
+                ? "amp-song-\(track.song.id)" : "amp-occurrence-\(index)"
+            let toggleSelection = {
+                guard let selection else { return }
+                if selection.wrappedValue.contains(track.song.id) {
+                    selection.wrappedValue.remove(track.song.id)
                 } else {
-                    TrackRow(song: track.song, isCurrent: isCurrent,
-                             showTrackNumber: showTrackNumbers, displayTrackNumber: showTrackNumbers ? index + 1 : nil,
-                             actions: rowActions) {
-                        actions.play(songs, startIndex: index, origin: collection, slots: slots)
-                    }
-                    .id(anchorID)
+                    selection.wrappedValue.insert(track.song.id)
                 }
-                if displaysConnectors && pairs.indices.contains(index) {
-                    CollectionTransitionConnector(pair: pairs[index]) {
-                        draft = EditorDraft.open(.pair(pairs[index]), config: transitions.config)
-                    }
+            }
+            let playSong = {
+                actions.play(songs, startIndex: index, origin: collection, slots: slots)
+            }
+            TransitionTrackEntryView(
+                song: track.song,
+                index: index,
+                isLast: index == tracks.count - 1,
+                isCurrent: isCurrent,
+                albumStyle: albumStyle,
+                showTrackNumbers: showTrackNumbers,
+                isSelecting: isSelecting,
+                isSelected: isSelected,
+                actions: rowActions,
+                onToggleSelect: toggleSelection,
+                onTap: isSelecting ? toggleSelection : playSong
+            )
+            .id(anchorID)
+
+            if displaysConnectors && pairs.indices.contains(index) {
+                CollectionTransitionConnector(pair: pairs[index]) {
+                    draft = EditorDraft.open(.pair(pairs[index]), config: transitions.config)
+                }
+            }
+        }
+
+        Group {
+            if tracks.count <= 100 {
+                VStack(spacing: 0) {
+                    topRule
+                    rows
+                }
+            } else {
+                LazyVStack(spacing: 0) {
+                    topRule
+                    rows
                 }
             }
         }
         .sheet(item: $draft) { _ in
             TransitionEditorView(draft: $draft, noun: collection.kind == .album ? "album" : "playlist")
+        }
+    }
+
+    @ViewBuilder
+    private var topRule: some View {
+        if albumStyle && !tracks.isEmpty {
+            Rectangle()
+                .fill(palette.onSurface.opacity(0.14))
+                .frame(height: 0.5)
+                .padding(.horizontal, Spacing.lg)
+        }
+    }
+}
+
+private struct TransitionTrackEntryView: View {
+    let song: Song
+    let index: Int
+    let isLast: Bool
+    let isCurrent: Bool
+    let albumStyle: Bool
+    let showTrackNumbers: Bool
+    let isSelecting: Bool
+    let isSelected: Bool
+    let actions: SongActions
+    let onToggleSelect: () -> Void
+    let onTap: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if isSelecting {
+                    Button(action: onToggleSelect) {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.title3)
+                            .foregroundStyle(isSelected ? palette.primary : palette.onSurfaceVariant)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, Spacing.xs)
+                    .accessibilityLabel(SongRowText.accessibilityLabel(song, includingFileDetails: !albumStyle))
+                    .accessibilityValue(isSelected ? L("Selected") : L("Not selected"))
+                }
+
+                if albumStyle {
+                    let displayNumber = song.trackNumber > 0 ? song.trackNumber : index + 1
+                    AlbumTrackRow(
+                        song: song,
+                        isCurrent: isCurrent,
+                        trackNumber: displayNumber,
+                        showsActions: !isSelecting,
+                        actions: actions,
+                        onTap: onTap
+                    )
+                } else {
+                    TrackRow(
+                        song: song,
+                        isCurrent: isCurrent,
+                        showTrackNumber: showTrackNumbers,
+                        displayTrackNumber: showTrackNumbers ? index + 1 : nil,
+                        showsActions: !isSelecting,
+                        showsDivider: false,
+                        actions: actions,
+                        onTap: onTap
+                    )
+                }
+            }
+
+            if albumStyle || isSelecting {
+                Rectangle()
+                    .fill(palette.onSurface.opacity(0.14))
+                    .frame(height: 0.5)
+                    .padding(.leading, albumStyle ? (isLast ? Spacing.lg : 56) : (isSelecting ? 60 : Spacing.lg))
+                    .padding(.trailing, Spacing.lg)
+            } else {
+                Rectangle()
+                    .fill(palette.onSurface.opacity(0.13))
+                    .frame(height: 0.5)
+                    .padding(.leading, Spacing.md + 52 + Spacing.md)
+                    .padding(.trailing, Spacing.md)
+            }
         }
     }
 }
@@ -151,7 +208,7 @@ private struct AlbumTrackRow: View {
             }
             .contentShape(Rectangle())
             .overlay {
-                PanInteraction(canBegin: { _, delta in HorizontalGestureIntent.accepts(delta) },
+                PanInteraction(canBegin: { _, delta in showsActions && HorizontalGestureIntent.accepts(delta) },
                                change: { sample in
                                    var transaction = Transaction()
                                    transaction.disablesAnimations = true
