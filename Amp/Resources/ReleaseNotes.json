@@ -1,6 +1,10 @@
 {
   "new": [
     {
+      "symbol": "checkmark.circle.fill",
+      "text": "Redesigned Customize Library with a clean native Apple Music-style list, left visibility checkmarks, crisp native icons, and title-aligned dividers."
+    },
+    {
       "symbol": "checklist",
       "text": "Added AudioShell-style Multi-Tag Editor (General tab) in Albums with per-field checkboxes, Check All / Uncheck All / Clear All, tri-state compilation, mood presets, and cover art management."
     },

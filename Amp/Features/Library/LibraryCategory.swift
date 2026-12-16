@@ -34,7 +34,8 @@ enum LibraryCategory: String, CaseIterable, Identifiable {
         case .folders: "folder"
         case .foldersHierarchy: "list.bullet.indent"
         case .albums: "square.stack"
-        case .artists, .albumArtists: "music.mic"
+        case .artists: "music.mic"
+        case .albumArtists: "person.crop.rectangle.stack"
         case .genres: "guitars"
         case .years: "calendar"
         case .composers: "music.quarternote.3"
@@ -84,7 +85,7 @@ enum LibraryCategory: String, CaseIterable, Identifiable {
 
 enum LibraryCustomizationText {
     static let action = "Customize Library"
-    static let instructions = "Drag to reorder. Tap the eye to show or hide a section."
+    static let instructions = "Drag to reorder. Tap a section to show or hide it."
     static let hide = "Hide"
     static let show = "Show"
     static let visible = "Visible"
