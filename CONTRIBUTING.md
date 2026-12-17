@@ -38,6 +38,6 @@ licences and attribution when changing adapted code or model resources.
 
 ## Licence
 
-amp for iOS is source-visible proprietary software ([LICENSE](LICENSE)). By submitting a contribution you
-agree that the maintainer may use, modify and license it as part of the app (LICENSE section 6), and you
-confirm you have the right to submit it. Third-party components keep their own terms.
+The project is distributed under [GPLv3](LICENSE). Contributions are provided under the project
+licence unless an existing third-party component specifies its own terms. Copyright remains
+with the relevant authors; no copyright assignment is requested here.
