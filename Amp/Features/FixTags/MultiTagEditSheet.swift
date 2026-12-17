@@ -11,6 +11,7 @@ struct MultiTagEditSheet: View {
     enum Field: Hashable, CaseIterable {
         case title
         case artist
+        case albumArtist
         case album
         case year
         case genre
@@ -39,6 +40,7 @@ struct MultiTagEditSheet: View {
         var checked: Set<Field> = []
         var title = ""
         var artist = ""
+        var albumArtist = ""
         var album = ""
         var year = ""
         var genre = ""
@@ -287,6 +289,12 @@ struct MultiTagEditSheet: View {
                 label: L("Artist"),
                 placeholder: mixedPlaceholder(.artist, fallback: L("Artist")),
                 text: checkedTextBinding(.artist, get: { draft.artist }, set: { draft.artist = $0 })
+            )
+            checkedTextRow(
+                field: .albumArtist,
+                label: L("Album Artist"),
+                placeholder: mixedPlaceholder(.albumArtist, fallback: L("Album Artist")),
+                text: checkedTextBinding(.albumArtist, get: { draft.albumArtist }, set: { draft.albumArtist = $0 })
             )
             checkedTextRow(
                 field: .album,
@@ -772,6 +780,7 @@ struct MultiTagEditSheet: View {
 
         applyText(.title, value: draft.title, assign: { request.title = $0 }, clear: { request.clearTitle = true })
         applyText(.artist, value: draft.artist, assign: { request.artist = $0 }, clear: { request.clearArtist = true })
+        applyText(.albumArtist, value: draft.albumArtist, assign: { request.albumArtist = $0 }, clear: { request.clearAlbumArtist = true })
         applyText(.album, value: draft.album, assign: { request.album = $0 }, clear: { request.clearAlbum = true })
         applyText(.genre, value: draft.genre, assign: { request.genre = $0 }, clear: { request.clearGenre = true })
         applyText(.composer, value: draft.composer, assign: { request.composer = $0 }, clear: { request.clearComposer = true })
@@ -936,6 +945,7 @@ struct MultiTagEditSheet: View {
 
             let titleRes = resolveString(\.title); d.title = titleRes.value; if titleRes.mixed { mixed.insert(.title) }
             let artistRes = resolveString(\.artist); d.artist = artistRes.value; if artistRes.mixed { mixed.insert(.artist) }
+            let albumArtistRes = resolveString(\.albumArtist); d.albumArtist = albumArtistRes.value; if albumArtistRes.mixed { mixed.insert(.albumArtist) }
             let albumRes = resolveString(\.album); d.album = albumRes.value; if albumRes.mixed { mixed.insert(.album) }
             let yearRes = resolveString(\.dateText); d.year = yearRes.value; if yearRes.mixed { mixed.insert(.year) }
             let genreRes = resolveString { Genres.join($0.genres) }; d.genre = genreRes.value; if genreRes.mixed { mixed.insert(.genre) }

@@ -6,7 +6,7 @@
     },
     {
       "symbol": "checklist",
-      "text": "Added AudioShell-style Multi-Tag Editor (General tab) across Albums, All Songs, Smart Lists, Search, Folders, Genres, Years, Composers, Playlists, Artists, and Queue: picking 1 song opens the full 5-tab editor while selecting 2 or more opens the Multi-Tag editor."
+      "text": "Added AudioShell-style Multi-Tag Editor (General tab with Album Artist) across Albums, All Songs, Smart Lists, Search, Folders, Genres, Years, Composers, Playlists, Artists, and Queue: picking 1 song opens the full 5-tab editor while selecting 2 or more opens the Multi-Tag editor."
     },
     {
       "symbol": "square.grid.2x2",

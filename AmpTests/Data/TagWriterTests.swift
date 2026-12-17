@@ -485,13 +485,15 @@ final class TagWriterTests: XCTestCase {
         XCTAssertNil(try MultiTagEditSheet.buildRequest(from: unchecked))
 
         var partial = MultiTagEditSheet.Draft()
-        partial.checked = [.album, .genre, .mood, .compilation]
+        partial.checked = [.albumArtist, .album, .genre, .mood, .compilation]
+        partial.albumArtist = "Daft Punk"
         partial.album = "Random Access Memories"
         partial.genre = "Electronic; Disco"
         partial.mood = "Energetic"
         partial.compilation = .yes
         partial.artist = "Should Stay Ignored"
         let req = try XCTUnwrap(try MultiTagEditSheet.buildRequest(from: partial))
+        XCTAssertEqual(req.albumArtist, "Daft Punk")
         XCTAssertEqual(req.album, "Random Access Memories")
         XCTAssertEqual(req.genre, "Electronic; Disco")
         XCTAssertEqual(req.extended[.mood], "Energetic")
@@ -517,6 +519,7 @@ final class TagWriterTests: XCTestCase {
         let clearedReq = try XCTUnwrap(try MultiTagEditSheet.buildRequest(from: clearAll))
         XCTAssertTrue(clearedReq.clearTitle)
         XCTAssertTrue(clearedReq.clearArtist)
+        XCTAssertTrue(clearedReq.clearAlbumArtist)
         XCTAssertTrue(clearedReq.clearAlbum)
         XCTAssertTrue(clearedReq.clearYear)
         XCTAssertTrue(clearedReq.clearGenre)

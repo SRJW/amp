@@ -198,11 +198,11 @@ enum TagReader {
         }
     }
 
-    /// "1/12" or "3" → 1 or 3.
+    /// "1/12" or "3" → 1 or 3; "0/12" → nil for the number part.
     static func leadingNumber(_ text: String?) -> Int? {
         guard let text else { return nil }
         let digits = text.trimmed.prefix { $0.isNumber }
-        return Int(digits)
+        return Int(digits)?.nonZero
     }
 
     /// The first plausible 4-digit year in a date tag ("2010-11-19", "2010").

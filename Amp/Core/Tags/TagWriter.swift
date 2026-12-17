@@ -1119,7 +1119,7 @@ enum FLACWriter {
                 let suffix = (oldInlineTotal != nil || total != nil) && newTot != nil ? "/\(newTot!)" : ""
                 added.append("\(key)=\(newNum)\(suffix)")
             }
-            if let newTot, total != nil {
+            if let newTot, (total != nil || newNum == nil) {
                 added.append("\(totalKey)=\(newTot)")
             }
         }
