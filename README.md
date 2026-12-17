@@ -10,20 +10,20 @@ Tu música, en tu iPhone. **amp** es un reproductor de audio local para iOS 17 o
   <tr>
     <td align="center"><img src="docs/screenshots/app/now-playing.png" alt="Reproductor Now Playing" width="200"><br><sub><b>Reproductor Now Playing</b></sub></td>
     <td align="center"><img src="docs/screenshots/app/player-menu.png" alt="Menú Liquid Glass" width="200"><br><sub><b>Menú flotante Liquid Glass</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/lyrics.png" alt="Letras sincronizadas" width="200"><br><sub><b>Letras en pantalla completa</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/equalizer.png" alt="Ecualizador paramétrico" width="200"><br><sub><b>Ecualizador de 8 bandas</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/lyrics.png" alt="Letras con traducción" width="200"><br><sub><b>Letras y traducción en vivo</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/visualizer.png" alt="Visualizador Vectorscope" width="200"><br><sub><b>Visualizador Vectorscope</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/app/library.png" alt="Biblioteca" width="200"><br><sub><b>Biblioteca personalizable</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/songs.png" alt="Canciones en modo oscuro" width="200"><br><sub><b>Canciones + barra A–Z</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/songs-light.png" alt="Canciones en modo claro" width="200"><br><sub><b>Modo claro y menú contextual</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/album.png" alt="Vista de Álbum" width="200"><br><sub><b>Álbumes y detalles</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/library.png" alt="Biblioteca" width="200"><br><sub><b>Biblioteca y Recientes</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/songs.png" alt="Canciones con barra alfabética" width="200"><br><sub><b>Canciones + barra A–Z / #</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/albums.png" alt="Álbumes" width="200"><br><sub><b>Álbumes e índice lateral</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/artist.png" alt="Vista de Artista" width="200"><br><sub><b>Artistas y discografía</b></sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/app/multi-tag.png" alt="Editor Multi-Tag" width="200"><br><sub><b>Editor Multi-Tag (General)</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/artwork-search.png" alt="Buscador de carátulas" width="200"><br><sub><b>Carátulas HD en línea</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/equalizer.png" alt="Ecualizador de 8 bandas" width="200"><br><sub><b>Ecualizador paramétrico</b></sub></td>
     <td align="center"><img src="docs/screenshots/app/spectrogram.png" alt="Espectrograma en vivo" width="200"><br><sub><b>Espectrograma e Info/Tags</b></sub></td>
-    <td align="center"><img src="docs/screenshots/app/spotlight.png" alt="iOS Spotlight" width="200"><br><sub><b>Búsqueda en iOS Spotlight</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/multi-tag.png" alt="Editor Multi-Tag" width="200"><br><sub><b>Editor Multi-Tag (General)</b></sub></td>
+    <td align="center"><img src="docs/screenshots/app/settings.png" alt="Ajustes" width="200"><br><sub><b>Ajustes y personalización</b></sub></td>
   </tr>
 </table>
 
