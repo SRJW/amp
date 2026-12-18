@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-enum SettingsPageRoute: String, Hashable { case appearance, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits, player, widgets, updates }
+enum SettingsPageRoute: String, Hashable { case appearance, appIcon, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits, player, widgets, updates }
 
 struct SettingsDestinationView: View {
     let page: SettingsPageRoute
@@ -13,6 +13,7 @@ struct SettingsDestinationView: View {
             case .widgets: WidgetSettingsView()
             case .updates: SettingsPage { SettingsGroup(L("Updates")) { ReleaseCheckView() } }.navigationTitle(L("Updates"))
             case .appearance: AppearanceSettingsView()
+            case .appIcon: AppIconSettingsView()
             case .language: LanguageSettingsView()
             case .visualizer: VisualizerSettingsView()
             case .playback: PlaybackSettingsView()
@@ -94,6 +95,7 @@ struct SettingsView: View {
         .init(title: "Library & files", subtitle: "Music folder, scanning, tags and artwork", icon: "folder.fill", page: .library, keywords: "import files wifi scan alphabet haptics categories biblioteca archivos importar carpetas ordenar categorías háptica"),
         .init(title: "Now Playing", subtitle: "Artwork, action buttons, waveform and visualizer", icon: "waveform", page: .player, keywords: "artwork cover waveform buttons gradient blur fondo carátula botones forma de onda"),
         .init(title: "Appearance & accessibility", subtitle: "Theme, system font, bold text and transparency", icon: "paintpalette.fill", page: .appearance, keywords: "SF Pro font bold rounded serif monospaced glass theme dark light fuente negrita redondeada cristal tema oscuro claro"),
+        .init(title: "App icon", subtitle: "Choose an alternate Home Screen icon", icon: "app.badge", page: .appIcon, keywords: "app icon alternate home screen icono aplicacion cambiar inicio prism ruby leather leaf neon"),
         .init(title: "Widgets & system controls", subtitle: "Widget styles, playback controls and diagnostics", icon: "rectangle.on.rectangle", page: .widgets, keywords: "widget lock screen control center shortcuts controles pantalla bloqueo atajos"),
         .init(title: "Language", subtitle: "App language", icon: "globe", page: .language, keywords: "language idioma español english"),
         .init(title: "Updates", subtitle: "Installed version and available releases", icon: "arrow.down.circle", page: .updates, keywords: "version update release versión actualización ipa"),
@@ -117,6 +119,8 @@ struct SettingsView: View {
                 SettingsLink(L("Now Playing"), subtitle: L("Artwork, action buttons, waveform and visualizer"), icon: "waveform", page: .player)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
+                Divider().padding(.leading, 72)
+                AppIconSettingsLink()
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Widgets & system controls"), subtitle: L("Widget styles, playback controls and diagnostics"), icon: "rectangle.on.rectangle", page: .widgets)
                     .accessibilityIdentifier("settingsWidgets")
@@ -322,6 +326,9 @@ private struct AppearanceSettingsView: View {
 
     var body: some View {
         SettingsPage {
+            SettingsGroup(L("App icon")) {
+                AppIconSettingsLink()
+            }
             SettingsGroup(L("App theme")) {
                 Text(L("Current theme: %@", settings.customTheme?.name ?? L(settings.theme.label)))
                     .font(.subheadline).foregroundStyle(.secondary).padding(Spacing.lg)
@@ -392,6 +399,194 @@ private struct AppearanceSettingsView: View {
             }
         }
         .navigationTitle(L("Themes & Appearance"))
+    }
+}
+
+private struct AppIconSettingsLink: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activeIcon = AppIconChoice.matching(alternateIconName: UIApplication.shared.alternateIconName)
+
+    var body: some View {
+        NavigationLink(value: Route.settingsPage(.appIcon)) {
+            HStack(spacing: Spacing.lg) {
+                Image(activeIcon.previewImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(palette.onSurface.opacity(0.14), lineWidth: 1)
+                    )
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(L("App icon")).font(.body.weight(.semibold)).foregroundStyle(palette.onSurface)
+                    Text(activeIcon.title).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.onSurfaceVariant)
+                    .accessibilityHidden(true)
+            }
+            .padding(Spacing.lg)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .pressable()
+        .accessibilityIdentifier("settingsAppIcon")
+        .onAppear { sync() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { sync() }
+        }
+    }
+
+    private func sync() {
+        activeIcon = AppIconChoice.matching(alternateIconName: UIApplication.shared.alternateIconName)
+    }
+}
+
+private struct AppIconSettingsView: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activeIcon = AppIconChoice.matching(alternateIconName: UIApplication.shared.alternateIconName)
+    @State private var isUpdating = false
+    @State private var errorMessage: String?
+
+    private let columns = [
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14),
+        GridItem(.flexible(), spacing: 14)
+    ]
+
+    var body: some View {
+        SettingsPage {
+            SettingsGroup("") {
+                HStack(spacing: Spacing.lg) {
+                    Image(activeIcon.previewImageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .strokeBorder(palette.onSurface.opacity(0.14), lineWidth: 1)
+                        )
+                        .shadow(color: .black.opacity(0.16), radius: 8, y: 4)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(activeIcon.title)
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(palette.onSurface)
+                        Text(L(activeIcon.subtitleKey))
+                            .font(.subheadline)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                        Text(L("Current icon"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.primary)
+                            .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(Spacing.lg)
+            }
+
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.sm)
+            }
+
+            SettingsGroup(L("Home Screen icons")) {
+                LazyVGrid(columns: columns, spacing: 18) {
+                    ForEach(AppIconChoice.allCases) { choice in
+                        iconTile(choice)
+                    }
+                }
+                .padding(Spacing.lg)
+                .disabled(isUpdating)
+            }
+
+            Text(L("iOS shows a brief confirmation when your Home Screen icon changes."))
+                .font(.footnote)
+                .foregroundStyle(palette.onSurfaceVariant)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Spacing.sm)
+        }
+        .navigationTitle(L("App icon"))
+        .onAppear { sync() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { sync() }
+        }
+    }
+
+    private func iconTile(_ choice: AppIconChoice) -> some View {
+        let isSelected = activeIcon == choice
+        return Button {
+            select(choice)
+        } label: {
+            VStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    Image(choice.previewImageName)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? palette.primary : palette.onSurface.opacity(0.14),
+                                    lineWidth: isSelected ? 2.5 : 1
+                                )
+                        )
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(palette.primary, palette.surface)
+                            .offset(x: 6, y: -6)
+                    }
+                }
+                Text(choice.title)
+                    .font(.caption.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? palette.primary : palette.onSurface)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pressable()
+        .accessibilityLabel(choice.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("appIcon.\(choice.rawValue)")
+    }
+
+    private func sync() {
+        activeIcon = AppIconChoice.matching(alternateIconName: UIApplication.shared.alternateIconName)
+    }
+
+    private func select(_ choice: AppIconChoice) {
+        guard UIApplication.shared.supportsAlternateIcons else {
+            errorMessage = L("Alternate app icons are not supported on this device.")
+            return
+        }
+        let target = choice.alternateIconName
+        guard UIApplication.shared.alternateIconName != target else { return }
+        isUpdating = true
+        errorMessage = nil
+        Task { @MainActor in
+            defer { isUpdating = false }
+            do {
+                try await UIApplication.shared.setAlternateIconName(target)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                sync()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
 
