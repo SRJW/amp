@@ -111,6 +111,7 @@ struct EntityCategoryView: View {
                         }
                     }
                 }
+                .tracksLibraryScrolling(usesUIKit: true)
             } else {
                 let anchors = resolvedAnchors
                 let showsAlphabetIndex = category != .radio && anchors.count > 1
@@ -141,6 +142,7 @@ struct EntityCategoryView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .refreshable { library.scan(force: true) }
+                .tracksLibraryScrolling()
             }
         }
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)

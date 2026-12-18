@@ -18,11 +18,11 @@ enum PlayerDockMotion {
     static let stiffness: Double = 260
     static let settledPoints: CGFloat = 0.5
     static let leastSettle: CGFloat = 0.14
-    static let scrimAlpha: Double = 0.28
+    static let scrimAlpha: Double = 0.32
     static let flickSpeed: CGFloat = 340
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
-    static let controlsSlide: CGFloat = 44
+    static let controlsSlide: CGFloat = 24
     static let layoutWait: Duration = .milliseconds(16)
     static let layoutQuiet: Duration = .milliseconds(16)
 
@@ -47,15 +47,15 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.00, 0.14, t)
+        smoothstep(0.00, 0.20, t)
     }
 
     static func contentFade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.62, 0.96, t)
+        smoothstep(0.26, 0.78, t)
     }
 
     static func miniPillFade(_ t: CGFloat) -> CGFloat {
-        1 - smoothstep(0.00, 0.08, t)
+        1 - smoothstep(0.00, 0.22, t)
     }
 
     static func featherDissolve(_ t: CGFloat) -> CGFloat {

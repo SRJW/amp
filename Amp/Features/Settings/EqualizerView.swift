@@ -90,6 +90,7 @@ struct EqualizerView: View {
             for: .scrollContent
         )
         .modifier(ToolPageAppearance())
+        .tracksLibraryScrolling(usesUIKit: true)
         .navigationTitle(L("Equalizer"))
         .alert(L("Save custom preset"), isPresented: $savingPreset) {
             TextField(L("Preset name"), text: $presetName)

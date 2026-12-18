@@ -7,12 +7,17 @@ import UIKit
 @Observable
 final class LibraryChromeState {
     private(set) var fraction: CGFloat = 0
-    /// Production chrome stays fixed; enable scroll tracking only when a listener explicitly observes [fraction].
-    @ObservationIgnored var tracksScroll = false
-    static let collapseDistance: CGFloat = 120
+    /// Scroll-responsive iOS 27 bottom dock collapse/expand.
+    @ObservationIgnored var tracksScroll = true
+    static let collapseDistance: CGFloat = 110
 
-    func consume(_ delta: CGFloat) {
-        guard delta.isFinite, delta != 0 else { return }
+    func consume(_ delta: CGFloat, atTop: Bool = false) {
+        guard delta.isFinite else { return }
+        if atTop && delta <= 0 {
+            if fraction > 0 { expand(reduceMotion: UIAccessibility.isReduceMotionEnabled) }
+            return
+        }
+        guard delta != 0 else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -20,11 +25,12 @@ final class LibraryChromeState {
         }
     }
 
-    func settle(reduceMotion: Bool = false) { move(to: fraction > 0.5 ? 1 : 0, reduceMotion: reduceMotion) }
+    func settle(reduceMotion: Bool = false) { move(to: fraction > 0.45 ? 1 : 0, reduceMotion: reduceMotion) }
     func expand(reduceMotion: Bool = false) { move(to: 0, reduceMotion: reduceMotion) }
 
     private func move(to target: CGFloat, reduceMotion: Bool) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { fraction = target }
+        guard fraction != target else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) { fraction = target }
     }
 }
 
@@ -53,6 +59,7 @@ struct LibraryRootScrollView<Content: View>: View {
                     content
                 }
             }
+            .tracksLibraryScrolling()
             .onChange(of: section.flatMap { router.scrollToTopRequests[$0] } ?? 0) { _, _ in
                 guard section == router.section, router.paths[router.section]?.isEmpty ?? true else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(top, anchor: .top) }
@@ -87,7 +94,7 @@ private struct LibraryScrollTracking: ViewModifier {
         Group {
             if usesUIKit {
                 content.overlay {
-                    ToolScrollTrackingProbe(active: { active }, consume: { chrome.consume($0) },
+                    ToolScrollTrackingProbe(active: { active }, consume: { chrome.consume($0, atTop: $1) },
                                             settle: { chrome.settle(reduceMotion: reduceMotion) })
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -98,7 +105,7 @@ private struct LibraryScrollTracking: ViewModifier {
                         // Rubber-banding at either end must not open/close the chrome.
                         return (geometry.contentOffset.y + geometry.contentInsets.top).clamped(0, end)
                     } action: { old, new in
-                        if active && userScrolling { chrome.consume(new - old) }
+                        if active && userScrolling { chrome.consume(new - old, atTop: new <= 2) }
                     }
                     .onScrollPhaseChange { _, phase in
                         userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating

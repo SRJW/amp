@@ -5,7 +5,7 @@ import UIKit
 /// replacing its delegate, gestures or data source; a display link exists only during a drag.
 struct ToolScrollTrackingProbe: UIViewRepresentable {
     var active: () -> Bool
-    var consume: (CGFloat) -> Void
+    var consume: (CGFloat, Bool) -> Void
     var settle: () -> Void
     func makeUIView(context: Context) -> Probe { Probe() }
     func updateUIView(_ view: Probe, context: Context) {
@@ -16,7 +16,7 @@ struct ToolScrollTrackingProbe: UIViewRepresentable {
 
     final class Probe: UIView {
         var active: (() -> Bool)?
-        var consume: ((CGFloat) -> Void)?
+        var consume: ((CGFloat, Bool) -> Void)?
         var settle: (() -> Void)?
         private weak var scroll: UIScrollView?
         private var observation: NSKeyValueObservation?
@@ -77,7 +77,7 @@ struct ToolScrollTrackingProbe: UIViewRepresentable {
             let next = offset(view)
             defer { lastOffset = next }
             guard active?() == true, view.isDragging || view.isDecelerating, let previous = lastOffset else { return }
-            consume?(next - previous)
+            consume?(next - previous, next <= 2)
         }
         @objc private func panChanged() {
             guard let scroll else { return }
