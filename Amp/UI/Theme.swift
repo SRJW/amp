@@ -29,7 +29,8 @@ enum ArtworkSize {
     static let heroMax: CGFloat = 480
 }
 
-/// The app's colours, from the Android built-in themes (monochrome, near-black or near-white).
+/// The app's colours, from the Android built-in themes (monochrome, near-black or near-white),
+/// plus an optional Apple Music iOS 27.2 blue accent.
 struct AppPalette: Equatable {
     let primary: Color
     let onPrimary: Color
@@ -41,6 +42,8 @@ struct AppPalette: Equatable {
     let outline: Color
     var buttonFill: Color? = nil
     var onButtonFill: Color? = nil
+    /// Nil falls back to the system's native switch tint so white thumbs never vanish on pale monochrome fills.
+    var switchTint: Color? = nil
 
     var filledButton: Color { buttonFill ?? primary }
     var onFilledButton: Color { onButtonFill ?? onPrimary }
@@ -55,6 +58,44 @@ struct AppPalette: Equatable {
         surface: Color(argb: 0xFFFFFFFF), surfaceVariant: Color(argb: 0xFFE2E8F0), onSurface: Color(argb: 0xFF121316),
         onSurfaceVariant: Color(argb: 0xFF4A5568), outline: Color(argb: 0xFFCBD5E0)
     )
+
+    static let blueDark = AppPalette(
+        primary: Color(red: 0.039, green: 0.518, blue: 1.0),
+        onPrimary: .white,
+        background: Color(argb: 0xFF101216),
+        surface: Color(argb: 0xFF1E222A),
+        surfaceVariant: Color(argb: 0xFF2D3748),
+        onSurface: Color(argb: 0xFFF8F9FA),
+        onSurfaceVariant: Color(argb: 0xFFA0AEC0),
+        outline: Color(argb: 0xFF4A5568),
+        buttonFill: Color(red: 0.039, green: 0.518, blue: 1.0),
+        onButtonFill: .white,
+        switchTint: Color(red: 0.039, green: 0.518, blue: 1.0)
+    )
+
+    static let blueLight = AppPalette(
+        primary: Color(red: 0.0, green: 0.478, blue: 1.0),
+        onPrimary: .white,
+        background: Color(argb: 0xFFF4F5F8),
+        surface: Color(argb: 0xFFFFFFFF),
+        surfaceVariant: Color(argb: 0xFFE2E8F0),
+        onSurface: Color(argb: 0xFF121316),
+        onSurfaceVariant: Color(argb: 0xFF4A5568),
+        outline: Color(argb: 0xFFCBD5E0),
+        buttonFill: Color(red: 0.0, green: 0.478, blue: 1.0),
+        onButtonFill: .white,
+        switchTint: Color(red: 0.0, green: 0.478, blue: 1.0)
+    )
+
+    static func standard(scheme: ColorScheme, accent: AppAccent) -> AppPalette {
+        switch (scheme, accent) {
+        case (.dark, .monochrome): .dark
+        case (.light, .monochrome): .light
+        case (.dark, .blue): .blueDark
+        case (.light, .blue): .blueLight
+        @unknown default: .dark
+        }
+    }
 }
 
 extension AppPalette {
@@ -62,13 +103,44 @@ extension AppPalette {
     static func artwork(_ sampled: LyricsPalette, scheme: ColorScheme = .dark) -> AppPalette {
         let sampled = sampled.forScheme(scheme)
         let colors = LyricsColors(sampled)
+        let fill = Color(argb: sampled.buttonFill)
+        let resolvedSwitchTint = hasContrastWithWhiteThumb(fill) ? fill : nil
         return AppPalette(primary: colors.accent, onPrimary: colors.surface,
                           background: colors.gradient.last ?? colors.surface,
                           surface: colors.surface, surfaceVariant: colors.surface,
                           onSurface: colors.content, onSurfaceVariant: colors.secondary, outline: colors.rim,
-                          buttonFill: Color(argb: sampled.buttonFill), onButtonFill: Color(argb: sampled.onButtonFill))
+                          buttonFill: fill, onButtonFill: Color(argb: sampled.onButtonFill),
+                          switchTint: resolvedSwitchTint)
     }
 
+    private static func hasContrastWithWhiteThumb(_ color: Color) -> Bool {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else { return false }
+        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return luma < 0.74
+    }
+}
+
+/// Optional accent choice for standard Light/Dark themes.
+enum AppAccent: String, CaseIterable, Codable, Identifiable, Sendable {
+    case monochrome
+    case blue
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .monochrome: "Monochrome"
+        case .blue: "Blue (iOS 27)"
+        }
+    }
+
+    var settingsDescription: String {
+        switch self {
+        case .monochrome: "Classic black & white amp aesthetic"
+        case .blue: "Apple Music iOS 27.2 blue highlight"
+        }
+    }
 }
 
 /// The theme the listener picked (Settings › Appearance).
@@ -128,7 +200,7 @@ struct ThemedRoot<Content: View>: View {
         let source = ArtworkPaletteSource.track(followsArtwork ? player.state.currentSong?.url : nil)
         let artworkURL = source.url
         let palette = settings.customTheme?.palette
-            ?? (followsArtwork ? .artwork(artworkPalette.palette(for: source), scheme: scheme) : (scheme == .dark ? .dark : .light))
+            ?? (followsArtwork ? .artwork(artworkPalette.palette(for: source), scheme: scheme) : .standard(scheme: scheme, accent: settings.accent))
         content
             .buttonStyle(.plain)
             .fontDesign(settings.typeface.design)

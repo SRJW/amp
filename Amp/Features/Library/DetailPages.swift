@@ -111,6 +111,7 @@ struct AlbumDetailView: View {
                             tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
                             showTrackNumbers: !showsTrackArtwork,
                             albumStyle: !showsTrackArtwork,
+                            albumArtist: album.artist,
                             showConnectors: false,
                             selection: selecting ? $selected : nil
                         )
@@ -523,11 +524,11 @@ struct ArtistDetailView: View {
                                 .padding(.bottom, 16)
                                 .accessibilityIdentifier("collectionHeroTitle")
 
-                            // Centered 3-button Apple Music action row: Info (i) · Play (white circle) · Star (favorite).
-                            HStack(spacing: 26) {
+                            // Centered 4-button Apple Music + amp action row: Info (i) · Play · Shuffle · Star (favorite).
+                            HStack(spacing: 18) {
                                 Button { showsInfoSheet = true } label: {
                                     Image(systemName: "info")
-                                        .font(.system(size: 19, weight: .semibold))
+                                        .font(.system(size: 18, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .frame(width: 48, height: 48)
                                         .background(Circle().fill(Color.white.opacity(0.15)))
@@ -545,10 +546,10 @@ struct ArtistDetailView: View {
                                     }
                                 } label: {
                                     Image(systemName: isPlayingArtist ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 26, weight: .bold))
+                                        .font(.system(size: 25, weight: .bold))
                                         .foregroundStyle(baseTone)
                                         .offset(x: isPlayingArtist ? 0 : 2)
-                                        .frame(width: 70, height: 70)
+                                        .frame(width: 66, height: 66)
                                         .background(Circle().fill(Color.white))
                                         .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
                                 }
@@ -557,6 +558,22 @@ struct ArtistDetailView: View {
                                 .opacity(allSongs.isEmpty ? 0.45 : 1)
                                 .accessibilityLabel(isPlayingArtist ? L("Pause") : L("Play"))
                                 .accessibilityIdentifier("artistPlayPause")
+
+                                Button {
+                                    actions.playShuffled(allSongs, source: .artist(artistId))
+                                } label: {
+                                    Image(systemName: "shuffle")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 48, height: 48)
+                                        .background(Circle().fill(Color.white.opacity(0.15)))
+                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                                }
+                                .buttonStyle(FloatingControlPressStyle())
+                                .disabled(allSongs.isEmpty)
+                                .opacity(allSongs.isEmpty ? 0.45 : 1)
+                                .accessibilityLabel(L("Shuffle"))
+                                .accessibilityIdentifier("artistShuffle")
 
                                 let isFav = settings.isArtistFavorite(artistId)
                                 AppleMusicFavoriteButton(

@@ -164,14 +164,14 @@ struct TrackRow: View {
                                     if song.isFavorite {
                                         Image(systemName: "star.fill")
                                             .font(.system(size: 9, weight: .semibold))
-                                            .foregroundStyle(palette.primary)
+                                            .foregroundStyle(FavoriteStarColor.gold)
                                     }
                                 }
                                 .foregroundStyle(palette.primary.opacity(0.78))
                             } else if song.isFavorite {
                                 Image(systemName: "star.fill")
                                     .font(.system(size: 9, weight: .semibold))
-                                    .foregroundStyle(palette.primary)
+                                    .foregroundStyle(FavoriteStarColor.gold)
                             }
                         }
                         Spacer(minLength: 0)
@@ -478,7 +478,7 @@ struct LibraryActionToast: View {
             if actions.messageKind != .info {
                 Image(systemName: actions.messageKind == .liked ? "star.fill" : "star.slash")
                     .font(.system(size: LibraryToastMetrics.iconSize, weight: .semibold))
-                    .foregroundStyle(actions.messageKind == .liked ? palette.primary : palette.onSurfaceVariant)
+                    .foregroundStyle(actions.messageKind == .liked ? FavoriteStarColor.gold : palette.onSurfaceVariant)
             }
             Text(text).font(.system(size: LibraryToastMetrics.fontSize, weight: .semibold))
                 .foregroundStyle(settings.glassEnabled ? Color.primary : palette.onSurface)

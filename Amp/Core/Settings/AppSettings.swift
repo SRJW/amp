@@ -8,6 +8,7 @@ import Observation
 final class AppSettings {
     struct Stored: Codable, Equatable {
         var theme: ThemeChoice = .system
+        var accent: AppAccent = .monochrome
         /// Glass material on floating surfaces, independent of the theme.
         var glassEnabled = true
         var startSection: String = LibrarySection.library.rawValue
@@ -45,6 +46,7 @@ final class AppSettings {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             theme = try c.decodeIfPresent(ThemeChoice.self, forKey: .theme) ?? .system
+            accent = (try? c.decodeIfPresent(AppAccent.self, forKey: .accent)) ?? .monochrome
             glassEnabled = try c.decodeIfPresent(Bool.self, forKey: .glassEnabled) ?? true
             startSection = try c.decodeIfPresent(String.self, forKey: .startSection) ?? LibrarySection.library.rawValue
             introductionCompleted = try c.decodeIfPresent(Bool.self, forKey: .introductionCompleted) ?? false
@@ -88,6 +90,11 @@ final class AppSettings {
     var theme: ThemeChoice {
         get { stored.theme }
         set { update { $0.theme = newValue } }
+    }
+
+    var accent: AppAccent {
+        get { stored.accent }
+        set { update { $0.accent = newValue } }
     }
 
     var glassEnabled: Bool {

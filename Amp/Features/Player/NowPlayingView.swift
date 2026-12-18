@@ -1040,8 +1040,8 @@ struct ExpandedLyrics: View {
             let topInset = geo.safeAreaInsets.top
             let bottomInset = geo.safeAreaInsets.bottom
             let totalHeight = geo.size.height + topInset + bottomInset
-            let heroTotalHeight = totalHeight * 0.54
-            let seamSpacerHeight = max(totalHeight * 0.43 - topInset, 120)
+            let heroTotalHeight = totalHeight * 0.62
+            let seamSpacerHeight = max(totalHeight * 0.38 - topInset, 110)
 
             ZStack(alignment: .top) {
                 // Phase 1 bridge: lightweight ambient album-tinted backdrop.
@@ -1084,10 +1084,12 @@ struct ExpandedLyrics: View {
                                 LinearGradient(
                                     stops: [
                                         .init(color: .white, location: 0.00),
-                                        .init(color: .white, location: 0.50),
-                                        .init(color: .white.opacity(0.84), location: 0.63),
-                                        .init(color: .white.opacity(0.45), location: 0.76),
-                                        .init(color: .white.opacity(0.14), location: 0.89),
+                                        .init(color: .white, location: 0.36),
+                                        .init(color: .white.opacity(0.92), location: 0.48),
+                                        .init(color: .white.opacity(0.72), location: 0.60),
+                                        .init(color: .white.opacity(0.45), location: 0.72),
+                                        .init(color: .white.opacity(0.20), location: 0.84),
+                                        .init(color: .white.opacity(0.06), location: 0.93),
                                         .init(color: .clear, location: 1.00),
                                     ],
                                     startPoint: .top,
@@ -1124,7 +1126,7 @@ struct ExpandedLyrics: View {
                             )
                     }
 
-                    // Foreground layout: top-right translation toggle, lyrics below the feathered cover seam,
+                    // Foreground layout: lyrics emerging smoothly from the feathered cover seam,
                     // bottom-left Artist/Title menu, and bottom-right vertical transport + favorite stack.
                     ZStack(alignment: .top) {
                         VStack(spacing: 0) {
@@ -1136,18 +1138,6 @@ struct ExpandedLyrics: View {
                                 LyricsPanel(song: song, immersive: true)
                                     .frame(width: width)
                                     .frame(maxHeight: .infinity)
-                                    .mask(
-                                        LinearGradient(
-                                            stops: [
-                                                .init(color: .clear, location: 0.00),
-                                                .init(color: .white, location: 0.05),
-                                                .init(color: .white, location: 0.88),
-                                                .init(color: .clear, location: 1.00),
-                                            ],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
-                                    )
                                     .padding(.bottom, 74)
                             } else {
                                 Spacer()

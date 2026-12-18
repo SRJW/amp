@@ -6,6 +6,7 @@ struct CollectionTransitionTrackList: View {
     let tracks: [StudioTrack]
     var showTrackNumbers = false
     var albumStyle = false
+    var albumArtist: String? = nil
     var showConnectors: Bool? = nil
     var songActions: SongActions? = nil
     var selection: Binding<Set<Int64>>? = nil
@@ -45,6 +46,7 @@ struct CollectionTransitionTrackList: View {
                 isLast: index == tracks.count - 1,
                 isCurrent: isCurrent,
                 albumStyle: albumStyle,
+                albumArtist: albumArtist,
                 showTrackNumbers: showTrackNumbers,
                 isSelecting: isSelecting,
                 isSelected: isSelected,
@@ -96,6 +98,7 @@ private struct TransitionTrackEntryView: View {
     let isLast: Bool
     let isCurrent: Bool
     let albumStyle: Bool
+    let albumArtist: String?
     let showTrackNumbers: Bool
     let isSelecting: Bool
     let isSelected: Bool
@@ -125,6 +128,7 @@ private struct TransitionTrackEntryView: View {
                     let displayNumber = song.trackNumber > 0 ? song.trackNumber : index + 1
                     AlbumTrackRow(
                         song: song,
+                        albumArtist: albumArtist,
                         isCurrent: isCurrent,
                         trackNumber: displayNumber,
                         showsActions: !isSelecting,
@@ -149,7 +153,7 @@ private struct TransitionTrackEntryView: View {
                 Rectangle()
                     .fill(palette.onSurface.opacity(0.14))
                     .frame(height: 0.5)
-                    .padding(.leading, albumStyle ? (isLast ? Spacing.lg : 56) : (isSelecting ? 60 : Spacing.lg))
+                    .padding(.leading, albumStyle ? (isLast ? Spacing.lg : (isSelecting ? 98 : 52)) : (isSelecting ? 60 : Spacing.lg))
                     .padding(.trailing, Spacing.lg)
             } else {
                 Rectangle()
@@ -162,10 +166,11 @@ private struct TransitionTrackEntryView: View {
     }
 }
 
-/// Clean numbered track row for album detail pages: optional leading favorite star, track number,
-/// title + artist, swipe-to-queue/favorite, and compact horizontal options menu.
+/// Clean numbered track row for album detail pages: aligned track number, title + compact artist/duration
+/// line, trailing golden favorite star, swipe-to-queue/favorite, and horizontal options menu.
 private struct AlbumTrackRow: View {
     let song: Song
+    let albumArtist: String?
     let isCurrent: Bool
     let trackNumber: Int
     var showsActions = true
@@ -175,34 +180,34 @@ private struct AlbumTrackRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swipe: CGFloat = 0
 
+    private var subtitleLine: String? {
+        let trimmedAlbumArtist = albumArtist?.trimmed ?? ""
+        let trimmedSongArtist = song.artist.trimmed
+        let showArtist = !trimmedSongArtist.isEmpty
+            && (trimmedAlbumArtist.isEmpty || trimmedSongArtist.caseInsensitiveCompare(trimmedAlbumArtist) != .orderedSame)
+        let duration = song.durationMs > 0 ? formatDuration(song.durationMs) : nil
+        let parts = [showArtist ? trimmedSongArtist : nil, duration].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 8) {
-                Image(systemName: "star.fill")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(isCurrent ? palette.primary : palette.onSurfaceVariant)
-                    .opacity(song.isFavorite ? 1 : 0)
-                    .frame(width: 12)
-                    .accessibilityHidden(true)
+            HStack(spacing: 10) {
                 Text("\(trackNumber)")
                     .font(.system(size: 15, weight: .regular).monospacedDigit())
                     .foregroundStyle(isCurrent ? palette.primary : palette.onSurfaceVariant)
-                    .frame(width: 24, alignment: .leading)
+                    .frame(width: 26, alignment: .leading)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
                         .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
                         .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
                         .lineLimit(1)
-                    if !song.artist.isBlank {
-                        Text(song.artist)
-                            .font(.system(size: 13.5, weight: .regular))
+                    if let subtitleLine {
+                        Text(subtitleLine)
+                            .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(palette.onSurfaceVariant)
                             .lineLimit(1)
                     }
-                    Text(SongRowText.fileDetails(song))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(palette.primary.opacity(0.78))
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -230,6 +235,14 @@ private struct AlbumTrackRow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onTap() }
 
+            if song.isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(FavoriteStarColor.gold)
+                    .padding(.trailing, 2)
+                    .accessibilityHidden(true)
+            }
+
             if showsActions {
                 Menu {
                     SongActionItems(song: song, actions: actions)
@@ -245,18 +258,19 @@ private struct AlbumTrackRow: View {
                 .accessibilityLabel(L("More options"))
             }
         }
-        .padding(.leading, Spacing.xs)
+        .padding(.leading, Spacing.lg)
         .padding(.trailing, Spacing.sm)
-        .padding(.vertical, 8)
+        .padding(.vertical, 10)
         .offset(x: swipe)
         .background(alignment: swipe >= 0 ? .leading : .trailing) {
             if swipe != 0 {
+                let swipeColor: Color = swipe > 0 ? palette.primary : FavoriteStarColor.gold
                 Image(systemName: swipe > 0 ? "text.badge.plus" : (song.isFavorite ? "star.slash" : "star.fill"))
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(palette.primary)
+                    .foregroundStyle(swipeColor)
                     .frame(width: 64)
                     .frame(maxHeight: .infinity)
-                    .background(palette.primary.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .background(swipeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
                     .opacity(min(Double(abs(swipe) / 60), 1))
                     .frame(width: abs(swipe), alignment: swipe > 0 ? .leading : .trailing)
                     .clipped()

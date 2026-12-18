@@ -1189,7 +1189,13 @@
     "Cyan & magenta equalizer": "Ecualizador cian y magenta",
     "Brushed aluminum & LED": "Aluminio cepillado y LED ámbar",
     "8-bit rainbow pixel art": "Pixel art 8-bit multicolor",
-    "Acoustic engineering draft": "Plano técnico de ingeniería"
+    "Acoustic engineering draft": "Plano técnico de ingeniería",
+    "Accent color": "Color de acento",
+    "Monochrome": "Monocromático",
+    "Blue (iOS 27)": "Azul (iOS 27)",
+    "Classic black & white amp aesthetic": "Estilo clásico en blanco y negro de amp",
+    "Apple Music iOS 27.2 blue highlight": "Resaltado azul estilo Apple Music iOS 27.2",
+    "Applies to System, Light, and Dark themes.": "Se aplica a los temas Sistema, Claro y Oscuro."
   },
   "fr": {
     "%d matches": "%d résultats",

@@ -94,7 +94,7 @@ struct SettingsView: View {
         .init(title: "Sound & output", subtitle: "Headphones, bit-perfect playback and equalizer", icon: "headphones", page: .audio, keywords: "DAC EQ equalizer bit perfect headphones auriculares ecualizador sonido salida"),
         .init(title: "Library & files", subtitle: "Music folder, scanning, tags and artwork", icon: "folder.fill", page: .library, keywords: "import files wifi scan alphabet haptics categories biblioteca archivos importar carpetas ordenar categorías háptica"),
         .init(title: "Now Playing", subtitle: "Artwork, action buttons, waveform and visualizer", icon: "waveform", page: .player, keywords: "artwork cover waveform buttons gradient blur fondo carátula botones forma de onda"),
-        .init(title: "Appearance & accessibility", subtitle: "Theme, system font, bold text and transparency", icon: "paintpalette.fill", page: .appearance, keywords: "SF Pro font bold rounded serif monospaced glass theme dark light fuente negrita redondeada cristal tema oscuro claro"),
+        .init(title: "Appearance & accessibility", subtitle: "Theme, system font, bold text and transparency", icon: "paintpalette.fill", page: .appearance, keywords: "SF Pro font bold rounded serif monospaced glass theme dark light blue accent color fuente negrita redondeada cristal tema oscuro claro azul acento"),
         .init(title: "App icon", subtitle: "Choose an alternate Home Screen icon", icon: "app.badge", page: .appIcon, keywords: "app icon alternate home screen icono aplicacion cambiar inicio prism ruby leather leaf neon"),
         .init(title: "Widgets & system controls", subtitle: "Widget styles, playback controls and diagnostics", icon: "rectangle.on.rectangle", page: .widgets, keywords: "widget lock screen control center shortcuts controles pantalla bloqueo atajos"),
         .init(title: "Language", subtitle: "App language", icon: "globe", page: .language, keywords: "language idioma español english"),
@@ -118,7 +118,7 @@ struct SettingsView: View {
             SettingsGroup(L("Your amp")) {
                 SettingsLink(L("Now Playing"), subtitle: L("Artwork, action buttons, waveform and visualizer"), icon: "waveform", page: .player)
                 Divider().padding(.leading, 72)
-                SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
+                SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + (settings.accent == .blue ? " · " + L(settings.accent.label) : "") + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
                 Divider().padding(.leading, 72)
                 AppIconSettingsLink()
                 Divider().padding(.leading, 72)
@@ -338,6 +338,32 @@ private struct AppearanceSettingsView: View {
                         settings.useCustomTheme(nil)
                         settings.theme = choice
                     }) { ThemeSwatch(choice: choice) }
+                }
+            }
+            SettingsGroup(L("Accent color")) {
+                ForEach(AppAccent.allCases) { choice in
+                    SettingsChoice(
+                        title: L(choice.label),
+                        subtitle: L(choice.settingsDescription),
+                        selected: settings.accent == choice,
+                        choose: { settings.accent = choice }
+                    ) {
+                        switch choice {
+                        case .monochrome:
+                            Circle().fill(.black)
+                                .overlay(Circle().trim(from: 0, to: 0.5).fill(.white))
+                                .overlay(Circle().strokeBorder(.gray.opacity(0.45), lineWidth: 1))
+                        case .blue:
+                            Circle().fill(AppPalette.blueLight.primary)
+                                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 1))
+                        }
+                    }
+                }
+                if settings.customTheme != nil || settings.theme == .artwork {
+                    Text(L("Applies to System, Light, and Dark themes."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding([.horizontal, .bottom], Spacing.lg)
                 }
             }
             SettingsGroup(L("Your themes")) {

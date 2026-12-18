@@ -845,12 +845,12 @@ private final class NativeSongCell: UITableViewCell {
             detailsLabel.text = cachedFileDetails
             detailsLabel.textColor = primary.withAlphaComponent(0.78)
             heartIconView.isHidden = !row.song.isFavorite
-            heartIconView.tintColor = primary
+            heartIconView.tintColor = FavoriteStarColor.uiGold
         } else if row.song.isFavorite {
             detailsRow.isHidden = false
             detailsLabel.isHidden = true
             heartIconView.isHidden = false
-            heartIconView.tintColor = primary
+            heartIconView.tintColor = FavoriteStarColor.uiGold
         } else {
             detailsRow.isHidden = true
         }

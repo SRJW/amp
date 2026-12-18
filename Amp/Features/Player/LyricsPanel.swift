@@ -601,8 +601,9 @@ struct SyncedLyricsView: View {
                     if immersive {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0.00),
-                            .init(color: .white, location: 0.10),
-                            .init(color: .white, location: 0.88),
+                            .init(color: .white.opacity(0.6), location: 0.08),
+                            .init(color: .white, location: 0.16),
+                            .init(color: .white, location: 0.84),
                             .init(color: .clear, location: 1.00),
                         ], startPoint: .top, endPoint: .bottom)
                     } else {
@@ -687,6 +688,12 @@ struct SyncedLyricsView: View {
             }
             return isCurrent ? palette.primary : palette.onSurfaceVariant.opacity(compact ? 0.8 : max(0.85 - Double(distance) * 0.14, 0.35))
         }()
+        let lineBlur: CGFloat = {
+            guard immersive, !isCurrent, !reduceMotion, budget.allowsDecorativeMotion else { return 0 }
+            if distance == 1 { return 0.4 }
+            if distance == 2 { return 1.0 }
+            return 1.8
+        }()
         return VStack(alignment: .leading, spacing: compact ? 2 : 5) {
             styled
                 .font(compact ? .headline : (immersive ? .system(size: 30, weight: .bold) : .title2.weight(.bold)))
@@ -699,6 +706,7 @@ struct SyncedLyricsView: View {
                     .lineSpacing(immersive ? 1 : 0)
             }
         }
+        .blur(radius: lineBlur)
         .scaleEffect(isCurrent || compact || immersive ? 1 : 0.96, anchor: .leading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isCurrent)
     }
