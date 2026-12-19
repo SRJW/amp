@@ -6,11 +6,11 @@ enum AppNavigationMetrics {
     static let stripHeight: CGFloat = MiniPlayerMetrics.height
     static let buttonsHeight: CGFloat = 46
     static let horizontalInset: CGFloat = Spacing.gutter
-    static let capsuleHeight: CGFloat = 56
-    static let stripSpacing: CGFloat = 10
+    static let capsuleHeight: CGFloat = 54
+    static let stripSpacing: CGFloat = 8
     static let compactHeight: CGFloat = MiniPlayerMetrics.compactHeight
-    static let compactDiameter: CGFloat = 52
-    static let compactGap: CGFloat = 10
+    static let compactDiameter: CGFloat = 48
+    static let compactGap: CGFloat = 8
     static let compactCornerRadius: CGFloat = MiniPlayerMetrics.compactCornerRadius
     static let selectionInset: CGFloat = 3
     static let selectionWidthFraction: CGFloat = 0.238
@@ -25,8 +25,8 @@ enum AppNavigationMetrics {
     static func centreY(height: CGFloat, safeAreaBottom: CGFloat) -> CGFloat {
         height - effectiveBottomInset(safeAreaBottom) - bottomPadding - buttonsHeight / 2
     }
-    static let reservedHeight: CGFloat = stripHeight + buttonsHeight + 28
-    static let compactReservedHeight: CGFloat = compactHeight + 20
+    static let reservedHeight: CGFloat = stripHeight + buttonsHeight + 22
+    static let compactReservedHeight: CGFloat = compactHeight + 18
     static let emptyTitle = "No song loaded"
     static let menuLabel = "Menu"
 }
@@ -46,7 +46,7 @@ struct AppBottomBar: View {
         let c: CGFloat = (!keyboardVisible && !showsButtons && router.presentedTool == nil) ? chrome.compactLevel : 0
         let pillHeight = AppNavigationMetrics.stripHeight + (AppNavigationMetrics.compactHeight - AppNavigationMetrics.stripHeight) * c
         let pillCorner = MiniPlayerMetrics.cornerRadius + (AppNavigationMetrics.compactCornerRadius - MiniPlayerMetrics.cornerRadius) * c
-        let leadingCompactOffset = (AppNavigationMetrics.compactDiameter + AppNavigationMetrics.compactGap) * c
+        let sideCompactOffset = (AppNavigationMetrics.compactDiameter + AppNavigationMetrics.compactGap) * c
         let baseBottom = AppNavigationMetrics.effectiveBottomInset(safeAreaBottom) + AppNavigationMetrics.bottomPadding
         let compactOverflow = (AppNavigationMetrics.compactHeight - AppNavigationMetrics.buttonsHeight) / 2
         let targetBottomFromScreen = max(
@@ -72,8 +72,8 @@ struct AppBottomBar: View {
                 .padding(.bottom, AppNavigationMetrics.bottomPadding)
             } else {
                 miniPlayerStrip(height: pillHeight, cornerRadius: pillCorner, compactFraction: c)
-                    .padding(.leading, AppNavigationMetrics.horizontalInset + leadingCompactOffset)
-                    .padding(.trailing, AppNavigationMetrics.horizontalInset)
+                    .padding(.leading, AppNavigationMetrics.horizontalInset + sideCompactOffset)
+                    .padding(.trailing, AppNavigationMetrics.horizontalInset + sideCompactOffset)
                     .padding(.bottom, keyboardVisible ? AppNavigationMetrics.bottomPadding : max(aboveSafeArea, 0))
                     .offset(y: keyboardVisible ? 0 : max(-aboveSafeArea, 0))
             }
@@ -143,6 +143,7 @@ struct AppFixedNavigation: View {
                 GeometryReader { geometry in
                     let fullWidth = max(geometry.size.width - 2 * AppNavigationMetrics.horizontalInset, 0)
                     let activeWidth = fullWidth + (AppNavigationMetrics.compactDiameter - fullWidth) * effectiveCompact
+                    let barCentreY = AppNavigationMetrics.centreY(height: geometry.size.height, safeAreaBottom: bottomInset)
                     AppNavigationButtons(
                         width: fullWidth,
                         compactFraction: effectiveCompact,
@@ -152,8 +153,24 @@ struct AppFixedNavigation: View {
                         onExpandBar: { chrome.expand(reduceMotion: reduceMotion) }
                     )
                     .frame(width: activeWidth, height: AppNavigationMetrics.buttonsHeight)
-                    .position(x: AppNavigationMetrics.horizontalInset + activeWidth / 2,
-                              y: AppNavigationMetrics.centreY(height: geometry.size.height, safeAreaBottom: bottomInset))
+                    .position(x: AppNavigationMetrics.horizontalInset + activeWidth / 2, y: barCentreY)
+
+                    if effectiveCompact > 0.01 {
+                        let searchEase = PlayerDockMotion.smoothstep(0.00, 1.00, effectiveCompact)
+                        let startX = AppNavigationMetrics.horizontalInset + fullWidth * PlayerLayoutMetrics.navigationCentresW[2]
+                        let endX = geometry.size.width - AppNavigationMetrics.horizontalInset - AppNavigationMetrics.compactDiameter / 2
+                        let orbX = startX + (endX - startX) * searchEase
+                        let orbReveal = Double(PlayerDockMotion.smoothstep(0.18, 0.72, effectiveCompact))
+                        let orbPlayerFade = compactProgress > 0.01
+                            ? (1 - Double(PlayerDockMotion.smoothstep(0.00, 0.22, playerProgress)))
+                            : 1.0
+                        AppCompactSearchOrb(
+                            visibility: orbReveal * orbPlayerFade,
+                            scale: 0.78 + 0.22 * effectiveCompact,
+                            enabled: effectiveCompact >= 0.5 && playerProgress < 0.2
+                        )
+                        .position(x: orbX, y: barCentreY)
+                    }
                 }
                 .ignoresSafeArea()
                 .opacity(hiddenByLyrics ? 0 : 1)
@@ -170,6 +187,43 @@ struct AppFixedNavigation: View {
                 )
             }
         }
+    }
+}
+
+/// Detached right-side Search orb shown when the bottom dock compacts during scroll (Apple Music iOS 27).
+private struct AppCompactSearchOrb: View {
+    let visibility: Double
+    let scale: CGFloat
+    let enabled: Bool
+    @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let isSearchActive = router.section == .search && router.presentedTool == nil
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration)) {
+                router.activate(.search)
+            }
+        } label: {
+            PlayerSearchGlyph()
+                .scaleEffect(PlayerLayoutMetrics.navigationIconScale)
+                .font(.system(size: 28 * PlayerLayoutMetrics.navigationIconScale, weight: .heavy))
+                .foregroundStyle(isSearchActive ? palette.primary : palette.onSurface)
+                .frame(width: AppNavigationMetrics.compactDiameter, height: AppNavigationMetrics.compactDiameter)
+                .contentShape(Circle())
+                .modifier(FloatingControlGlass(enabled: settings.glassEnabled,
+                                               cornerRadius: AppNavigationMetrics.compactDiameter / 2,
+                                               surfaceOpacity: visibility,
+                                               isContainer: false))
+        }
+        .buttonStyle(FloatingControlPressStyle(enabled: enabled))
+        .scaleEffect(scale)
+        .opacity(visibility)
+        .allowsHitTesting(enabled)
+        .accessibilityLabel(L("Search"))
+        .accessibilityIdentifier("compactSearchOrb")
     }
 }
 
@@ -341,6 +395,20 @@ private struct AppNavigationBarContent: View, Animatable {
         set { playerProgress = newValue }
     }
 
+    private var leftCompactIndex: Int { selectedIndex == 2 ? 0 : selectedIndex }
+
+    private func tabX(for index: Int, compact c: CGFloat, ease: CGFloat) -> CGFloat {
+        let expandedX = width * PlayerLayoutMetrics.navigationCentresW[index]
+        guard index == leftCompactIndex, c > 0.0001 else { return expandedX }
+        let compactX = AppNavigationMetrics.compactDiameter / 2
+        return expandedX + (compactX - expandedX) * ease
+    }
+
+    private func tabOpacity(for index: Int, inactiveOpacity: Double, masterOpacity: Double) -> Double {
+        let compactFactor = index == leftCompactIndex ? 1.0 : inactiveOpacity
+        return compactFactor * masterOpacity
+    }
+
     var body: some View {
         let c = compactFraction.clamped(0, 1)
         let currentWidth = width + (AppNavigationMetrics.compactDiameter - width) * c
@@ -374,20 +442,8 @@ private struct AppNavigationBarContent: View, Animatable {
         let lensX = contact?.lensX ?? width * PlayerLayoutMetrics.navigationCentresW[selectedIndex]
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
 
-        func tabX(for index: Int) -> CGFloat {
-            let expandedX = width * PlayerLayoutMetrics.navigationCentresW[index]
-            guard index == selectedIndex, c > 0.0001 else { return expandedX }
-            let compactX = AppNavigationMetrics.compactDiameter / 2
-            return expandedX + (compactX - expandedX) * compactEase
-        }
-
-        func tabOpacity(for index: Int) -> Double {
-            let compactFactor = index == selectedIndex ? 1.0 : inactiveCompactOpacity
-            return compactFactor * glyphMasterOpacity
-        }
-
         ZStack(alignment: .leading) {
-            // Layer 1 (Back): Outer Liquid Glass track (morphs from full pill into a 52 pt orb when scrolled).
+            // Layer 1 (Back): Outer Liquid Glass track (morphs from full pill into a 48 pt orb when scrolled).
             ZStack {
                 Color.clear
                     .frame(width: currentWidth, height: AppNavigationMetrics.buttonsHeight)
@@ -423,20 +479,20 @@ private struct AppNavigationBarContent: View, Animatable {
                 .accessibilityHidden(true)
 
             // Layer 3 (Front): 4-section row clipped to the capsule shape so nothing pokes out while shrinking.
-            // The active tab icon stays at 100% opacity and glides smoothly to the center of the 52 pt orb.
+            // The left orb icon stays at 100% opacity and glides smoothly to the center of the 48 pt orb.
             ZStack {
-                button(L("Library"), section: .library, index: 0, blend: glyphBlend, x: tabX(for: 0)) {
+                button(L("Library"), section: .library, index: 0, blend: glyphBlend, x: tabX(for: 0, compact: c, ease: compactEase)) {
                     PlayerLibraryGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                 }
-                .opacity(tabOpacity(for: 0))
-                button(L("Equalizer"), section: .equalizer, index: 1, blend: glyphBlend, x: tabX(for: 1)) {
+                .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
+                button(L("Equalizer"), section: .equalizer, index: 1, blend: glyphBlend, x: tabX(for: 1, compact: c, ease: compactEase)) {
                     PlayerEqualizerGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                 }
-                .opacity(tabOpacity(for: 1))
-                button(L("Search"), section: .search, index: 2, blend: glyphBlend, x: tabX(for: 2)) {
+                .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
+                button(L("Search"), section: .search, index: 2, blend: glyphBlend, x: tabX(for: 2, compact: c, ease: compactEase)) {
                     PlayerSearchGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                 }
-                .opacity(tabOpacity(for: 2))
+                .opacity(tabOpacity(for: 2, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
                 Menu {
                     Section(L(AppNavigationMetrics.menuLabel)) {
                         ForEach(Tool.available) { tool in
@@ -458,8 +514,8 @@ private struct AppNavigationBarContent: View, Animatable {
                 .menuOrder(.fixed)
                 .accessibilityLabel(L(AppNavigationMetrics.menuLabel))
                 .accessibilityIdentifier("appMenu")
-                .position(x: tabX(for: 3), y: AppNavigationMetrics.buttonsHeight / 2)
-                .opacity(tabOpacity(for: 3))
+                .position(x: tabX(for: 3, compact: c, ease: compactEase), y: AppNavigationMetrics.buttonsHeight / 2)
+                .opacity(tabOpacity(for: 3, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
             }
             .frame(width: width, height: AppNavigationMetrics.buttonsHeight)
             .font(.system(size: 28 * PlayerLayoutMetrics.navigationIconScale, weight: .heavy))

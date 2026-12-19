@@ -2,27 +2,27 @@ import SwiftUI
 
 /// Constants shared by the compact player's gestures and progress hit target.
 enum MiniPlayerMetrics {
-    static let artworkVerticalInset: CGFloat = 10
+    static let artworkVerticalInset: CGFloat = 9
     static let height: CGFloat = ArtworkSize.miniPlayer + artworkVerticalInset * 2
     static let horizontalInset: CGFloat = 12
-    static let columnSpacing: CGFloat = 10
-    static let cornerRadius: CGFloat = 28
-    static let artworkCornerRadius: CGFloat = 12
-    static let titleSize: CGFloat = 15
-    static let subtitleSize: CGFloat = 12
-    static let textSpacing: CGFloat = 2
-    static let textHeight: CGFloat = 38
+    static let columnSpacing: CGFloat = 9
+    static let cornerRadius: CGFloat = 24
+    static let artworkCornerRadius: CGFloat = 10
+    static let titleSize: CGFloat = 14.5
+    static let subtitleSize: CGFloat = 11.5
+    static let textSpacing: CGFloat = 1
+    static let textHeight: CGFloat = 34
     static let progressHeight: CGFloat = ArtworkSize.miniPlayer - textHeight
-    static let progressLineHeight: CGFloat = 4
-    static let progressThumbSize: CGFloat = 10
-    static let playSize: CGFloat = 18
-    static let buttonWidth: CGFloat = 42
-    static let compactHeight: CGFloat = 52
-    static let compactArtworkSize: CGFloat = 36
-    static let compactArtworkCornerRadius: CGFloat = 9
-    static let compactCornerRadius: CGFloat = 26
+    static let progressLineHeight: CGFloat = 3
+    static let progressThumbSize: CGFloat = 9
+    static let playSize: CGFloat = 17
+    static let buttonWidth: CGFloat = 40
+    static let compactHeight: CGFloat = 50
+    static let compactArtworkSize: CGFloat = 34
+    static let compactArtworkCornerRadius: CGFloat = 8
+    static let compactCornerRadius: CGFloat = 25
     static let compactHorizontalInset: CGFloat = 10
-    static let compactButtonSize: CGFloat = 36
+    static let compactButtonSize: CGFloat = 34
     static let swipeThreshold: CGFloat = 48
     static let dragDistance: CGFloat = 10
     static let transitionDuration = 0.45
