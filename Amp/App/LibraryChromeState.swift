@@ -7,24 +7,62 @@ import UIKit
 @Observable
 final class LibraryChromeState {
     private(set) var fraction: CGFloat = 0
-    /// Production chrome stays fixed; enable scroll tracking only when a listener explicitly observes [fraction].
-    @ObservationIgnored var tracksScroll = false
+    /// Snapped 0/1 visual state (animated smoothly by spring) matching iOS 27 .onScrollDown minimize behavior.
+    private(set) var compactLevel: CGFloat = 0
+    /// Scroll-responsive iOS 27 bottom dock collapse/expand.
+    @ObservationIgnored var tracksScroll = true
+    @ObservationIgnored private var directionalTravel: CGFloat = 0
     static let collapseDistance: CGFloat = 120
+    static let snapThreshold: CGFloat = 26
 
-    func consume(_ delta: CGFloat) {
-        guard delta.isFinite, delta != 0 else { return }
+    func consume(_ delta: CGFloat, atTop: Bool = false) {
+        guard delta.isFinite else { return }
+        if atTop && delta <= 0 {
+            directionalTravel = 0
+            if fraction > 0 || compactLevel > 0 {
+                expand(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+            }
+            return
+        }
+        guard delta != 0 else { return }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             fraction = (fraction + delta / Self.collapseDistance).clamped(0, 1)
         }
+        // Reset accumulator cleanly on direction reversal so small jitters do not flicker.
+        if (delta > 0 && directionalTravel < 0) || (delta < 0 && directionalTravel > 0) {
+            directionalTravel = 0
+        }
+        directionalTravel += delta
+        if directionalTravel >= Self.snapThreshold && compactLevel < 1 {
+            directionalTravel = 0
+            moveCompact(to: 1, reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        } else if directionalTravel <= -Self.snapThreshold && compactLevel > 0 {
+            directionalTravel = 0
+            moveCompact(to: 0, reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        }
     }
 
-    func settle(reduceMotion: Bool = false) { move(to: fraction > 0.5 ? 1 : 0, reduceMotion: reduceMotion) }
-    func expand(reduceMotion: Bool = false) { move(to: 0, reduceMotion: reduceMotion) }
+    func settle(reduceMotion: Bool = false) {
+        directionalTravel = 0
+        move(to: fraction > 0.5 ? 1 : 0, reduceMotion: reduceMotion)
+    }
+
+    func expand(reduceMotion: Bool = false) {
+        directionalTravel = 0
+        move(to: 0, reduceMotion: reduceMotion)
+        moveCompact(to: 0, reduceMotion: reduceMotion)
+    }
 
     private func move(to target: CGFloat, reduceMotion: Bool) {
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.28)) { fraction = target }
+        guard fraction != target else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) { fraction = target }
+    }
+
+    private func moveCompact(to target: CGFloat, reduceMotion: Bool) {
+        guard compactLevel != target else { return }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86)) { compactLevel = target }
     }
 }
 
@@ -53,6 +91,7 @@ struct LibraryRootScrollView<Content: View>: View {
                     content
                 }
             }
+            .tracksLibraryScrolling()
             .onChange(of: section.flatMap { router.scrollToTopRequests[$0] } ?? 0) { _, _ in
                 guard section == router.section, router.paths[router.section]?.isEmpty ?? true else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(top, anchor: .top) }
@@ -63,31 +102,34 @@ struct LibraryRootScrollView<Content: View>: View {
 
 private struct LibraryScrollTracking: ViewModifier {
     var usesUIKit = false
-    @Environment(LibraryChromeState.self) private var chrome
-    @Environment(AppRouter.self) private var router
+    @Environment(LibraryChromeState.self) private var chrome: LibraryChromeState?
+    @Environment(AppRouter.self) private var router: AppRouter?
     @Environment(\.artworkSection) private var section
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
     @State private var userScrolling = false
     @State private var lastDrag: CGFloat = 0
 
-    private var active: Bool { visible && section == router.section && !router.showsNowPlaying && !router.showsSearch }
+    private var active: Bool {
+        guard let router else { return false }
+        return visible && section == router.section && !router.showsNowPlaying && !router.showsSearch
+    }
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if !chrome.tracksScroll {
-            content
+        if let chrome, chrome.tracksScroll {
+            trackedBody(content, chrome: chrome)
         } else {
-            trackedBody(content)
+            content
         }
     }
 
     @ViewBuilder
-    private func trackedBody(_ content: Content) -> some View {
+    private func trackedBody(_ content: Content, chrome: LibraryChromeState) -> some View {
         Group {
             if usesUIKit {
                 content.overlay {
-                    ToolScrollTrackingProbe(active: { active }, consume: { chrome.consume($0) },
+                    ToolScrollTrackingProbe(active: { active }, consume: { chrome.consume($0, atTop: $1) },
                                             settle: { chrome.settle(reduceMotion: reduceMotion) })
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -98,7 +140,7 @@ private struct LibraryScrollTracking: ViewModifier {
                         // Rubber-banding at either end must not open/close the chrome.
                         return (geometry.contentOffset.y + geometry.contentInsets.top).clamped(0, end)
                     } action: { old, new in
-                        if active && userScrolling { chrome.consume(new - old) }
+                        if active && userScrolling { chrome.consume(new - old, atTop: new <= 4) }
                     }
                     .onScrollPhaseChange { _, phase in
                         userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating

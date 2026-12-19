@@ -277,6 +277,7 @@ struct AllSongsView: View {
                 }
             }
         }
+        .tracksLibraryScrolling(usesUIKit: true)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(showsSearch ? .hidden : .visible, for: .navigationBar)

@@ -2,21 +2,27 @@ import SwiftUI
 
 /// Constants shared by the compact player's gestures and progress hit target.
 enum MiniPlayerMetrics {
-    static let artworkVerticalInset: CGFloat = 14
+    static let artworkVerticalInset: CGFloat = 9
     static let height: CGFloat = ArtworkSize.miniPlayer + artworkVerticalInset * 2
-    static let horizontalInset: CGFloat = 14
-    static let columnSpacing: CGFloat = 11
-    static let cornerRadius: CGFloat = 34
-    static let artworkCornerRadius: CGFloat = 14
-    static let titleSize: CGFloat = 15.5
-    static let subtitleSize: CGFloat = 12.5
-    static let textSpacing: CGFloat = 2
-    static let textHeight: CGFloat = 42
+    static let horizontalInset: CGFloat = 12
+    static let columnSpacing: CGFloat = 9
+    static let cornerRadius: CGFloat = 24
+    static let artworkCornerRadius: CGFloat = 10
+    static let titleSize: CGFloat = 14.5
+    static let subtitleSize: CGFloat = 11.5
+    static let textSpacing: CGFloat = 1
+    static let textHeight: CGFloat = 34
     static let progressHeight: CGFloat = ArtworkSize.miniPlayer - textHeight
-    static let progressLineHeight: CGFloat = 4
-    static let progressThumbSize: CGFloat = 10
-    static let playSize: CGFloat = 20
-    static let buttonWidth: CGFloat = 46
+    static let progressLineHeight: CGFloat = 3
+    static let progressThumbSize: CGFloat = 9
+    static let playSize: CGFloat = 17
+    static let buttonWidth: CGFloat = 40
+    static let compactHeight: CGFloat = 50
+    static let compactArtworkSize: CGFloat = 34
+    static let compactArtworkCornerRadius: CGFloat = 8
+    static let compactCornerRadius: CGFloat = 25
+    static let compactHorizontalInset: CGFloat = 10
+    static let compactButtonSize: CGFloat = 34
     static let swipeThreshold: CGFloat = 48
     static let dragDistance: CGFloat = 10
     static let transitionDuration = 0.45
@@ -32,6 +38,7 @@ enum MiniPlayerMetrics {
 
 struct MiniPlayer: View {
     let song: Song
+    var compactFraction: CGFloat = 0
     let onOpen: () -> Void
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
@@ -55,6 +62,17 @@ struct MiniPlayer: View {
     var body: some View {
         let state = player.state
         let entry = state.currentEntry?.id
+        let c = min(max(compactFraction, 0), 1)
+        let artSide = ArtworkSize.miniPlayer + (MiniPlayerMetrics.compactArtworkSize - ArtworkSize.miniPlayer) * c
+        let artCorner = MiniPlayerMetrics.artworkCornerRadius + (MiniPlayerMetrics.compactArtworkCornerRadius - MiniPlayerMetrics.artworkCornerRadius) * c
+        let hInset = MiniPlayerMetrics.horizontalInset + (MiniPlayerMetrics.compactHorizontalInset - MiniPlayerMetrics.horizontalInset) * c
+        let compactVInset = (MiniPlayerMetrics.compactHeight - MiniPlayerMetrics.compactArtworkSize) / 2
+        let vInset = MiniPlayerMetrics.artworkVerticalInset + (compactVInset - MiniPlayerMetrics.artworkVerticalInset) * c
+        let pillHeight = MiniPlayerMetrics.height + (MiniPlayerMetrics.compactHeight - MiniPlayerMetrics.height) * c
+        let buttonSide = MiniPlayerMetrics.buttonWidth + (MiniPlayerMetrics.compactButtonSize - MiniPlayerMetrics.buttonWidth) * c
+        let progressReveal = 1 - PlayerDockMotion.smoothstep(0.0, 0.45, c)
+        let progressHeight = MiniPlayerMetrics.progressHeight * progressReveal
+
         HStack(spacing: MiniPlayerMetrics.columnSpacing) {
             openButton(entry: entry, identifier: "openNowPlayingArtwork", label: MiniPlayerMetrics.artworkLabel) {
                 MiniTrackTransition(current: visibleFrame, outgoing: frames.outgoing, progress: transitionProgress,
@@ -62,13 +80,13 @@ struct MiniPlayer: View {
                     SongArtworkView(song: frame.id == visibleFrame.id && frame.song.id == song.id ? song : frame.song,
                                     maxPixels: Int(ArtworkSize.miniPlayer * 3))
                 }
-                    .frame(width: ArtworkSize.miniPlayer, height: ArtworkSize.miniPlayer)
-                    .clipShape(RoundedRectangle(cornerRadius: MiniPlayerMetrics.artworkCornerRadius, style: .continuous))
+                    .frame(width: artSide, height: artSide)
+                    .clipShape(RoundedRectangle(cornerRadius: artCorner, style: .continuous))
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.12), radius: 6, y: 2)
                     .opacity(dock.coversMiniArt ? 0 : 1)
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
                         guard rect.width > 0, rect.height > 0 else { return }
-                        dock.reportMiniArt(MiniArt(rect: rect, corner: MiniPlayerMetrics.artworkCornerRadius))
+                        dock.reportMiniArt(MiniArt(rect: rect, corner: artCorner))
                     }
             }
             VStack(spacing: 0) {
@@ -81,32 +99,37 @@ struct MiniPlayer: View {
                                 .foregroundStyle(palette.onSurface).lineLimit(1)
                             Text(track.subtitle).font(.system(size: MiniPlayerMetrics.subtitleSize))
                                 .foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
-                        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: c > 0.5 ? .leading : .bottomLeading)
                     }
-                    .frame(maxWidth: .infinity, minHeight: MiniPlayerMetrics.textHeight,
-                           maxHeight: MiniPlayerMetrics.textHeight)
+                    .frame(maxWidth: .infinity,
+                           minHeight: min(MiniPlayerMetrics.textHeight, artSide),
+                           maxHeight: min(MiniPlayerMetrics.textHeight, artSide))
                 }
-                MiniPlayerProgress(durationMs: state.durationMs, entryID: entry)
-                    .id(entry)
-                    .frame(height: MiniPlayerMetrics.progressHeight)
+                if progressHeight > 0.5 {
+                    MiniPlayerProgress(durationMs: state.durationMs, entryID: entry)
+                        .id(entry)
+                        .frame(height: progressHeight)
+                        .opacity(Double(progressReveal))
+                        .allowsHitTesting(c < 0.2)
+                }
             }
             .frame(maxWidth: .infinity)
             Button { player.togglePlayPause() } label: {
-                playbackLabel(isPlaying: state.isPlaying)
-                    .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
+                playbackLabel(isPlaying: state.isPlaying, circleSize: buttonSide, iconScale: 1 - 0.12 * c)
+                    .frame(width: buttonSide, height: artSide)
                     .contentShape(Rectangle())
                     .accessibilityHidden(true)
             }
-            .frame(width: MiniPlayerMetrics.buttonWidth, height: ArtworkSize.miniPlayer)
+            .frame(width: buttonSide, height: artSide)
             .contentShape(Rectangle())
             .accessibilityLabel(state.isPlaying ? "Pause" : "Play")
             .accessibilityIdentifier("miniPlayerPlayPause")
         }
         .foregroundStyle(palette.onSurface)
         .buttonStyle(FloatingControlPressStyle())
-        .padding(.horizontal, MiniPlayerMetrics.horizontalInset)
-        .padding(.vertical, MiniPlayerMetrics.artworkVerticalInset)
-        .frame(height: MiniPlayerMetrics.height)
+        .padding(.horizontal, hInset)
+        .padding(.vertical, vInset)
+        .frame(height: pillHeight)
         .contentShape(Rectangle())
         .sensoryFeedback(.impact(weight: .medium, intensity: 0.75), trigger: swipeTrackChangePulse)
         .onChange(of: entry, initial: true) { _, _ in
@@ -146,11 +169,11 @@ struct MiniPlayer: View {
         }
     }
 
-    @ViewBuilder private func playbackLabel(isPlaying: Bool) -> some View {
+    @ViewBuilder private func playbackLabel(isPlaying: Bool, circleSize: CGFloat = 42, iconScale: CGFloat = 1) -> some View {
         let glyph = Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-            .font(.system(size: MiniPlayerMetrics.playSize, weight: .bold))
+            .font(.system(size: MiniPlayerMetrics.playSize * iconScale, weight: .bold))
             .contentTransition(.symbolEffect(.replace))
-            .frame(width: 42, height: 42)
+            .frame(width: circleSize, height: circleSize)
         if #available(iOS 26.0, *), settings.glassEnabled {
             // Bind native interaction to this bounded control, rather than an
             // interactive shape in its background that can adopt the card's frame.

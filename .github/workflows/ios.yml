@@ -227,9 +227,10 @@ jobs:
         GH_REPO: ${{ github.repository }}
         NATIVE_CHECKS_RESULT: separate-workflow
         IPA_KEEP_DRAFT: ${{ inputs.validation_scope == 'navigation-alignment-only' }}
+        IPA_PRERELEASE: ${{ github.ref == 'refs/heads/without-animated-art' && 'false' || 'true' }}
       run: bash Tools/publish_ipa.sh dist/amp.ipa
     - name: Update the installer repository for the published IPA
-      if: ${{ inputs.validation_scope != 'navigation-alignment-only' }}
+      if: ${{ inputs.validation_scope != 'navigation-alignment-only' && github.ref == 'refs/heads/without-animated-art' }}
       env:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}

@@ -260,6 +260,7 @@ struct SearchView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: search.selecting)
         }
         .scrollDismissesKeyboard(.interactively)
+        .tracksLibraryScrolling()
         .safeAreaInset(edge: .top, spacing: 0) {
             GlassSearchField(text: $search.query, prompt: L("Search your library"), focused: $focused,
                              close: { dismissKeyboard(); router.activate(.library) })
