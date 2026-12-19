@@ -391,7 +391,7 @@ private struct LibraryChromeToast: View {
     @Environment(LibraryChromeState.self) private var chrome
 
     var body: some View {
-        let bottomPad = AppNavigationMetrics.reservedHeight + (AppNavigationMetrics.compactReservedHeight - AppNavigationMetrics.reservedHeight) * chrome.fraction
+        let bottomPad = AppNavigationMetrics.reservedHeight + (AppNavigationMetrics.compactReservedHeight - AppNavigationMetrics.reservedHeight) * chrome.compactLevel
         LibraryActionToast(text: text, id: id)
             .padding(.bottom, bottomPad)
     }
