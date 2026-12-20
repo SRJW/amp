@@ -359,8 +359,8 @@ private struct AppearanceSettingsView: View {
                         }
                     }
                 }
-                if settings.customTheme != nil {
-                    Text(L("Applies to built-in themes."))
+                if settings.customTheme != nil || settings.theme == .artwork {
+                    Text(L("Applies to System, Light, and Dark themes."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding([.horizontal, .bottom], Spacing.lg)

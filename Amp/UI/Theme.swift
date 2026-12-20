@@ -100,22 +100,17 @@ struct AppPalette: Equatable {
 
 extension AppPalette {
     /// Share the player card's appearance-aware artwork tones and filled controls.
-    static func artwork(_ sampled: LyricsPalette, scheme: ColorScheme = .dark, accent: AppAccent = .monochrome) -> AppPalette {
+    static func artwork(_ sampled: LyricsPalette, scheme: ColorScheme = .dark) -> AppPalette {
         let sampled = sampled.forScheme(scheme)
         let colors = LyricsColors(sampled)
         let fill = Color(argb: sampled.buttonFill)
         let resolvedSwitchTint = hasContrastWithWhiteThumb(fill) ? fill : nil
-        let resolvedPrimary: Color = switch accent {
-        case .monochrome: colors.accent
-        case .blue: scheme == .dark ? AppPalette.blueDark.primary : AppPalette.blueLight.primary
-        }
-        let resolvedSwitch = accent == .blue ? resolvedPrimary : resolvedSwitchTint
-        return AppPalette(primary: resolvedPrimary, onPrimary: colors.surface,
+        return AppPalette(primary: colors.accent, onPrimary: colors.surface,
                           background: colors.gradient.last ?? colors.surface,
                           surface: colors.surface, surfaceVariant: colors.surface,
                           onSurface: colors.content, onSurfaceVariant: colors.secondary, outline: colors.rim,
                           buttonFill: fill, onButtonFill: Color(argb: sampled.onButtonFill),
-                          switchTint: resolvedSwitch)
+                          switchTint: resolvedSwitchTint)
     }
 
     private static func hasContrastWithWhiteThumb(_ color: Color) -> Bool {
@@ -205,7 +200,7 @@ struct ThemedRoot<Content: View>: View {
         let source = ArtworkPaletteSource.track(followsArtwork ? player.state.currentSong?.url : nil)
         let artworkURL = source.url
         let palette = settings.customTheme?.palette
-            ?? (followsArtwork ? .artwork(artworkPalette.palette(for: source), scheme: scheme, accent: settings.accent) : .standard(scheme: scheme, accent: settings.accent))
+            ?? (followsArtwork ? .artwork(artworkPalette.palette(for: source), scheme: scheme) : .standard(scheme: scheme, accent: settings.accent))
         content
             .buttonStyle(.plain)
             .fontDesign(settings.typeface.design)
@@ -400,7 +395,7 @@ struct CollectionArtworkTheme: ViewModifier {
 
     func body(content: Content) -> some View {
         let followsArtwork = alwaysFollowArtwork || (settings.customTheme == nil && settings.theme == .artwork)
-        let palette = followsArtwork ? AppPalette.artwork(artworkPalette.palette(for: source), scheme: scheme, accent: settings.accent) : inheritedPalette
+        let palette = followsArtwork ? AppPalette.artwork(artworkPalette.palette(for: source), scheme: scheme) : inheritedPalette
         content.environment(\.palette, palette).tint(palette.primary).toggleStyle(PaletteToggleStyle())
             .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
                 if note.object as? String == source.url?.path { artworkRevision += 1 }
