@@ -198,25 +198,32 @@ private struct AppCompactSearchOrb: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let isSearchActive = router.section == .search && router.presentedTool == nil
+        let idleInk: Color = settings.glassEnabled ? (colorScheme == .dark ? .white : .black) : palette.onSurface
         Button {
             withAnimation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration)) {
                 router.activate(.search)
             }
         } label: {
-            PlayerSearchGlyph()
-                .scaleEffect(PlayerLayoutMetrics.navigationIconScale)
-                .font(.system(size: 28 * PlayerLayoutMetrics.navigationIconScale, weight: .heavy))
-                .foregroundStyle(isSearchActive ? palette.primary : (settings.glassEnabled ? Color.primary : palette.onSurface))
-                .frame(width: AppNavigationMetrics.compactDiameter, height: AppNavigationMetrics.compactDiameter)
-                .contentShape(Circle())
-                .modifier(FloatingControlGlass(enabled: settings.glassEnabled,
-                                               cornerRadius: AppNavigationMetrics.compactDiameter / 2,
-                                               surfaceOpacity: visibility,
-                                               isContainer: false))
+            ZStack {
+                Color.clear
+                    .frame(width: AppNavigationMetrics.compactDiameter, height: AppNavigationMetrics.compactDiameter)
+                    .modifier(FloatingControlGlass(enabled: settings.glassEnabled,
+                                                   cornerRadius: AppNavigationMetrics.compactDiameter / 2,
+                                                   surfaceOpacity: visibility,
+                                                   isContainer: true))
+                    .allowsHitTesting(false)
+                PlayerSearchGlyph()
+                    .scaleEffect(PlayerLayoutMetrics.navigationIconScale)
+                    .font(.system(size: 28 * PlayerLayoutMetrics.navigationIconScale, weight: .heavy))
+                    .foregroundStyle(isSearchActive ? palette.primary : idleInk)
+            }
+            .frame(width: AppNavigationMetrics.compactDiameter, height: AppNavigationMetrics.compactDiameter)
+            .contentShape(Circle())
         }
         .buttonStyle(FloatingControlPressStyle(enabled: enabled))
         .scaleEffect(scale)
@@ -290,7 +297,7 @@ struct AppNavigationButtons: View {
     }
 
     private func libraryTint(selected: Bool) -> Color {
-        selected ? palette.primary : (settings.glassEnabled ? Color.primary : palette.onSurface)
+        selected ? palette.primary : (settings.glassEnabled ? (colorScheme == .dark ? .white : .black) : palette.onSurface)
     }
 
     var body: some View {
