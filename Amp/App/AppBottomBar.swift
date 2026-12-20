@@ -210,7 +210,7 @@ private struct AppCompactSearchOrb: View {
             PlayerSearchGlyph()
                 .scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                 .font(.system(size: 28 * PlayerLayoutMetrics.navigationIconScale, weight: .heavy))
-                .foregroundStyle(isSearchActive ? palette.primary : palette.onSurface)
+                .foregroundStyle(isSearchActive ? palette.primary : (settings.glassEnabled ? Color.primary : palette.onSurface))
                 .frame(width: AppNavigationMetrics.compactDiameter, height: AppNavigationMetrics.compactDiameter)
                 .contentShape(Circle())
                 .modifier(FloatingControlGlass(enabled: settings.glassEnabled,
@@ -290,7 +290,7 @@ struct AppNavigationButtons: View {
     }
 
     private func libraryTint(selected: Bool) -> Color {
-        selected ? palette.primary : palette.onSurfaceVariant.opacity(0.76)
+        selected ? palette.primary : (settings.glassEnabled ? Color.primary : palette.onSurface)
     }
 
     var body: some View {
@@ -571,7 +571,7 @@ private struct AppNavigationBarContent: View, Animatable {
         if #available(iOS 26.0, *), usesFloatingLens {
             let isDragging = contact != nil
             Capsule()
-                .fill(Color.white.opacity(environment.colorScheme == .dark ? (isDragging ? 0.05 : 0.11) : (isDragging ? 0.22 : 0.62)))
+                .fill(Color.white.opacity(environment.colorScheme == .dark ? (isDragging ? 0.02 : 0.035) : (isDragging ? 0.18 : 0.50)))
                 .glassEffect(isDragging ? .clear : .regular, in: .capsule)
                 .shadow(
                     color: Color.black.opacity(environment.colorScheme == .dark ? (isDragging ? 0.30 : 0.22) : (isDragging ? 0.12 : 0.08)),
