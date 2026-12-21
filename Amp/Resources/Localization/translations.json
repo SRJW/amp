@@ -320,7 +320,17 @@
     "Your themes": "سماتك",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "يشغّل amp موسيقاك المحلية بأغلفة ملء الشاشة وقوائم التشغيل والكلمات المتزامنة والمعادل وTransition Studio وودجات الشاشة الرئيسية.",
     "amp update": "تحديث amp",
-    "is available": "متاح الآن"
+    "is available": "متاح الآن",
+    "Brushed dark metal & LED": "معدن داكن مصقول وإضاءة LED",
+    "Natural titanium finish & LED": "لمسة تيتانيوم طبيعي وإضاءة LED",
+    "Anodized deep blue & LED": "أزرق داكن مؤكسد وإضاءة LED",
+    "Anodized crimson metal & LED": "معدن قرمزي مؤكسد وإضاءة LED",
+    "Anodized alpine green & LED": "أخضر جبلي مؤكسد وإضاءة LED",
+    "iMac G3 translucent teal & Ice-Gray": "بلاستيك iMac G3 فيروزي شفاف ورمادي ثلجي",
+    "iMac G3 candy orange & Ice-Gray": "بلاستيك iMac G3 برتقالي شفاف ورمادي ثلجي",
+    "iMac G3 translucent violet & Ice-Gray": "بلاستيك iMac G3 بنفسجي شفاف ورمادي ثلجي",
+    "iMac G3 coral red & Ice-Gray": "بلاستيك iMac G3 أحمر مرجاني شفاف ورمادي ثلجي",
+    "iMac G3 smoky gray & Ice-Gray": "بلاستيك iMac G3 رمادي دخاني شفاف ورمادي ثلجي"
   },
   "de": {
     "%d matches": "%d Treffer",
@@ -643,7 +653,17 @@
     "Your themes": "Deine Designs",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp spielt deine lokale Musik mit Vollbild-Covern, Playlists, synchronisierten Songtexten, Equalizer, Transition Studio und Widgets ab.",
     "amp update": "amp-Update",
-    "is available": "ist verfügbar"
+    "is available": "ist verfügbar",
+    "Brushed dark metal & LED": "Gebürstetes dunkles Metall & LED",
+    "Natural titanium finish & LED": "Natürliches Titan-Finish & LED",
+    "Anodized deep blue & LED": "Eloxiertes Tiefblau & LED",
+    "Anodized crimson metal & LED": "Eloxiertes Karmesinrot & LED",
+    "Anodized alpine green & LED": "Eloxiertes Alpingrün & LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 transluzentes Petrol & Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 transluzentes Orange & Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 transluzentes Violett & Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 Korallenrot & Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 Rauchgrau & Ice-Gray"
   },
   "es": {
     "%d matches": "%d coincidencias",
@@ -1176,27 +1196,24 @@
     "iOS shows a brief confirmation when your Home Screen icon changes.": "iOS muestra una breve confirmación cada vez que cambias el icono.",
     "Alternate app icons are not supported on this device.": "Este dispositivo no admite iconos alternativos.",
     "Adaptive light & dark glass": "Cristal adaptable claro y oscuro",
-    "Prismatic glass dispersion": "Dispersión prismática en cristal",
-    "Iridescent die-cut vinyl": "Pegatina holográfica troquelada",
-    "80s synthwave glow": "Neón synthwave de los 80",
-    "Violet & amber sunset": "Atardecer violeta y ámbar",
-    "Silicon & gold traces": "Procesador con pistas doradas",
-    "Faceted crimson gemstone": "Gema carmesí facetada",
-    "Stitched espresso hide": "Cuero cosido con amp grabado",
-    "Backlit emerald glass": "Cristal esmeralda retroiluminado",
-    "Pure black minimalism": "Minimalismo en negro puro",
-    "Sculpted liquid metal": "Metal líquido esculpido",
-    "Cyan & magenta equalizer": "Ecualizador cian y magenta",
     "Brushed aluminum & LED": "Aluminio cepillado y LED ámbar",
-    "8-bit rainbow pixel art": "Pixel art 8-bit multicolor",
-    "Acoustic engineering draft": "Plano técnico de ingeniería",
     "Accent color": "Color de acento",
     "Monochrome": "Monocromático",
     "Blue (iOS 27)": "Azul (iOS 27)",
     "Classic black & white amp aesthetic": "Estilo clásico en blanco y negro de amp",
     "Apple Music iOS 27.2 blue highlight": "Resaltado azul estilo Apple Music iOS 27.2",
     "Applies to System, Light, and Dark themes.": "Se aplica a los temas Sistema, Claro y Oscuro.",
-    "Expand navigation bar": "Expandir barra de navegación"
+    "Expand navigation bar": "Expandir barra de navegación",
+    "Brushed dark metal & LED": "Metal oscuro cepillado y LED blanco",
+    "Natural titanium finish & LED": "Acabado titanio natural y LED ámbar",
+    "Anodized deep blue & LED": "Aluminio azul profundo anodizado y LED",
+    "Anodized crimson metal & LED": "Metal rojo burdeos anodizado y LED",
+    "Anodized alpine green & LED": "Aluminio verde alpino anodizado y LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 azul turquesa translúcido y gris escarchado",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 naranja translúcido y gris escarchado",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 violeta uva translúcido y gris escarchado",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 rojo fresa translúcido y gris escarchado",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 gris grafito ahumado y gris escarchado"
   },
   "fr": {
     "%d matches": "%d résultats",
@@ -1519,7 +1536,17 @@
     "Your themes": "Vos thèmes",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp lit votre musique locale avec pochettes plein écran, playlists, paroles synchronisées, égaliseur, Transition Studio et widgets.",
     "amp update": "Mise à jour d’amp",
-    "is available": "est disponible"
+    "is available": "est disponible",
+    "Brushed dark metal & LED": "Métal sombre brossé et LED",
+    "Natural titanium finish & LED": "Finition titane naturel et LED",
+    "Anodized deep blue & LED": "Aluminium bleu nuit anodisé et LED",
+    "Anodized crimson metal & LED": "Métal rouge carmin anodisé et LED",
+    "Anodized alpine green & LED": "Aluminium vert alpin anodisé et LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 bleu sarcelle translucide et Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 orange translucide et Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 violet raisin translucide et Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 rouge fraise translucide et Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 gris graphite fumé et Ice-Gray"
   },
   "hi": {
     "%d matches": "%d परिणाम",
@@ -1842,7 +1869,17 @@
     "Your themes": "आपकी थीम्स",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp फ़ुल-स्क्रीन कवर, प्लेलिस्ट, सिंक्ड लिरिक्स, इक्वलाइज़र, Transition Studio और होम स्क्रीन विजेट के साथ आपका स्थानीय संगीत चलाता है।",
     "amp update": "amp अपडेट",
-    "is available": "उपलब्ध है"
+    "is available": "उपलब्ध है",
+    "Brushed dark metal & LED": "ब्रश्ड डार्क मेटल और LED",
+    "Natural titanium finish & LED": "नेचुरल टाइटेनियम फिनिश और LED",
+    "Anodized deep blue & LED": "एनोडाइज़्ड गहरा नीला और LED",
+    "Anodized crimson metal & LED": "एनोडाइज़्ड क्रिमसन मेटल और LED",
+    "Anodized alpine green & LED": "एनोडाइज़्ड अल्पाइन ग्रीन और LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 ट्रांसलूसेंट टील और आइस-ग्रे",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 कैंडी ऑरेंज और आइस-ग्रे",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 ट्रांसलूसेंट वायलेट और आइस-ग्रे",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 कोरल रेड और आइस-ग्रे",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 स्मोकी ग्रे और आइस-ग्रे"
   },
   "it": {
     "%d matches": "%d risultati",
@@ -2165,7 +2202,17 @@
     "Your themes": "I tuoi temi",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp riproduce la tua musica locale con copertine a tutto schermo, playlist, testi sincronizzati, equalizzatore, Transition Studio e widget.",
     "amp update": "Aggiornamento di amp",
-    "is available": "è disponibile"
+    "is available": "è disponibile",
+    "Brushed dark metal & LED": "Metallo scuro spazzolato e LED",
+    "Natural titanium finish & LED": "Finitura titanio naturale e LED",
+    "Anodized deep blue & LED": "Alluminio blu notte anodizzato e LED",
+    "Anodized crimson metal & LED": "Metallo rosso cremisi anodizzato e LED",
+    "Anodized alpine green & LED": "Alluminio verde alpino anodizzato e LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 verde acqua traslucido e Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 arancione traslucido e Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 viola uva traslucido e Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 rosso fragola traslucido e Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 grigio grafite fumé e Ice-Gray"
   },
   "ja": {
     "%d matches": "%d 件一致",
@@ -2488,7 +2535,17 @@
     "Your themes": "マイテーマ",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp はフルスクリーンアートワーク、プレイリスト、同期歌詞、イコライザー、Transition Studio、ホーム画面ウィジェットでローカル音楽を再生します。",
     "amp update": "amp アップデート",
-    "is available": "が利用可能です"
+    "is available": "が利用可能です",
+    "Brushed dark metal & LED": "ブラッシュドダークメタル & LED",
+    "Natural titanium finish & LED": "ナチュラルチタニウム仕上げ & LED",
+    "Anodized deep blue & LED": "アルマイトディープブルー & LED",
+    "Anodized crimson metal & LED": "アルマイトクリムゾン & LED",
+    "Anodized alpine green & LED": "アルマイトアルパイングリーン & LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 半透明ボンダイブルー & アイスグレー",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 半透明タンジェリン & アイスグレー",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 半透明グレープ & アイスグレー",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 半透明ストロベリー & アイスグレー",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 半透明グラファイト & アイスグレー"
   },
   "ko": {
     "%d matches": "%d개 일치",
@@ -2811,7 +2868,17 @@
     "Your themes": "내 테마",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp는 전체 화면 아트워크, 플레이리스트, 동기화 가사, 이퀄라이저, Transition Studio 및 홈 화면 위젯으로 로컬 음악을 재생합니다.",
     "amp update": "amp 업데이트",
-    "is available": "사용 가능"
+    "is available": "사용 가능",
+    "Brushed dark metal & LED": "브러시드 다크 메탈 & LED",
+    "Natural titanium finish & LED": "내추럴 티타늄 마감 & LED",
+    "Anodized deep blue & LED": "아노다이즈드 딥 블루 & LED",
+    "Anodized crimson metal & LED": "아노다이즈드 크림슨 메탈 & LED",
+    "Anodized alpine green & LED": "아노다이즈드 알파인 그린 & LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 반투명 본다이 블루 & 아이스 그레이",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 반투명 탠저린 & 아이스 그레이",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 반투명 그레이프 & 아이스 그레이",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 반투명 스트로베리 & 아이스 그레이",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 반투명 그래파이트 & 아이스 그레이"
   },
   "pt": {
     "%d matches": "%d resultados",
@@ -3134,7 +3201,17 @@
     "Your themes": "Seus temas",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "O amp toca sua música local com capas em tela cheia, playlists, letras sincronizadas, equalizador, Transition Studio e widgets na Tela de Início.",
     "amp update": "Atualização do amp",
-    "is available": "está disponível"
+    "is available": "está disponível",
+    "Brushed dark metal & LED": "Metal escuro escovado e LED",
+    "Natural titanium finish & LED": "Acabamento titânio natural e LED",
+    "Anodized deep blue & LED": "Alumínio azul profundo anodizado e LED",
+    "Anodized crimson metal & LED": "Metal vermelho carmesim anodizado e LED",
+    "Anodized alpine green & LED": "Alumínio verde alpino anodizado e LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 azul-turquesa translúcido e Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 laranja translúcido e Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 violeta uva translúcido e Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 vermelho morango translúcido e Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 cinza grafite esfumaçado e Ice-Gray"
   },
   "ru": {
     "%d matches": "Совпадений: %d",
@@ -3457,7 +3534,17 @@
     "Your themes": "Ваши темы",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp воспроизводит вашу локальную музыку с полноэкранными обложками, плейлистами, текстами, эквалайзером, Transition Studio и виджетами.",
     "amp update": "Обновление amp",
-    "is available": "доступно"
+    "is available": "доступно",
+    "Brushed dark metal & LED": "Тёмный матовый металл и LED",
+    "Natural titanium finish & LED": "Натуральный титан и LED",
+    "Anodized deep blue & LED": "Анодированный тёмно-синий и LED",
+    "Anodized crimson metal & LED": "Анодированный бордовый металл и LED",
+    "Anodized alpine green & LED": "Анодированный альпийский зелёный и LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 полупрозрачный бирюзовый и Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 полупрозрачный мандариновый и Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 полупрозрачный виноградный и Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 полупрозрачный клубничный и Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 дымчатый графит и Ice-Gray"
   },
   "tr": {
     "%d matches": "%d eşleşme",
@@ -3780,7 +3867,17 @@
     "Your themes": "Temalarınız",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp yerel müziğinizi tam ekran kapak, çalma listeleri, senkronize sözler, ekolayzer, Transition Studio ve Ana Ekran araç takımlarıyla çalar.",
     "amp update": "amp güncellemesi",
-    "is available": "mevcut"
+    "is available": "mevcut",
+    "Brushed dark metal & LED": "Fırçalanmış koyu metal ve LED",
+    "Natural titanium finish & LED": "Doğal titanyum kaplama ve LED",
+    "Anodized deep blue & LED": "Eloksallı koyu mavi ve LED",
+    "Anodized crimson metal & LED": "Eloksallı koyu kırmızı metal ve LED",
+    "Anodized alpine green & LED": "Eloksallı alpin yeşili ve LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 yarı saydam camgöbeği ve Ice-Gray",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 yarı saydam turuncu ve Ice-Gray",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 yarı saydam mor ve Ice-Gray",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 yarı saydam çilek kırmızısı ve Ice-Gray",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 dumanlı grafit ve Ice-Gray"
   },
   "zh-Hans": {
     "%d matches": "%d 个匹配项",
@@ -4103,6 +4200,16 @@
     "Your themes": "你的主题",
     "amp plays your local music with full-screen artwork, playlists, synced lyrics, an equalizer, Transition Studio and Home Screen widgets.": "amp 可播放本地音乐，支持全屏封面、播放列表、同步歌词、均衡器、Transition Studio 和主屏幕小组件。",
     "amp update": "amp 更新",
-    "is available": "已可用"
+    "is available": "已可用",
+    "Brushed dark metal & LED": "深色拉丝金属与 LED",
+    "Natural titanium finish & LED": "原色钛金属质感与 LED",
+    "Anodized deep blue & LED": "阳极氧化深蓝与 LED",
+    "Anodized crimson metal & LED": "阳极氧化深红金属与 LED",
+    "Anodized alpine green & LED": "阳极氧化苍岭绿与 LED",
+    "iMac G3 translucent teal & Ice-Gray": "iMac G3 半透明邦迪蓝与冰灰",
+    "iMac G3 candy orange & Ice-Gray": "iMac G3 半透明橘色与冰灰",
+    "iMac G3 translucent violet & Ice-Gray": "iMac G3 半透明葡萄紫与冰灰",
+    "iMac G3 coral red & Ice-Gray": "iMac G3 半透明草莓红与冰灰",
+    "iMac G3 smoky gray & Ice-Gray": "iMac G3 烟熏石墨灰与冰灰"
   }
 }

@@ -3,33 +3,30 @@ import Foundation
 /// Selectable Home Screen app icons bundled via `Assets.xcassets`.
 enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Sendable {
     case prism
-    case diffraction
-    case holoSticker
-    case neonNights
-    case solarwave
-    case g1Chip
-    case ruby
-    case leather
-    case leaf
-    case oledMidnight
-    case chromeLiquid
-    case neonSpectrum
     case hifiRetro
-    case pixelArcade
-    case blueprint
+    case hifiSpaceBlack
+    case hifiTitanium
+    case hifiMidnight
+    case hifiCrimson
+    case hifiAlpine
+    case g3Bondi
+    case g3Tangerine
+    case g3Grape
+    case g3Strawberry
+    case g3Graphite
 
     enum Group: String, CaseIterable, Identifiable, Sendable {
         case original
-        case github
-        case editions
+        case hifiMetal
+        case imacG3
 
         var id: String { rawValue }
 
         var titleKey: String {
             switch self {
             case .original: "Default"
-            case .github: "Signature collection"
-            case .editions: "Studio & retro"
+            case .hifiMetal: "Hi-Fi Metal"
+            case .imacG3: "iMac G3"
             }
         }
     }
@@ -40,20 +37,17 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Sendable {
     var alternateIconName: String? {
         switch self {
         case .prism: nil
-        case .diffraction: "AppIconDiffraction"
-        case .holoSticker: "AppIconHoloSticker"
-        case .neonNights: "AppIconNeonNights"
-        case .solarwave: "AppIconSolarwave"
-        case .g1Chip: "AppIconG1Chip"
-        case .ruby: "AppIconRuby"
-        case .leather: "AppIconLeather"
-        case .leaf: "AppIconLeaf"
-        case .oledMidnight: "AppIconOledMidnight"
-        case .chromeLiquid: "AppIconChromeLiquid"
-        case .neonSpectrum: "AppIconNeonSpectrum"
         case .hifiRetro: "AppIconHiFiRetro"
-        case .pixelArcade: "AppIconPixelArcade"
-        case .blueprint: "AppIconBlueprint"
+        case .hifiSpaceBlack: "AppIconHiFiSpaceBlack"
+        case .hifiTitanium: "AppIconHiFiTitanium"
+        case .hifiMidnight: "AppIconHiFiMidnight"
+        case .hifiCrimson: "AppIconHiFiCrimson"
+        case .hifiAlpine: "AppIconHiFiAlpine"
+        case .g3Bondi: "AppIconG3Bondi"
+        case .g3Tangerine: "AppIconG3Tangerine"
+        case .g3Grape: "AppIconG3Grape"
+        case .g3Strawberry: "AppIconG3Strawberry"
+        case .g3Graphite: "AppIconG3Graphite"
         }
     }
 
@@ -61,20 +55,17 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Sendable {
     var previewImageName: String {
         switch self {
         case .prism: "AmpLogo"
-        case .diffraction: "AppIconDiffractionPreview"
-        case .holoSticker: "AppIconHoloStickerPreview"
-        case .neonNights: "AppIconNeonNightsPreview"
-        case .solarwave: "AppIconSolarwavePreview"
-        case .g1Chip: "AppIconG1ChipPreview"
-        case .ruby: "AppIconRubyPreview"
-        case .leather: "AppIconLeatherPreview"
-        case .leaf: "AppIconLeafPreview"
-        case .oledMidnight: "AppIconOledMidnightPreview"
-        case .chromeLiquid: "AppIconChromeLiquidPreview"
-        case .neonSpectrum: "AppIconNeonSpectrumPreview"
         case .hifiRetro: "AppIconHiFiRetroPreview"
-        case .pixelArcade: "AppIconPixelArcadePreview"
-        case .blueprint: "AppIconBlueprintPreview"
+        case .hifiSpaceBlack: "AppIconHiFiSpaceBlackPreview"
+        case .hifiTitanium: "AppIconHiFiTitaniumPreview"
+        case .hifiMidnight: "AppIconHiFiMidnightPreview"
+        case .hifiCrimson: "AppIconHiFiCrimsonPreview"
+        case .hifiAlpine: "AppIconHiFiAlpinePreview"
+        case .g3Bondi: "AppIconG3BondiPreview"
+        case .g3Tangerine: "AppIconG3TangerinePreview"
+        case .g3Grape: "AppIconG3GrapePreview"
+        case .g3Strawberry: "AppIconG3StrawberryPreview"
+        case .g3Graphite: "AppIconG3GraphitePreview"
         }
     }
 
@@ -82,50 +73,44 @@ enum AppIconChoice: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .prism:
             .original
-        case .diffraction, .holoSticker, .neonNights, .solarwave, .g1Chip, .ruby, .leather, .leaf:
-            .github
-        case .oledMidnight, .chromeLiquid, .neonSpectrum, .hifiRetro, .pixelArcade, .blueprint:
-            .editions
+        case .hifiRetro, .hifiSpaceBlack, .hifiTitanium, .hifiMidnight, .hifiCrimson, .hifiAlpine:
+            .hifiMetal
+        case .g3Bondi, .g3Tangerine, .g3Grape, .g3Strawberry, .g3Graphite:
+            .imacG3
         }
     }
 
     var title: String {
         switch self {
         case .prism: "Prism"
-        case .diffraction: "Diffraction"
-        case .holoSticker: "Holo Sticker"
-        case .neonNights: "Neon Nights"
-        case .solarwave: "Solarwave"
-        case .g1Chip: "G1 Chip"
-        case .ruby: "Ruby"
-        case .leather: "Leather"
-        case .leaf: "Leaf"
-        case .oledMidnight: "OLED Midnight"
-        case .chromeLiquid: "Chrome Liquid"
-        case .neonSpectrum: "Neon Spectrum"
         case .hifiRetro: "Hi-Fi Retro"
-        case .pixelArcade: "Pixel Arcade"
-        case .blueprint: "Blueprint"
+        case .hifiSpaceBlack: "Space Black"
+        case .hifiTitanium: "Titanium"
+        case .hifiMidnight: "Midnight Blue"
+        case .hifiCrimson: "Crimson Red"
+        case .hifiAlpine: "Alpine Green"
+        case .g3Bondi: "Bondi Blue"
+        case .g3Tangerine: "Tangerine"
+        case .g3Grape: "Grape"
+        case .g3Strawberry: "Strawberry"
+        case .g3Graphite: "Graphite SE"
         }
     }
 
     var subtitleKey: String {
         switch self {
         case .prism: "Adaptive light & dark glass"
-        case .diffraction: "Prismatic glass dispersion"
-        case .holoSticker: "Iridescent die-cut vinyl"
-        case .neonNights: "80s synthwave glow"
-        case .solarwave: "Violet & amber sunset"
-        case .g1Chip: "Silicon & gold traces"
-        case .ruby: "Faceted crimson gemstone"
-        case .leather: "Stitched espresso hide"
-        case .leaf: "Backlit emerald glass"
-        case .oledMidnight: "Pure black minimalism"
-        case .chromeLiquid: "Sculpted liquid metal"
-        case .neonSpectrum: "Cyan & magenta equalizer"
         case .hifiRetro: "Brushed aluminum & LED"
-        case .pixelArcade: "8-bit rainbow pixel art"
-        case .blueprint: "Acoustic engineering draft"
+        case .hifiSpaceBlack: "Brushed dark metal & LED"
+        case .hifiTitanium: "Natural titanium finish & LED"
+        case .hifiMidnight: "Anodized deep blue & LED"
+        case .hifiCrimson: "Anodized crimson metal & LED"
+        case .hifiAlpine: "Anodized alpine green & LED"
+        case .g3Bondi: "iMac G3 translucent teal & Ice-Gray"
+        case .g3Tangerine: "iMac G3 candy orange & Ice-Gray"
+        case .g3Grape: "iMac G3 translucent violet & Ice-Gray"
+        case .g3Strawberry: "iMac G3 coral red & Ice-Gray"
+        case .g3Graphite: "iMac G3 smoky gray & Ice-Gray"
         }
     }
 
