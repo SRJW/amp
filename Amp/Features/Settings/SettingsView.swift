@@ -120,8 +120,6 @@ struct SettingsView: View {
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + (settings.accent == .blue ? " · " + L(settings.accent.label) : "") + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
                 Divider().padding(.leading, 72)
-                AppIconSettingsLink()
-                Divider().padding(.leading, 72)
                 SettingsLink(L("Widgets & system controls"), subtitle: L("Widget styles, playback controls and diagnostics"), icon: "rectangle.on.rectangle", page: .widgets)
                     .accessibilityIdentifier("settingsWidgets")
                 Divider().padding(.leading, 72)
