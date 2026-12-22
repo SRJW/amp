@@ -225,11 +225,14 @@ struct ArtworkPickerSheet: View {
             }
             .preferredColorScheme(themeScheme)
         }
-        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
+        .nativeFileImporter(isPresented: $importingFile, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url):
                 let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                defer {
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+                }
                 do {
                     let data = try Data(contentsOf: url)
                     guard ArtworkImageFacts.thumbnail(data, maxPixels: 32) != nil else {

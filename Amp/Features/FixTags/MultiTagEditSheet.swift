@@ -219,11 +219,14 @@ struct MultiTagEditSheet: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
+        .nativeFileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url):
                 let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                defer {
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+                }
                 do {
                     let data = try Data(contentsOf: url)
                     applyPickedArtwork(data)

@@ -406,7 +406,7 @@ private struct AppearanceSettingsView: View {
             Text(L("Import custom colors from a theme ZIP or manifest.json."))
                 .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
-        .fileImporter(isPresented: $importingTheme, allowedContentTypes: [.zip, .json]) { result in
+        .nativeFileImporter(isPresented: $importingTheme, allowedContentTypes: [.zip, .json]) { result in
             let url: URL
             switch result {
             case .success(let selected): url = selected
@@ -415,7 +415,10 @@ private struct AppearanceSettingsView: View {
                 return
             }
             let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            defer {
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+            }
             do {
                 let theme = try ThemeImporter.theme(from: try Data(contentsOf: url))
                 settings.importTheme(theme)

@@ -478,6 +478,7 @@ final class LibraryStore {
                     defer { try? FileManager.default.removeItem(at: staging) }
                     try FileManager.default.copyItem(at: url, to: staging)
                     try FileManager.default.moveItem(at: staging, to: destination)
+                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
                 } catch {
                     failed.append(url.lastPathComponent)
                 }

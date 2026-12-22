@@ -225,7 +225,7 @@ struct RootView: View {
         themedPresentation
         .routerSheets(active: !router.showsNowPlaying || router.presentedTool != nil)
         .alert("New playlist", isPresented: $router.showsNewPlaylist) { NewPlaylistAlert() }
-        .fileImporter(isPresented: $router.showsImporter, allowedContentTypes: [.audio, UTType(importedAs: "org.xiph.ogg")], allowsMultipleSelection: true) { result in
+        .nativeFileImporter(isPresented: $router.showsImporter, allowedContentTypes: SystemDocumentPicker.audioContentTypes, allowsMultipleSelection: true) { result in
             switch result {
             case .success(let urls): library.importFiles(urls)
             case .failure(let error):

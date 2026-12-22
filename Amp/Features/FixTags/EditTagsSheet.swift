@@ -342,14 +342,17 @@ struct EditTagsSheet: View {
             }
             .disabled(lyrics.isEmpty)
         }
-        .fileImporter(
+        .nativeFileImporter(
             isPresented: $importingLyricsFile,
             allowedContentTypes: [.plainText, .text, UTType(filenameExtension: "lrc") ?? .plainText]
         ) { result in
             switch result {
             case .success(let url):
                 let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                defer {
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+                }
                 do {
                     let text = try String(contentsOf: url, encoding: .utf8)
                     lyrics = text
@@ -599,11 +602,14 @@ struct EditTagsSheet: View {
                 }
             }
         }
-        .fileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
+        .nativeFileImporter(isPresented: $importingImageFile, allowedContentTypes: [.image]) { result in
             switch result {
             case .success(let url):
                 let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                defer {
+                    if scoped { url.stopAccessingSecurityScopedResource() }
+                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+                }
                 do {
                     let data = try Data(contentsOf: url)
                     applyPickedArtwork(data)

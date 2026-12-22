@@ -770,10 +770,13 @@ struct StreamsView: View {
             }
             .presentationDetents([.medium])
         }
-        .fileImporter(isPresented: $importingFile, allowedContentTypes: playlistTypes) { result in
+        .nativeFileImporter(isPresented: $importingFile, allowedContentTypes: playlistTypes) { result in
             guard case .success(let url) = result else { return }
             let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            defer {
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
+            }
             if let text = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, encoding: .isoLatin1)) {
                 let added = store.importPlaylistText(text)
                 actions.show(added > 0 ? L("Added %@", countLabel(added, "stream")) : L("No new valid streams found."))
