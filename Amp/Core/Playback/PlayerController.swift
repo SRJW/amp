@@ -1315,7 +1315,7 @@ final class PlayerController {
     }
 
     private func addAnimatedArtwork(to info: inout [String: Any]) {
-        guard #available(iOS 18.0, *),
+        guard #available(iOS 26.0, *),
               let animatedArtwork,
               let store = animatedArtworkStore else { return }
         let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
