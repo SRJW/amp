@@ -37,7 +37,7 @@ struct ReferencePlayerBackdrop: View {
     let song: Song?
     @Binding var artworkDrag: Double
     @Environment(PlayerController.self) private var player
-    @Environment(AnimatedArtworkStore.self) private var animatedArtworkStore
+    @Environment(AnimatedArtworkStore.self) private var animatedArtworkStore: AnimatedArtworkStore?
     @AppStorage("player.animatedArtworkEnabled") private var animatedArtworkEnabled = false
     @State private var animatedArtwork: AnimatedArtwork?
     @Environment(\.playerReduceMotion) private var reduceMotion
@@ -222,8 +222,8 @@ struct ReferencePlayerBackdrop: View {
         }
         .task(id: "\(animatedArtworkEnabled)|\(song?.artist ?? "")|\(song?.album ?? "")") {
             animatedArtwork = nil
-            guard animatedArtworkEnabled, let song else { return }
-            let result = await animatedArtworkStore.artwork(for: song)
+            guard animatedArtworkEnabled, let song, let store = animatedArtworkStore else { return }
+            let result = await store.artwork(for: song)
             guard !Task.isCancelled else { return }
             animatedArtwork = result
         }
