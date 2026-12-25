@@ -37,6 +37,9 @@ struct ReferencePlayerBackdrop: View {
     let song: Song?
     @Binding var artworkDrag: Double
     @Environment(PlayerController.self) private var player
+    @Environment(AnimatedArtworkStore.self) private var animatedArtworkStore
+    @AppStorage("player.animatedArtworkEnabled") private var animatedArtworkEnabled = false
+    @State private var animatedArtwork: AnimatedArtwork?
     @Environment(\.playerReduceMotion) private var reduceMotion
     @State private var frames: ArtworkSlideQueue<ArtworkSlideFrame>
     @State private var progress = 1.0
@@ -217,6 +220,13 @@ struct ReferencePlayerBackdrop: View {
             previousCover = newPrevious
             neighbourOwner = frame.id
         }
+        .task(id: "\(animatedArtworkEnabled)|\(song?.artist ?? "")|\(song?.album ?? "")") {
+            animatedArtwork = nil
+            guard animatedArtworkEnabled, let song else { return }
+            let result = await animatedArtworkStore.artwork(for: song)
+            guard !Task.isCancelled else { return }
+            animatedArtwork = result
+        }
         .onChange(of: reduceMotion) { _, _ in settle() }
         .onDisappear { settle() }
     }
@@ -299,6 +309,32 @@ struct ReferencePlayerBackdrop: View {
                                           upperPalette: frame.statusProfile?.upperPalette,
                                           topMesh: isFrosted ? frame.topMesh : nil,
                                           topMeshBlur: topBlur)
+                    let matchesCurrentSong = song.map { frame.id.hasPrefix($0.url.path + "|") } ?? false
+                    let streamURL = matchesCurrentSong
+                        ? (animatedArtwork?.tallStreamURL ?? animatedArtwork?.squareStreamURL)
+                        : nil
+                    if let streamURL, (incoming || !frames.moving), !reduceMotion {
+                        let aspect = animatedArtwork?.tallStreamURL != nil
+                            ? CGSize(width: 3, height: 4)
+                            : image.size
+                        let rect = PlayerArtworkComposition.playerFrame(image: aspect, viewport: size)
+                        AnimatedArtworkVideoView(url: streamURL, isPlaying: player.state.isPlaying)
+                            .frame(width: rect.width, height: rect.height)
+                            .position(x: rect.midX, y: rect.midY)
+                            .mask {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .white, location: 0),
+                                        .init(color: .white, location: 0.88),
+                                        .init(color: .clear, location: 1)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            }
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
                 else {
                     frame.dominant
