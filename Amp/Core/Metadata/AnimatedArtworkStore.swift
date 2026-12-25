@@ -129,11 +129,23 @@ final class AnimatedArtworkStore {
         if FileManager.default.fileExists(atPath: destination.path) { return destination }
 
         let asset = AVURLAsset(url: streamURL)
-        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality),
-              exporter.supportedFileTypes.contains(.mp4) else { return nil }
+        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { return nil }
+        let outputType: AVFileType
+        let fileExtension: String
+        if exporter.supportedFileTypes.contains(.mp4) {
+            outputType = .mp4
+            fileExtension = "mp4"
+        } else if exporter.supportedFileTypes.contains(.mov) {
+            outputType = .mov
+            fileExtension = "mov"
+        } else {
+            return nil
+        }
+        let outputURL = directory.appendingPathComponent("\(digest).\(fileExtension)")
+        if FileManager.default.fileExists(atPath: outputURL.path) { return outputURL }
 
-        exporter.outputURL = destination
-        exporter.outputFileType = .mp4
+        exporter.outputURL = outputURL
+        exporter.outputFileType = outputType
         exporter.shouldOptimizeForNetworkUse = true
         if let duration = try? await asset.load(.duration), duration.isNumeric, duration.seconds > 20 {
             exporter.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: 20, preferredTimescale: 600))
@@ -142,9 +154,9 @@ final class AnimatedArtworkStore {
         return await withCheckedContinuation { continuation in
             exporter.exportAsynchronously {
                 if exporter.status == .completed {
-                    continuation.resume(returning: destination)
+                    continuation.resume(returning: outputURL)
                 } else {
-                    try? FileManager.default.removeItem(at: destination)
+                    try? FileManager.default.removeItem(at: outputURL)
                     continuation.resume(returning: nil)
                 }
             }
@@ -160,7 +172,8 @@ final class AnimatedArtworkStore {
         let square = validStreamURL(entry.squareURL)
         let tall = validStreamURL(entry.tallURL)
         guard square != nil || tall != nil else { return nil }
-        return AnimatedArtwork(id: key, squareStreamURL: square, tallStreamURL: tall)
+        let identity = [key, square?.absoluteString ?? "", tall?.absoluteString ?? ""].joined(separator: "|")
+        return AnimatedArtwork(id: identity, squareStreamURL: square, tallStreamURL: tall)
     }
 
     private func save(_ entry: CacheEntry, for key: String) {
