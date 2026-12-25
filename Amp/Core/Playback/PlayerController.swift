@@ -983,6 +983,12 @@ final class PlayerController {
                 self.updateNowPlaying()
             }
         })
+        observers.append(center.addObserver(forName: SQLiteDatabase.didChange, object: database.db, queue: .main) { [weak self] note in
+            guard SQLiteDatabase.affects(note, tables: ["songs"]) else { return }
+            MainActor.assumeIsolated {
+                self?.syncCurrentSongFavoriteFromDatabase()
+            }
+        })
         let session = AVAudioSession.sharedInstance()
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
@@ -1115,6 +1121,62 @@ final class PlayerController {
             Task { @MainActor in self?.seek(to: position) }
             return .success
         }
+        center.likeCommand.localizedTitle = L("Favorite")
+        center.likeCommand.localizedShortTitle = L("Favorite")
+        center.likeCommand.isEnabled = false
+        center.likeCommand.isActive = false
+        center.likeCommand.addTarget { [weak self] event in
+            guard let feedback = event as? MPFeedbackCommandEvent else { return .commandFailed }
+            let targetFavorite = !feedback.isNegative
+            Task { @MainActor in self?.handleRemoteLikeCommand(targetFavorite: targetFavorite) }
+            return .success
+        }
+        syncRemoteFeedbackState()
+    }
+
+    private func handleRemoteLikeCommand(targetFavorite: Bool) {
+        guard activeStream == nil, let song = state.currentSong else {
+            syncRemoteFeedbackState()
+            return
+        }
+        do {
+            try database.setFavorite(songId: song.id, targetFavorite)
+        } catch {
+            syncRemoteFeedbackState()
+            return
+        }
+        updateQueuedSongFavorite(songId: song.id, isFavorite: targetFavorite)
+        syncRemoteFeedbackState()
+    }
+
+    private func syncCurrentSongFavoriteFromDatabase() {
+        guard let current = state.currentSong,
+              let fresh = try? database.song(id: current.id),
+              fresh.isFavorite != current.isFavorite else { return }
+        updateQueuedSongFavorite(songId: current.id, isFavorite: fresh.isFavorite)
+    }
+
+    private func updateQueuedSongFavorite(songId: Int64, isFavorite: Bool) {
+        var changed = false
+        for index in state.queue.indices where state.queue[index].song.id == songId && state.queue[index].song.isFavorite != isFavorite {
+            let entry = state.queue[index]
+            var updated = entry.song
+            updated.isFavorite = isFavorite
+            state.queue[index] = QueueEntry(song: updated, origin: entry.origin, source: entry.source, id: entry.id)
+            changed = true
+        }
+        guard changed else { return }
+        nowPlayingUpdate?.cancel()
+        nowPlayingUpdate = nil
+        publishNowPlaying()
+    }
+
+    private func syncRemoteFeedbackState() {
+        let like = MPRemoteCommandCenter.shared().likeCommand
+        let enabled = activeStream == nil && state.currentSong != nil
+        let active = enabled && (state.currentSong?.isFavorite ?? false)
+        if like.isEnabled != enabled { like.isEnabled = enabled }
+        if like.isActive != active { like.isActive = active }
     }
 
     func playStream(_ stream: AudioStream) {
@@ -1212,6 +1274,7 @@ final class PlayerController {
         ]
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isStreamPlaying ? .playing : .paused
+        syncRemoteFeedbackState()
     }
 
     private func recordAlbumPlayed(_ songID: Int64) {
@@ -1256,6 +1319,7 @@ final class PlayerController {
         guard let song = state.currentSong else {
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            syncRemoteFeedbackState()
             return
         }
         if artworkSongId != song.id {
@@ -1279,6 +1343,7 @@ final class PlayerController {
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = state.isPlaying ? .playing : .paused
+        syncRemoteFeedbackState()
     }
 
     private func loadArtwork(for song: Song) {
