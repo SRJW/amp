@@ -111,10 +111,14 @@ final class AnimatedArtworkStore {
     /// Apple's system artwork handler requires a local video file, not a remote HLS URL.
     /// Export only when the Lock Screen asks for the asset and keep the result cached.
     func localVideoFile(for streamURL: URL, artworkID: String) async -> URL? {
-        let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("AnimatedArtwork", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutableDirectory = directory
+            try mutableDirectory.setResourceValues(values)
         } catch {
             return nil
         }
@@ -125,7 +129,7 @@ final class AnimatedArtworkStore {
         if FileManager.default.fileExists(atPath: destination.path) { return destination }
 
         let asset = AVURLAsset(url: streamURL)
-        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1280x720),
+        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality),
               exporter.supportedFileTypes.contains(.mp4) else { return nil }
 
         exporter.outputURL = destination
