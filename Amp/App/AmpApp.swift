@@ -25,6 +25,7 @@ struct AmpApp: App {
                 .environment(services.fixTags)
                 .environment(services.artwork)
                 .environment(services.transitions)
+                .environment(services.lastFM)
                 .modifier(AppStatusBarAppearance(settings: services.settings, router: services.router))
                 .onOpenURL { url in
                     if let request = PlayerLaunchRequest(url: url) {
@@ -84,6 +85,7 @@ struct AmpApp: App {
                     logLifecycle(previous == phase ? "scenePhase initial=\(phase)" : "scenePhase \(previous) -> \(phase)")
                     if phase == .active {
                         HomeScreenQuickActionManager.shared.refreshShortcutItems()
+                        Task { await services.lastFM.flushPendingScrobbles() }
                         if PlayerLaunchSignal.consume() { playerLaunch.request() }
                         openRequestedPlayer()
                         performPendingQuickAction()
