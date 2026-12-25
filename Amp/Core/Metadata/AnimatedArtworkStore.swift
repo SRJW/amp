@@ -147,9 +147,13 @@ final class AnimatedArtworkStore {
         exporter.outputURL = outputURL
         exporter.outputFileType = outputType
         exporter.shouldOptimizeForNetworkUse = true
-        if let duration = try? await asset.load(.duration), duration.isNumeric, duration.seconds > 20 {
-            exporter.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: 20, preferredTimescale: 600))
-        }
+        guard let duration = try? await asset.load(.duration),
+              duration.isNumeric, duration.seconds > 0 else { return nil }
+        let clipDuration = min(duration.seconds, 20)
+        exporter.timeRange = CMTimeRange(
+            start: .zero,
+            duration: CMTime(seconds: clipDuration, preferredTimescale: 600)
+        )
 
         return await withCheckedContinuation { continuation in
             exporter.exportAsynchronously {
