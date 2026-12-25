@@ -12,7 +12,7 @@ The lookup uses the current song's artist, album, and title against `https://art
 
 The full-screen player renders the square or tall HLS artwork stream silently, looping it while music is playing and pausing it with playback. Reduce Motion keeps the static cover in the app.
 
-On iOS 18 and later, amp also supplies Apple's `MPMediaItemAnimatedArtwork` objects to Now Playing when the platform reports support for the square and/or tall format. Apple requires a local video file for system artwork, so amp exports a short MP4 from the HLS stream only when the system requests it, then caches that file. The ordinary static cover remains available as a preview/fallback. iOS 17 and unsupported system surfaces continue to show static artwork.
+On iOS 26 and later, amp also supplies Apple's `MPMediaItemAnimatedArtwork` objects to Now Playing when the platform reports support for the square and/or tall format. Apple requires a local video file for system artwork, so amp exports a short MP4 from the HLS stream only when the system requests it, then caches that file. The ordinary static cover remains available as a preview/fallback. On iOS 17–25 and unsupported system surfaces, the Lock Screen continues to show static artwork.
 
 The operating system may choose the preview instead of animation in Low Power Mode, Low Data Mode, elevated thermal conditions, or when the listener disables animated images or enables Reduce Motion.
 
