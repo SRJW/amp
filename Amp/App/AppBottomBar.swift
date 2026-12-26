@@ -173,16 +173,15 @@ struct AppFixedNavigation: View {
                     }
                 }
                 .ignoresSafeArea()
+                .offset(y: hiddenByLyrics && !reduceMotion ? 22 : 0)
                 .opacity(hiddenByLyrics ? 0 : 1)
                 .allowsHitTesting(!hiddenByLyrics)
                 .accessibilityHidden(hiddenByLyrics)
                 .animation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration), value: router.presentedTool == nil)
                 .animation(
-                    reduceMotion
-                        ? .linear(duration: 0.14)
-                        : (hiddenByLyrics
-                            ? .easeOut(duration: 0.22)
-                            : .easeOut(duration: 0.30).delay(0.14)),
+                    hiddenByLyrics
+                        ? .easeOut(duration: reduceMotion ? 0.12 : 0.18)
+                        : AppLyricsMotion.animation(reduceMotion: reduceMotion),
                     value: hiddenByLyrics
                 )
             }

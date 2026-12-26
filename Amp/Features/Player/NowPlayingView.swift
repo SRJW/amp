@@ -2,6 +2,14 @@ import SwiftUI
 import AVFoundation
 import AVKit
 
+enum AppLyricsMotion {
+    static func animation(reduceMotion: Bool) -> Animation {
+        reduceMotion
+            ? .linear(duration: 0.16)
+            : .spring(response: 0.42, dampingFraction: 0.88)
+    }
+}
+
 /// Full-bleed artwork player with waveform transport and compact library navigation.
 struct NowPlayingView: View {
     @Environment(PlayerController.self) private var player
@@ -63,6 +71,19 @@ struct NowPlayingView: View {
     var body: some View {
         let state = player.state
         let artworkURL = state.currentSong?.url
+        let hideForLyrics = router.showsLyrics
+        let titleExitX: CGFloat = (hideForLyrics && !reduceMotion) ? -26 : 0
+        let titleExitY: CGFloat = (hideForLyrics && !reduceMotion) ? 40 : 0
+        let titleExitScale: CGFloat = (hideForLyrics && !reduceMotion) ? 0.92 : 1.0
+        let controlsExitY: CGFloat = (hideForLyrics && !reduceMotion) ? 26 : 0
+        let controlsExitScale: CGFloat = (hideForLyrics && !reduceMotion) ? 0.97 : 1.0
+        let titleLyricsAnim: Animation = hideForLyrics
+            ? .easeOut(duration: reduceMotion ? 0.12 : 0.22)
+            : AppLyricsMotion.animation(reduceMotion: reduceMotion)
+        let controlsLyricsAnim: Animation = hideForLyrics
+            ? .easeOut(duration: reduceMotion ? 0.12 : 0.18)
+            : AppLyricsMotion.animation(reduceMotion: reduceMotion)
+
         GeometryReader { geometry in
             if let current = state.currentSong {
                 let song = library.songs.first(where: { $0.id == current.id }) ?? current
@@ -83,12 +104,24 @@ struct NowPlayingView: View {
                         .accessibilityIdentifier("nowPlayingTitle")
                         .frame(width: width - 32).position(x: width / 2, y: height * PlayerArtworkComposition.titleCentreH)
                         .simultaneousGesture(dismissPullGesture())
+                        .offset(x: titleExitX, y: titleExitY)
+                        .scaleEffect(titleExitScale)
+                        .opacity(hideForLyrics ? 0 : 1)
+                        .animation(titleLyricsAnim, value: hideForLyrics)
                     artistAlbumMenu(song)
                         .accessibilityIdentifier("nowPlayingAlbum")
                         .frame(width: width - 32).position(x: width / 2, y: height * 0.633)
                         .simultaneousGesture(dismissPullGesture())
+                        .offset(x: titleExitX, y: titleExitY)
+                        .scaleEffect(titleExitScale)
+                        .opacity(hideForLyrics ? 0 : 1)
+                        .animation(titleLyricsAnim, value: hideForLyrics)
                     referenceOptions(song, state: state, width: width)
                         .frame(width: width, height: 48).position(x: width / 2, y: height * PlayerLayoutMetrics.secondaryCentreH)
+                        .offset(y: controlsExitY)
+                        .scaleEffect(controlsExitScale)
+                        .opacity(hideForLyrics ? 0 : 1)
+                        .animation(controlsLyricsAnim, value: hideForLyrics)
                     let waveformHeight = height * PlayerLayoutMetrics.waveformHeightH
                     let waveformCentreY = height * PlayerLayoutMetrics.transportCentreH
                     let waveformBottom = waveformCentreY + waveformHeight / 2
@@ -98,14 +131,24 @@ struct NowPlayingView: View {
                     ProgressSection(song: song, screenWidth: width, marksRevision: marksRevision, controlColors: artworkControls) { controls(state, width: width) }
                         .frame(width: width - 20, height: waveformHeight)
                         .position(x: width / 2, y: waveformCentreY)
+                        .offset(y: controlsExitY)
+                        .scaleEffect(controlsExitScale)
+                        .opacity(hideForLyrics ? 0 : 1)
+                        .animation(controlsLyricsAnim, value: hideForLyrics)
                     technicalBadge(song: song, state: state)
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: technicalBadgeMode)
                         .frame(width: width - 24)
                         .position(x: width / 2, y: bitrateCentreY)
                         .simultaneousGesture(dismissPullGesture())
+                        .offset(y: controlsExitY)
+                        .opacity(hideForLyrics ? 0 : 1)
+                        .animation(controlsLyricsAnim, value: hideForLyrics)
                     if !sharedNavigation {
                         referenceNavigation(width: width)
                             .position(x: width / 2, y: navCentreY)
+                            .offset(y: (hideForLyrics && !reduceMotion) ? 22 : 0)
+                            .opacity(hideForLyrics ? 0 : 1)
+                            .animation(controlsLyricsAnim, value: hideForLyrics)
                     }
                 }
                 .modifier(PlayerDockControlsMotion(reduceMotion: reduceMotion))
@@ -125,20 +168,12 @@ struct NowPlayingView: View {
                     }
                 }
                 .modifier(PlayerDockControlsMotion(reduceMotion: reduceMotion))
+                .opacity(hideForLyrics ? 0 : 1)
+                .animation(controlsLyricsAnim, value: hideForLyrics)
             }
         }
-        .opacity(router.showsLyrics ? 0 : 1)
-        .scaleEffect(router.showsLyrics && !reduceMotion ? 0.985 : 1.0)
         .allowsHitTesting(!router.showsLyrics)
         .accessibilityHidden(router.showsLyrics)
-        .animation(
-            reduceMotion
-                ? .linear(duration: 0.14)
-                : (router.showsLyrics
-                    ? .easeOut(duration: 0.22)
-                    : .easeOut(duration: 0.30).delay(0.14)),
-            value: router.showsLyrics
-        )
         .ignoresSafeArea()
         .persistentSystemOverlays(.visible)
         .buttonStyle(.plain)
@@ -363,7 +398,7 @@ struct NowPlayingView: View {
     private func next() { player.skipNext() }
 
     private func openLyrics() {
-        withAnimation(reduceMotion ? .linear(duration: 0.14) : .easeInOut(duration: 0.34)) {
+        withAnimation(AppLyricsMotion.animation(reduceMotion: reduceMotion)) {
             router.showsLyrics = true
         }
     }
@@ -963,13 +998,42 @@ struct ExpandedLyrics: View {
     @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
     @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
     @State private var artworkPalette = ArtworkPaletteState()
+    @State private var revealed = false
     @State private var isDismissing = false
     @State private var dragOffset: CGFloat = 0
 
     private func dismissAnimated() {
         guard !isDismissing else { return }
         isDismissing = true
+        withAnimation(AppLyricsMotion.animation(reduceMotion: reduceMotion)) {
+            revealed = false
+        }
         onDismiss()
+    }
+
+    private func lyricsDismissGesture() -> some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { value in
+                let dy = value.translation.height
+                let dx = value.translation.width
+                if dy > 0 && dy > abs(dx) {
+                    dragOffset = dy
+                }
+            }
+            .onEnded { value in
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if abs(dx) > abs(dy) && abs(dx) > 48 {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { dragOffset = 0 }
+                    if dx < 0 { next() } else { previous() }
+                } else if dy > 65 || value.predictedEndTranslation.height > 180 {
+                    dismissAnimated()
+                } else {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     private func lyricsTransportButton(
@@ -1033,8 +1097,17 @@ struct ExpandedLyrics: View {
         let controlSize = 44 * min(max(scale, 0.85), 1.15)
         let playIntent = state.isPlaying || state.status == .buffering
         let dismissProgress = min(max(dragOffset / 240.0, 0.0), 1.0)
-        let contentOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - dismissProgress * 1.35)
-        let backdropOpacity = isDismissing ? 0.0 : max(0.0, 1.0 - max(0.0, dismissProgress - 0.14) * 1.05)
+        let foregroundAlpha = revealed ? max(0.0, 1.0 - dismissProgress * 1.45) : 0.0
+        let backdropAlpha = max(0.0, 1.0 - max(0.0, dismissProgress - 0.08) * 1.15)
+        let heroScale: CGFloat = reduceMotion ? 1.0 : (revealed ? (1.0 + dismissProgress * 0.015) : 0.975)
+        let lyricsOffsetY: CGFloat = reduceMotion ? 0 : ((revealed ? 0 : 34) + dragOffset * 0.42)
+        let lyricsScale: CGFloat = reduceMotion ? 1.0 : (revealed ? 1.0 : 0.98)
+        let titleOffsetX: CGFloat = reduceMotion ? 0 : (revealed ? 0 : 24)
+        let titleOffsetY: CGFloat = reduceMotion ? 0 : ((revealed ? 0 : -34) + dragOffset * 0.48)
+        let controlsOffsetX: CGFloat = reduceMotion ? 0 : (revealed ? 0 : 16)
+        let controlsOffsetY: CGFloat = reduceMotion ? 0 : ((revealed ? 0 : 20) + dragOffset * 0.48)
+        let controlsScale: CGFloat = reduceMotion ? 1.0 : (revealed ? 1.0 : 0.88)
+
         GeometryReader { geo in
             let width = geo.size.width
             let topInset = geo.safeAreaInsets.top
@@ -1044,13 +1117,13 @@ struct ExpandedLyrics: View {
             let seamSpacerHeight = max(totalHeight * 0.38 - topInset, 110)
 
             ZStack(alignment: .top) {
-                // Phase 1 bridge: lightweight ambient album-tinted backdrop.
+                // Phase 1: Pinned ambient album-tinted backdrop (shares position with Play Now, never detaches on drag).
                 ZStack {
                     Color(argb: sampled.artworkDominant)
                     LinearGradient(colors: colors.gradient, startPoint: .top, endPoint: .bottom)
                         .opacity(0.92)
                     if let song = liveSong {
-                        SongArtworkView(url: song.url, maxPixels: 120)
+                        SongArtworkView(url: song.url, maxPixels: 600)
                             .frame(width: width, height: totalHeight)
                             .scaleEffect(1.38)
                             .saturation(1.15)
@@ -1071,10 +1144,10 @@ struct ExpandedLyrics: View {
                 }
                 .frame(width: width, height: totalHeight)
                 .clipped()
-                .opacity(backdropOpacity)
+                .opacity(backdropAlpha)
                 .ignoresSafeArea()
 
-                // Phase 2: Full-bleed hero artwork + foreground lyrics & controls moving together cleanly on drag.
+                // Phase 2: Pinned full-bleed top hero artwork dissolving cleanly back into Play Now's cover.
                 ZStack(alignment: .top) {
                     if let song = liveSong {
                         SongArtworkView(url: song.url, maxPixels: 800)
@@ -1098,36 +1171,15 @@ struct ExpandedLyrics: View {
                             )
                             .frame(width: width, height: heroTotalHeight)
                             .clipped()
+                            .scaleEffect(heroScale, anchor: .top)
+                            .opacity(backdropAlpha)
                             .ignoresSafeArea(edges: .top)
                             .contentShape(Rectangle())
-                            .gesture(
-                                DragGesture(minimumDistance: 14)
-                                    .onChanged { value in
-                                        let dy = value.translation.height
-                                        let dx = value.translation.width
-                                        if dy > 0 && dy > abs(dx) {
-                                            dragOffset = dy
-                                        }
-                                    }
-                                    .onEnded { value in
-                                        let dx = value.translation.width
-                                        let dy = value.translation.height
-                                        if abs(dx) > abs(dy) && abs(dx) > 48 {
-                                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { dragOffset = 0 }
-                                            if dx < 0 { next() } else { previous() }
-                                        } else if dy > 65 || value.predictedEndTranslation.height > 180 {
-                                            dismissAnimated()
-                                        } else {
-                                            withAnimation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.85)) {
-                                                dragOffset = 0
-                                            }
-                                        }
-                                    }
-                            )
+                            .gesture(lyricsDismissGesture())
                     }
 
-                    // Foreground layout: lyrics emerging smoothly from the feathered cover seam,
-                    // bottom-left Artist/Title menu, and bottom-right vertical transport + favorite stack.
+                    // Foreground layout: lyrics rising smoothly from the feathered seam, Title/Artist gliding from
+                    // Play Now's center into bottom-left, and controls expanding into bottom-right.
                     ZStack(alignment: .top) {
                         VStack(spacing: 0) {
                             Color.clear
@@ -1139,6 +1191,9 @@ struct ExpandedLyrics: View {
                                     .frame(width: width)
                                     .frame(maxHeight: .infinity)
                                     .padding(.bottom, 74)
+                                    .offset(y: lyricsOffsetY)
+                                    .scaleEffect(lyricsScale, anchor: .center)
+                                    .opacity(foregroundAlpha)
                             } else {
                                 Spacer()
                             }
@@ -1166,6 +1221,8 @@ struct ExpandedLyrics: View {
                                         .padding(.vertical, 4)
                                         .contentShape(Rectangle())
                                     }
+                                    .offset(x: titleOffsetX, y: titleOffsetY)
+                                    .opacity(foregroundAlpha)
                                 } else {
                                     Spacer()
                                 }
@@ -1227,21 +1284,29 @@ struct ExpandedLyrics: View {
                                         action: next
                                     )
                                 }
+                                .offset(x: controlsOffsetX, y: controlsOffsetY)
+                                .scaleEffect(controlsScale, anchor: .bottomTrailing)
+                                .opacity(foregroundAlpha)
                             }
                             .padding(.leading, 24)
                             .padding(.trailing, 18)
                             .padding(.bottom, 16)
+                            .simultaneousGesture(lyricsDismissGesture())
                         }
                     }
                     .frame(width: width, height: geo.size.height, alignment: .top)
                 }
                 .frame(width: width, height: geo.size.height, alignment: .top)
-                .offset(y: reduceMotion ? 0 : dragOffset * 0.55)
-                .opacity(contentOpacity)
             }
             .frame(width: width, height: geo.size.height, alignment: .top)
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            guard !revealed else { return }
+            withAnimation(AppLyricsMotion.animation(reduceMotion: reduceMotion)) {
+                revealed = true
+            }
+        }
         .task(id: state.currentSong?.url) {
             guard let url = state.currentSong?.url else { return }
             let revision = ArtworkLoader.shared.revision(for: url.path)
