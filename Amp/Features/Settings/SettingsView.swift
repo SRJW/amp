@@ -620,14 +620,26 @@ private struct AppIconSettingsView: View {
 
 private struct NowPlayingSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(PlayerController.self) private var player
     @Environment(\.palette) private var palette
     @AppStorage(PlaybackPreferences.waveformKey) private var waveformMode = PlaybackPreferences.defaultWaveform
     @AppStorage(PlayerControlPreferences.waveformScaleKey) private var waveformScale = 1.0
     @AppStorage(PlayerControlPreferences.buttonScaleKey) private var buttonScale = 1.0
     @AppStorage(PlayerControlPreferences.glassButtonsKey) private var glassButtons = false
+    @AppStorage("player.animatedArtworkEnabled") private var animatedArtworkEnabled = false
     var body: some View {
         SettingsPage {
             PlayerBackgroundSettingsLink()
+            SettingsGroup(L("Animated artwork")) {
+                Toggle(L("Animated Apple Music artwork"), isOn: $animatedArtworkEnabled)
+                    .padding(Spacing.lg)
+                    .onChange(of: animatedArtworkEnabled) { _, _ in player.refreshSystemPlayback() }
+                Text(L("When enabled, amp looks up animated covers using the song's artist and album. The lookup service receives this metadata; results are cached on this device."))
+                    .font(.footnote)
+                    .foregroundStyle(palette.onSurfaceVariant)
+                    .padding(.horizontal, Spacing.lg)
+                    .padding(.bottom, Spacing.lg)
+            }
             SettingsGroup(L("Size & style")) {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     Text("\(L("Waveform size")) · \(Int((waveformScale * 100).rounded()))%")

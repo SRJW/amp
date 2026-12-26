@@ -25,6 +25,7 @@ struct AmpApp: App {
                 .environment(services.fixTags)
                 .environment(services.artwork)
                 .environment(services.transitions)
+                .environment(services.animatedArtwork)
                 .modifier(AppStatusBarAppearance(settings: services.settings, router: services.router))
                 .onOpenURL { url in
                     if let request = PlayerLaunchRequest(url: url) {
