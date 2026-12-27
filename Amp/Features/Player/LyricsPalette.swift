@@ -26,6 +26,8 @@ struct LyricsPalette: Equatable, Sendable {
     var artworkDominant: UInt32 = ArtworkColors.fallback.primary
     /// Vivid chromatic colour extracted from the artwork for hero action buttons (like Artist Play/i/★).
     var artworkAccent: UInt32 = ArtworkColors.fallback.accent
+    /// Rich colour sampled from the lower quarter of the artwork so album pages melt cleanly into the backdrop.
+    var bottomEdgeColor: UInt32 = ArtworkColors.fallback.primary
     /// Top to bottom; [surface] in the middle.
     let gradient: [UInt32]
     /// Headings and the active line.
@@ -144,7 +146,51 @@ struct LyricsPalette: Equatable, Sendable {
         let extracted = DominantColorExtractor.colors(pixels: pixels)
         palette.artworkDominant = extracted.primary
         palette.artworkAccent = extracted.accent
+        let bottomCount = max(pixels.count / 4, 1)
+        palette.bottomEdgeColor = edgeColor(in: pixels.suffix(bottomCount), fallback: extracted.primary)
         return palette
+    }
+
+    private static func edgeColor(in slice: ArraySlice<UInt32>, fallback: UInt32) -> UInt32 {
+        var votes = [Double](repeating: 0, count: hueBins)
+        var xs = [Double](repeating: 0, count: hueBins)
+        var ys = [Double](repeating: 0, count: hueBins)
+        var satSum = [Double](repeating: 0, count: hueBins)
+        var lightSum = [Double](repeating: 0, count: hueBins)
+        var countByBin = [Int](repeating: 0, count: hueBins)
+        var totalL = 0.0
+        var totalS = 0.0
+        var totalCount = 0
+        for pixel in slice where pixel >> 24 >= opaque {
+            let hsl = hslOf(pixel)
+            let chroma = Double(hsl.s * (1 - abs(hsl.l * 2 - 1))) + 0.05
+            let bin = binOf(hsl.h)
+            let angle = Double(hsl.h) * .pi / 180
+            votes[bin] += chroma
+            xs[bin] += cos(angle) * chroma
+            ys[bin] += sin(angle) * chroma
+            satSum[bin] += Double(hsl.s)
+            lightSum[bin] += Double(hsl.l)
+            countByBin[bin] += 1
+            totalS += Double(hsl.s)
+            totalL += Double(hsl.l)
+            totalCount += 1
+        }
+        guard totalCount > 0 else { return fallback }
+        var best = 0
+        for bin in votes.indices where votes[bin] > votes[best] { best = bin }
+        let band = [best - 1, best, best + 1].map { ($0 % hueBins + hueBins) % hueBins }
+        let bandCount = band.reduce(0) { $0 + countByBin[$1] }
+        guard bandCount > 0 else { return fallback }
+        let x = band.reduce(0.0) { $0 + xs[$1] }
+        let y = band.reduce(0.0) { $0 + ys[$1] }
+        let hue = Float(degrees(atan2(y, x)))
+        let avgSat = Float(band.reduce(0.0) { $0 + satSum[$1] } / Double(bandCount))
+        let avgLight = Float(band.reduce(0.0) { $0 + lightSum[$1] } / Double(bandCount))
+        if Float(totalS / Double(totalCount)) < 0.08 && avgSat < 0.12 {
+            return hslToArgb(hue, 0, Float(totalL / Double(totalCount)).clamped(0.14, 0.30))
+        }
+        return hslToArgb(hue, avgSat.clamped(0.28, 0.90), avgLight.clamped(0.16, 0.42))
     }
 
     private static func degrees(_ radians: Double) -> Double {

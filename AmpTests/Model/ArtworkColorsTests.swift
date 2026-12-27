@@ -80,4 +80,12 @@ final class ArtworkColorsTests: XCTestCase {
         let greyPalette = LyricsPalette.fromPixels(image { _ in 0xFF70_7070 })
         XCTAssertEqual(greyPalette.vibrantButtonAccent, 0xFFFF_FFFF)
     }
+
+    func testBottomEdgeColorFollowsLowerBandOfSplitCover() {
+        let total = 64 * 64
+        let split = LyricsPalette.fromPixels(image { idx in idx < total / 2 ? 0xFFA8_C4DC : 0xFF10_3278 })
+        let bottomHsl = hslOf(split.bottomEdgeColor)
+        XCTAssertTrue((200...245).contains(bottomHsl.h), "Lower ocean blue should dominate bottomEdgeColor, got hue \(bottomHsl.h)")
+        XCTAssertLessThan(bottomHsl.l, 0.45)
+    }
 }

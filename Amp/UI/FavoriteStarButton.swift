@@ -75,6 +75,8 @@ struct AppleMusicFavoriteButton: View {
     let reduceMotion: Bool
     var addLabel: String? = nil
     var removeLabel: String? = nil
+    var glassCircle = false
+    var glassTint: Color? = nil
     let action: () -> Void
 
     @State private var optimisticFavorite: Bool?
@@ -110,13 +112,27 @@ struct AppleMusicFavoriteButton: View {
                         removePulse: removePulse
                     )
                 }
-                .contentShape(Rectangle())
+                .contentShape(Circle())
+                .modifier(OptionalGlassCircle(enabled: glassCircle, tint: glassTint))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FloatingControlPressStyle())
         .accessibilityLabel(active ? (removeLabel ?? L("Remove from favorites")) : (addLabel ?? L("Add to favorites")))
         .onChange(of: itemID) { _, _ in optimisticFavorite = nil }
         .onChange(of: isFavorite) { _, actual in
             if optimisticFavorite == actual { optimisticFavorite = nil }
+        }
+    }
+}
+
+private struct OptionalGlassCircle: ViewModifier {
+    let enabled: Bool
+    let tint: Color?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            content.glassCircle(enabled: true, interactive: true, tint: tint)
+        } else {
+            content
         }
     }
 }

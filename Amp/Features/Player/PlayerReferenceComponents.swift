@@ -57,6 +57,39 @@ enum PlayerBackdropPalette {
         )
     }
 
+    /// Rich saturated backdrop stops anchored to the cover's lower edge so full-bleed album artwork
+    /// dissolves invisibly into the page without turning grey or washed out.
+    static func albumStops(for color: Color) -> Stops {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            return Stops(
+                top: Color(red: 0.14, green: 0.16, blue: 0.22),
+                mid: Color(red: 0.10, green: 0.12, blue: 0.18),
+                bottom: Color(red: 0.06, green: 0.07, blue: 0.12)
+            )
+        }
+        if saturation < 0.09 {
+            let topB = min(max(brightness * 0.72, 0.18), 0.26)
+            return Stops(
+                top: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB, alpha: 1)),
+                mid: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.72, alpha: 1)),
+                bottom: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.48, alpha: 1))
+            )
+        }
+        let topSat = min(max(saturation * 1.15, 0.56), 0.92)
+        let midSat = min(max(saturation * 1.10, 0.52), 0.88)
+        let botSat = min(max(saturation * 1.02, 0.46), 0.82)
+        let topBright = min(max(brightness * 0.92, 0.30), 0.46)
+        let midBright = min(max(topBright * 0.78, 0.22), 0.36)
+        let botBright = min(max(topBright * 0.54, 0.14), 0.24)
+        let hueDrift: CGFloat = (hue < 0.12 || hue > 0.88) ? -0.02 : 0.018
+        return Stops(
+            top: Color(uiColor: UIColor(hue: wrapped(hue), saturation: topSat, brightness: topBright, alpha: 1)),
+            mid: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift * 0.5), saturation: midSat, brightness: midBright, alpha: 1)),
+            bottom: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift), saturation: botSat, brightness: botBright, alpha: 1))
+        )
+    }
+
     /// Keep a single artwork-derived hue dark enough for the player's white text.
     /// This reuses the cached palette and never decodes or blurs a second image.
     static func solidColor(for color: Color) -> Color {

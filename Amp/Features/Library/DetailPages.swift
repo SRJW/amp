@@ -95,21 +95,17 @@ struct AlbumDetailView: View {
         let coverURL = library.albumCoverSong[albumId]?.url
         let source = ArtworkPaletteSource.track(coverURL)
         let sampled = artworkPalette.palette(for: source).forScheme(.dark)
-        let colors = LyricsColors(sampled)
-        let stops = PlayerBackdropPalette.deepStops(for: Color(argb: sampled.artworkDominant))
+        let stops = PlayerBackdropPalette.albumStops(for: Color(argb: sampled.bottomEdgeColor))
 
         PlayerSongReveal(destination: .album(albumId), songs: songs) {
             GeometryReader { geo in
                 let width = geo.size.width
-                let heroBackdropHeight = min(max(width * 1.18, 430), 500)
-                let metaTopSpacer = min(max(width * 0.78, 295), 342)
+                let topPad = min(max(width * 0.06, 22), 30)
+                let metaTopSpacer = topPad + width * 0.80
                 ScrollView {
                     if let album = library.album(albumId) {
                         ZStack(alignment: .top) {
-                            ArtistScrollPortrait(hasPhoto: true) {
-                                AlbumArtworkView(albumId: album.id, maxPixels: 1200)
-                            }
-                            .frame(width: width, height: heroBackdropHeight)
+                            AlbumScrollArtwork(albumId: album.id, width: width, topPad: topPad)
 
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 Color.clear
@@ -121,7 +117,7 @@ struct AlbumDetailView: View {
                                     songs: songs,
                                     canPlay: !songs.isEmpty,
                                     isFavorite: settings.isAlbumFavorite(albumId),
-                                    playInk: stops.mid,
+                                    playInk: stops.top,
                                     onPlay: { actions.playInOrder(songs, origin: origin) },
                                     onShuffle: { actions.playShuffled(songs, origin: origin) },
                                     onToggleFavorite: { settings.toggleFavoriteAlbum(albumId) },
@@ -152,7 +148,7 @@ struct AlbumDetailView: View {
                             .padding(.top, 120)
                     }
                 }
-                .coordinateSpace(name: ArtistScrollPortrait<EmptyView>.coordinateSpace)
+                .coordinateSpace(name: AlbumScrollArtwork.coordinateSpace)
                 .scrollIndicators(.hidden)
             }
         }
@@ -256,35 +252,102 @@ struct AlbumDetailView: View {
             guard !Task.isCancelled else { return }
             artworkPalette.set(palette, for: .track(coverURL), revision: revision)
         }
-        .background { AlbumPageBackground(stops: stops, colors: colors) }
+        .background { AlbumPageBackground(stops: stops) }
         .collectionArtworkTheme(source, alwaysFollowArtwork: true, forcedScheme: .dark)
+    }
+}
+
+/// Full-width 1:1 album hero artwork (never side-cropped), with a blurred top extension under
+/// the status bar / controls and a silky color-matched lower seam into the album backdrop.
+private struct AlbumScrollArtwork: View {
+    static var coordinateSpace: String { "album-hero-scroll" }
+    let albumId: Int64
+    let width: CGFloat
+    let topPad: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let totalHeight = topPad + width
+        GeometryReader { geo in
+            let offset = geo.frame(in: .named(Self.coordinateSpace)).minY
+            let pull = reduceMotion ? 0 : max(offset, 0)
+            let scale = 1 + pull / max(totalHeight, 1)
+
+            ZStack(alignment: .top) {
+                // Softly blurred mirrored top strip behind the clock & navigation circles.
+                AlbumArtworkView(albumId: albumId, maxPixels: 600)
+                    .frame(width: width, height: width)
+                    .scaleEffect(x: 1.04, y: -1.04, anchor: .top)
+                    .offset(y: topPad + 12)
+                    .frame(width: width, height: topPad + 48, alignment: .top)
+                    .clipped()
+                    .blur(radius: 24, opaque: true)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .white, location: 0),
+                        .init(color: .white, location: 0.72),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+
+                // Lower blurred halo extending the exact bottom edge colours into the backdrop.
+                AlbumArtworkView(albumId: albumId, maxPixels: 600)
+                    .frame(width: width, height: width)
+                    .scaleEffect(x: 1.06, y: 1.16, anchor: .top)
+                    .offset(y: topPad)
+                    .blur(radius: 36)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0.56),
+                        .init(color: .white.opacity(0.72), location: 0.78),
+                        .init(color: .white.opacity(0.28), location: 0.93),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .frame(width: width, height: totalHeight + 76, alignment: .top)
+
+                // Uncropped 1:1 album cover crisp across the middle, dissolving cleanly at top and bottom.
+                AlbumArtworkView(albumId: albumId, maxPixels: 1200)
+                    .frame(width: width, height: width)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: 0.07),
+                        .init(color: .white, location: 0.74),
+                        .init(color: .white.opacity(0.74), location: 0.84),
+                        .init(color: .white.opacity(0.28), location: 0.93),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .padding(.top, topPad)
+
+                // Subtle top contrast veil so status bar text stays legible on bright covers.
+                LinearGradient(
+                    colors: [Color.black.opacity(0.20), .clear],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: max(topPad + 54, 80))
+            }
+            .frame(width: width, height: totalHeight + 76, alignment: .top)
+            .scaleEffect(x: scale, y: scale, anchor: .top)
+            .offset(y: -pull)
+        }
+        .frame(width: width, height: totalHeight)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
 private struct AlbumPageBackground: View {
     let stops: PlayerBackdropPalette.Stops
-    let colors: LyricsColors
 
     var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [stops.top, stops.mid, stops.bottom],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-
-            LinearGradient(
-                colors: [
-                    (colors.gradient.first ?? colors.surface).opacity(0.32),
-                    colors.surface.opacity(0.42),
-                    (colors.gradient.last ?? colors.surface).opacity(0.55)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
+        LinearGradient(
+            stops: [
+                .init(color: stops.top, location: 0.0),
+                .init(color: stops.top, location: 0.34),
+                .init(color: stops.mid, location: 0.62),
+                .init(color: stops.bottom, location: 1.0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea()
     }
 }
 
@@ -298,6 +361,7 @@ private struct AlbumHeroHeader: View {
     let onShuffle: () -> Void
     let onToggleFavorite: () -> Void
     let onOpenArtist: (() -> Void)?
+    @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var metadataLine: String {
@@ -340,52 +404,52 @@ private struct AlbumHeroHeader: View {
                 if !metadataLine.isEmpty {
                     Text(metadataLine)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(.white.opacity(0.72))
                         .lineLimit(1)
                         .padding(.top, 2)
                 }
             }
             .padding(.horizontal, Spacing.heroGutter)
 
-            HStack(spacing: 14) {
-                Button(action: onShuffle) {
-                    Image(systemName: "shuffle")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 48, height: 48)
-                        .background(Circle().fill(Color.white.opacity(0.16)))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(FloatingControlPressStyle())
-                .accessibilityLabel(L("Shuffle"))
+            GlassGroup(spacing: 14, enabled: settings.glassEnabled) {
+                HStack(spacing: 14) {
+                    Button(action: onShuffle) {
+                        Image(systemName: "shuffle")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Circle())
+                            .glassCircle(enabled: settings.glassEnabled, interactive: true)
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    .accessibilityLabel(L("Shuffle"))
 
-                Button(action: onPlay) {
-                    Label(L("Play"), systemImage: "play.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(playInk)
-                        .frame(minWidth: 168, minHeight: 48)
-                        .padding(.horizontal, Spacing.lg)
-                        .background(Capsule().fill(Color.white))
-                        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(FloatingControlPressStyle())
+                    Button(action: onPlay) {
+                        Label(L("Play"), systemImage: "play.fill")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(playInk)
+                            .frame(minWidth: 168, minHeight: 48)
+                            .padding(.horizontal, Spacing.lg)
+                            .background(Capsule().fill(Color.white))
+                            .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
 
-                AppleMusicFavoriteButton(
-                    itemID: album.id,
-                    isFavorite: isFavorite,
-                    iconSize: 19,
-                    hitSize: 48,
-                    ink: .white,
-                    reduceMotion: reduceMotion,
-                    addLabel: L("Favorite album"),
-                    removeLabel: L("Remove album from favorites"),
-                    action: onToggleFavorite
-                )
-                .background(Circle().fill(Color.white.opacity(isFavorite ? 0.24 : 0.16)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
-                .contentShape(Circle())
+                    AppleMusicFavoriteButton(
+                        itemID: album.id,
+                        isFavorite: isFavorite,
+                        iconSize: 19,
+                        hitSize: 48,
+                        ink: .white,
+                        reduceMotion: reduceMotion,
+                        addLabel: L("Favorite album"),
+                        removeLabel: L("Remove album from favorites"),
+                        glassCircle: settings.glassEnabled,
+                        glassTint: isFavorite ? FavoriteStarColor.gold.opacity(0.20) : nil,
+                        action: onToggleFavorite
+                    )
+                }
             }
             .disabled(!canPlay)
             .opacity(canPlay ? 1 : 0.4)
