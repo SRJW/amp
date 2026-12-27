@@ -807,6 +807,7 @@ private struct PlayerFavoriteButton: View {
             iconSize: iconWidth,
             hitSize: 44,
             ink: ink,
+            activeInk: ink,
             reduceMotion: reduceMotion,
             action: action
         )
@@ -1354,6 +1355,7 @@ private struct ExpandedLyricsFavoriteButton: View {
                         isFavorite: active,
                         size: size * 0.46,
                         ink: iconColor,
+                        activeInk: iconColor,
                         reduceMotion: reduceMotion,
                         addPulse: addPulse,
                         removePulse: removePulse

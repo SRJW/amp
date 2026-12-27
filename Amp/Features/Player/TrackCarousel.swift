@@ -220,7 +220,8 @@ private struct CarouselCard: View, Equatable {
                         isFavorite: song.isFavorite,
                         iconSize: 22,
                         hitSize: 48,
-                        ink: song.isFavorite ? palette.primary : colors.content,
+                        ink: colors.content,
+                        activeInk: colors.content,
                         reduceMotion: reduceMotion
                     ) {
                         actions.toggleFavorite(song)

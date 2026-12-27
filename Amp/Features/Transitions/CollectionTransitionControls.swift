@@ -153,7 +153,7 @@ private struct TransitionTrackEntryView: View {
                 Rectangle()
                     .fill(palette.onSurface.opacity(0.14))
                     .frame(height: 0.5)
-                    .padding(.leading, albumStyle ? (isLast ? Spacing.lg : (isSelecting ? 98 : 52)) : (isSelecting ? 60 : Spacing.lg))
+                    .padding(.leading, albumStyle ? (isLast ? Spacing.lg : (isSelecting ? 104 : 58)) : (isSelecting ? 60 : Spacing.lg))
                     .padding(.trailing, Spacing.lg)
             } else {
                 Rectangle()
@@ -166,8 +166,9 @@ private struct TransitionTrackEntryView: View {
     }
 }
 
-/// Clean numbered track row for album detail pages: aligned track number, title + compact artist/duration
-/// line, trailing golden favorite star, swipe-to-queue/favorite, and horizontal options menu.
+/// Clean numbered track row for album detail pages: aligned playing dot + track number,
+/// title + optional featured artist subtitle, trailing duration, golden favorite star,
+/// swipe-to-queue/favorite, and horizontal options menu.
 private struct AlbumTrackRow: View {
     let song: Song
     let albumArtist: String?
@@ -180,36 +181,48 @@ private struct AlbumTrackRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swipe: CGFloat = 0
 
-    private var subtitleLine: String? {
+    private var featuredArtistLine: String? {
         let trimmedAlbumArtist = albumArtist?.trimmed ?? ""
         let trimmedSongArtist = song.artist.trimmed
-        let showArtist = !trimmedSongArtist.isEmpty
-            && (trimmedAlbumArtist.isEmpty || trimmedSongArtist.caseInsensitiveCompare(trimmedAlbumArtist) != .orderedSame)
-        let duration = song.durationMs > 0 ? formatDuration(song.durationMs) : nil
-        let parts = [showArtist ? trimmedSongArtist : nil, duration].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        guard !trimmedSongArtist.isEmpty,
+              trimmedAlbumArtist.isEmpty || trimmedSongArtist.caseInsensitiveCompare(trimmedAlbumArtist) != .orderedSame
+        else { return nil }
+        return trimmedSongArtist
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 6) {
             HStack(spacing: 10) {
-                Text("\(trackNumber)")
-                    .font(.system(size: 15, weight: .regular).monospacedDigit())
-                    .foregroundStyle(isCurrent ? palette.primary : palette.onSurfaceVariant)
-                    .frame(width: 26, alignment: .leading)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(isCurrent ? palette.onSurface : .clear)
+                        .frame(width: 5, height: 5)
+                    Text("\(trackNumber)")
+                        .font(.system(size: 15, weight: isCurrent ? .semibold : .regular).monospacedDigit())
+                        .foregroundStyle(isCurrent ? palette.onSurface : palette.onSurfaceVariant)
+                        .frame(minWidth: 20, alignment: .leading)
+                }
+                .frame(width: 32, alignment: .leading)
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
                         .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
-                        .foregroundStyle(isCurrent ? palette.primary : palette.onSurface)
+                        .foregroundStyle(palette.onSurface)
                         .lineLimit(1)
-                    if let subtitleLine {
-                        Text(subtitleLine)
+                    if let featuredArtistLine {
+                        Text(featuredArtistLine)
                             .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(palette.onSurfaceVariant)
                             .lineLimit(1)
                     }
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
+
+                if song.durationMs > 0 {
+                    Text(formatDuration(song.durationMs))
+                        .font(.system(size: 14, weight: .regular).monospacedDigit())
+                        .foregroundStyle(palette.onSurfaceVariant)
+                }
             }
             .contentShape(Rectangle())
             .overlay {
@@ -239,7 +252,7 @@ private struct AlbumTrackRow: View {
                 Image(systemName: "star.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(FavoriteStarColor.gold)
-                    .padding(.trailing, 2)
+                    .padding(.leading, 2)
                     .accessibilityHidden(true)
             }
 
@@ -250,7 +263,7 @@ private struct AlbumTrackRow: View {
                     Image(systemName: "ellipsis")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(palette.onSurfaceVariant)
-                        .frame(width: 36, height: 44)
+                        .frame(width: 32, height: 42)
                         .contentShape(Rectangle())
                 }
                 .menuStyle(.button)

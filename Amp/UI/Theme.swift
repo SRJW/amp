@@ -226,8 +226,8 @@ struct ThemedRoot<Content: View>: View {
 
 extension View {
     /// An album/artist theme belongs only to that page's subtree, never to its parent or chrome.
-    func collectionArtworkTheme(_ source: ArtworkPaletteSource, alwaysFollowArtwork: Bool = false) -> some View {
-        modifier(CollectionArtworkTheme(source: source, alwaysFollowArtwork: alwaysFollowArtwork))
+    func collectionArtworkTheme(_ source: ArtworkPaletteSource, alwaysFollowArtwork: Bool = false, forcedScheme: ColorScheme? = nil) -> some View {
+        modifier(CollectionArtworkTheme(source: source, alwaysFollowArtwork: alwaysFollowArtwork, forcedScheme: forcedScheme))
     }
 
     /// A floating Liquid Glass surface with continuous rounded corners on iOS 26+,
@@ -337,17 +337,48 @@ struct AdaptiveNavigationBarGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder func body(content: Content) -> some View {
+        let base = content.background(MinimalBackButtonConfigurator())
         if #available(iOS 26.0, *), settings.glassEnabled, !reduceTransparency {
-            content
+            base
                 .toolbarBackground(.automatic, for: .navigationBar)
                 .scrollEdgeEffectStyle(.soft, for: .top)
         } else if forceVisibleFallback {
-            content
+            base
                 .toolbarBackground(palette.background, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
         } else {
-            content
+            base
                 .toolbarBackground(palette.background, for: .navigationBar)
+        }
+    }
+}
+
+private struct MinimalBackButtonConfigurator: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ uiViewController: Controller, context: Context) {
+        uiViewController.applyMinimalBackButtons()
+    }
+
+    final class Controller: UIViewController {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            applyMinimalBackButtons()
+        }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            applyMinimalBackButtons()
+        }
+
+        func applyMinimalBackButtons() {
+            var current: UIViewController? = self
+            while let parent = current?.parent {
+                parent.navigationItem.backButtonDisplayMode = .minimal
+                current = parent
+            }
+            navigationController?.viewControllers.forEach {
+                $0.navigationItem.backButtonDisplayMode = .minimal
+            }
         }
     }
 }
@@ -387,6 +418,7 @@ extension EnvironmentValues {
 struct CollectionArtworkTheme: ViewModifier {
     let source: ArtworkPaletteSource
     var alwaysFollowArtwork = false
+    var forcedScheme: ColorScheme? = nil
     @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) private var scheme
     @Environment(\.palette) private var inheritedPalette
@@ -395,7 +427,8 @@ struct CollectionArtworkTheme: ViewModifier {
 
     func body(content: Content) -> some View {
         let followsArtwork = alwaysFollowArtwork || (settings.customTheme == nil && settings.theme == .artwork)
-        let palette = followsArtwork ? AppPalette.artwork(artworkPalette.palette(for: source), scheme: scheme) : inheritedPalette
+        let resolvedScheme = forcedScheme ?? scheme
+        let palette = followsArtwork ? AppPalette.artwork(artworkPalette.palette(for: source), scheme: resolvedScheme) : inheritedPalette
         content.environment(\.palette, palette).tint(palette.primary).toggleStyle(PaletteToggleStyle())
             .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
                 if note.object as? String == source.url?.path { artworkRevision += 1 }

@@ -24,6 +24,8 @@ struct LyricsPalette: Equatable, Sendable {
     let surface: UInt32
     /// Unmodified sampled artwork colour, independent of the readable lyrics theme.
     var artworkDominant: UInt32 = ArtworkColors.fallback.primary
+    /// Vivid chromatic colour extracted from the artwork for hero action buttons (like Artist Play/i/★).
+    var artworkAccent: UInt32 = ArtworkColors.fallback.accent
     /// Top to bottom; [surface] in the middle.
     let gradient: [UInt32]
     /// Headings and the active line.
@@ -139,7 +141,9 @@ struct LyricsPalette: Equatable, Sendable {
         let overall = colourfulness / Double(counted)
         let saturation: Float = overall < neutralColourfulness ? 0 : Float(bandVotes / bandPixels(pixels, band))
         var palette = from(hue: hue, saturation: saturation, artworkLightness: Float(lightness / Double(counted)), secondHue: second)
-        palette.artworkDominant = DominantColorExtractor.colors(pixels: pixels).primary
+        let extracted = DominantColorExtractor.colors(pixels: pixels)
+        palette.artworkDominant = extracted.primary
+        palette.artworkAccent = extracted.accent
         return palette
     }
 
@@ -225,6 +229,34 @@ struct LyricsPalette: Equatable, Sendable {
     }
 
     var onButtonFill: UInt32 { Self.readableOn(buttonFill) }
+
+    /// Luminous accent hue derived from the artist portrait/artwork for hero action buttons
+    /// (Play circle fill and i / Shuffle / Star icon tint), falling back to crisp white on monochrome art.
+    var vibrantButtonAccent: UInt32 {
+        let accentHsl = hslOf(artworkAccent)
+        let useExtracted = accentHsl.s >= 0.24 && accentHsl.l > 0.14 && accentHsl.l < 0.90
+        let chosenHue = useExtracted ? accentHsl.h : seed.hue
+        let chosenSat = useExtracted ? accentHsl.s : seed.saturation
+        guard chosenSat >= Self.neutralSaturation else { return 0xFFFF_FFFF }
+        let targetSat = (chosenSat * 1.25).clamped(0.64, 0.90)
+        // Greens and yellows read vibrantly around l ≈ 0.66–0.72; deeper blues/purples need slightly higher lightness on dark backdrops.
+        let baseLight: Float = (chosenHue >= 40 && chosenHue <= 175) ? 0.68 : 0.72
+        var light = max(baseLight, accentHsl.l.clamped(0.64, 0.78))
+        while light <= 0.86 {
+            let candidate = hslToArgb(chosenHue, targetSat, light)
+            if contrast(candidate, surface) >= Self.textContrast { return candidate }
+            light += 0.03
+        }
+        return hslToArgb(chosenHue, targetSat, 0.74)
+    }
+
+    /// High-contrast dark ink drawn inside a filled `vibrantButtonAccent` Play button.
+    var onVibrantButtonAccent: UInt32 {
+        let accent = vibrantButtonAccent
+        let accentHsl = hslOf(accent)
+        let tintedDark = hslToArgb(accentHsl.h, min(accentHsl.s * 0.45, 0.42), 0.14)
+        return contrast(tintedDark, accent) >= Self.textContrast ? tintedDark : Self.darkText
+    }
 
     /// The colour (h, s, l), darkened under light text / lightened under dark text until [content] reads on it.
     private static func readableStop(_ hue: Float, _ saturation: Float, _ lightness: Float, _ content: UInt32, _ isLightText: Bool) -> UInt32 {
@@ -318,6 +350,8 @@ struct LyricsColors: Equatable {
     /// A card's diagonal body and its rim (see [LyricsPalette.cardGradient]).
     let cardGradient: [Color]
     let rim: Color
+    let buttonAccent: Color
+    let onButtonAccent: Color
 
     init(_ palette: LyricsPalette, scheme: ColorScheme? = nil) {
         let palette = scheme.map { palette.forScheme($0) } ?? palette
@@ -328,6 +362,8 @@ struct LyricsColors: Equatable {
         content = Color(argb: palette.content)
         secondary = Color(argb: palette.secondary)
         accent = Color(argb: palette.accent)
+        buttonAccent = Color(argb: palette.vibrantButtonAccent)
+        onButtonAccent = Color(argb: palette.onVibrantButtonAccent)
     }
 }
 

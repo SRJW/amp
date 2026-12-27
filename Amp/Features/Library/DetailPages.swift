@@ -87,40 +87,73 @@ struct AlbumDetailView: View {
     @State private var selecting = false
     @State private var selected: Set<Int64> = []
     @State private var pendingAlbumDeletion = false
+    @State private var artworkPalette = ArtworkPaletteState()
+    @State private var artworkRevision = 0
 
     var body: some View {
         let origin = CollectionRef.album(albumId)
+        let coverURL = library.albumCoverSong[albumId]?.url
+        let source = ArtworkPaletteSource.track(coverURL)
+        let sampled = artworkPalette.palette(for: source).forScheme(.dark)
+        let colors = LyricsColors(sampled)
+        let stops = PlayerBackdropPalette.deepStops(for: Color(argb: sampled.artworkDominant))
+
         PlayerSongReveal(destination: .album(albumId), songs: songs) {
-            ScrollView {
-                if let album = library.album(albumId) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        AlbumHeroHeader(
-                            album: album,
-                            songs: songs,
-                            canPlay: !songs.isEmpty,
-                            isFavorite: settings.isAlbumFavorite(albumId),
-                            onPlay: { actions.playInOrder(songs, origin: origin) },
-                            onShuffle: { actions.playShuffled(songs, origin: origin) },
-                            onToggleFavorite: { settings.toggleFavoriteAlbum(albumId) },
-                            onOpenArtist: album.artistId != 0 ? { router.open(.artist(album.artistId)) } : nil
-                        )
-                        ScopedTagRepairSummary(songs: songs)
-                        let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
-                        CollectionTransitionTrackList(
-                            collection: origin,
-                            tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
-                            showTrackNumbers: !showsTrackArtwork,
-                            albumStyle: !showsTrackArtwork,
-                            albumArtist: album.artist,
-                            showConnectors: false,
-                            selection: selecting ? $selected : nil
-                        )
-                        AlbumFooterSummary(album: album, songs: songs)
-                            .padding(.bottom, Spacing.md)
+            GeometryReader { geo in
+                let width = geo.size.width
+                let heroBackdropHeight = min(max(width * 1.18, 430), 500)
+                let metaTopSpacer = min(max(width * 0.78, 295), 342)
+                ScrollView {
+                    if let album = library.album(albumId) {
+                        ZStack(alignment: .top) {
+                            ArtistScrollPortrait(hasPhoto: true) {
+                                AlbumArtworkView(albumId: album.id, maxPixels: 1200)
+                            }
+                            .frame(width: width, height: heroBackdropHeight)
+
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                Color.clear
+                                    .frame(height: metaTopSpacer)
+                                    .allowsHitTesting(false)
+
+                                AlbumHeroHeader(
+                                    album: album,
+                                    songs: songs,
+                                    canPlay: !songs.isEmpty,
+                                    isFavorite: settings.isAlbumFavorite(albumId),
+                                    playInk: stops.mid,
+                                    onPlay: { actions.playInOrder(songs, origin: origin) },
+                                    onShuffle: { actions.playShuffled(songs, origin: origin) },
+                                    onToggleFavorite: { settings.toggleFavoriteAlbum(albumId) },
+                                    onOpenArtist: album.artistId != 0 ? { router.open(.artist(album.artistId)) } : nil
+                                )
+
+                                ScopedTagRepairSummary(songs: songs)
+
+                                let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
+                                CollectionTransitionTrackList(
+                                    collection: origin,
+                                    tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
+                                    showTrackNumbers: !showsTrackArtwork,
+                                    albumStyle: !showsTrackArtwork,
+                                    albumArtist: album.artist,
+                                    showConnectors: false,
+                                    selection: selecting ? $selected : nil
+                                )
+
+                                AlbumFooterSummary(album: album, songs: songs)
+                                    .padding(.bottom, AppNavigationMetrics.reservedHeight + 24)
+                            }
+                            .frame(width: width)
+                        }
+                        .frame(width: width)
+                    } else {
+                        EmptyState(message: "This album is no longer in your library.", systemImage: "square.stack")
+                            .padding(.top, 120)
                     }
-                } else {
-                    EmptyState(message: "This album is no longer in your library.", systemImage: "square.stack")
                 }
+                .coordinateSpace(name: ArtistScrollPortrait<EmptyView>.coordinateSpace)
+                .scrollIndicators(.hidden)
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -133,12 +166,14 @@ struct AlbumDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.ultraThinMaterial)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 0.5)
+                    Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.5)
                 }
             }
         }
         .tracksLibraryScrolling()
+        .ignoresSafeArea(.container, edges: .top)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .modifier(CollectionTopEdgeEffect())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -148,6 +183,7 @@ struct AlbumDetailView: View {
                         selecting = false
                         selected.removeAll()
                     }
+                    .foregroundStyle(.white)
                 }
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -175,12 +211,17 @@ struct AlbumDetailView: View {
                                 Label(L("Delete from device"), systemImage: "trash")
                             }
                         }
-                    } label: { Image(systemName: "ellipsis") }
-                    .tint(.primary)
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .foregroundStyle(.white)
+                    }
+                    .buttonBorderShape(.circle)
+                    .tint(.white)
                     .accessibilityLabel("Album options")
                 }
             }
         }
+        .tint(.white)
         .confirmationDialog(
             L("Delete album from device?"),
             isPresented: $pendingAlbumDeletion,
@@ -205,20 +246,42 @@ struct AlbumDetailView: View {
             }
         }
         .task(id: "\(albumId)-\(library.contentRevision)") { songs = (try? library.database.songsOfAlbum(albumId)) ?? [] }
-        .background { AlbumPageBackground() }
-        .collectionArtworkTheme(.track(library.albumCoverSong[albumId]?.url), alwaysFollowArtwork: true)
+        .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
+            if note.object as? String == coverURL?.path { artworkRevision += 1 }
+        }
+        .task(id: "\(coverURL?.path ?? "")|\(artworkRevision)") {
+            guard let coverURL else { return }
+            let revision = ArtworkLoader.shared.revision(for: coverURL.path)
+            let palette = await LyricsPaletteCache.shared.palette(for: .track(coverURL))
+            guard !Task.isCancelled else { return }
+            artworkPalette.set(palette, for: .track(coverURL), revision: revision)
+        }
+        .background { AlbumPageBackground(stops: stops, colors: colors) }
+        .collectionArtworkTheme(source, alwaysFollowArtwork: true, forcedScheme: .dark)
     }
 }
 
 private struct AlbumPageBackground: View {
-    @Environment(\.palette) private var palette
+    let stops: PlayerBackdropPalette.Stops
+    let colors: LyricsColors
+
     var body: some View {
         ZStack {
-            palette.background.ignoresSafeArea()
             LinearGradient(
-                colors: [palette.surface.opacity(0.28), .clear],
+                colors: [stops.top, stops.mid, stops.bottom],
                 startPoint: .top,
-                endPoint: .center
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            LinearGradient(
+                colors: [
+                    (colors.gradient.first ?? colors.surface).opacity(0.32),
+                    colors.surface.opacity(0.42),
+                    (colors.gradient.last ?? colors.surface).opacity(0.55)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
             )
             .ignoresSafeArea()
         }
@@ -230,11 +293,11 @@ private struct AlbumHeroHeader: View {
     let songs: [Song]
     let canPlay: Bool
     let isFavorite: Bool
+    let playInk: Color
     let onPlay: () -> Void
     let onShuffle: () -> Void
     let onToggleFavorite: () -> Void
     let onOpenArtist: (() -> Void)?
-    @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var metadataLine: String {
@@ -249,55 +312,49 @@ private struct AlbumHeroHeader: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { AlbumArtworkView(albumId: album.id, maxPixels: 1200) }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .frame(maxWidth: 256)
-                .shadow(color: .black.opacity(0.34), radius: 18, y: 10)
-                .padding(.top, Spacing.sm)
-
             VStack(spacing: 5) {
                 Text(CollectionDisplayTitle.normalized(album.title))
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(palette.onSurface)
+                    .font(.system(size: 26, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
+                    .shadow(color: .black.opacity(0.24), radius: 10, y: 2)
                     .accessibilityIdentifier("collectionHeroTitle")
 
                 if let onOpenArtist, !album.artist.isBlank {
                     Button(action: onOpenArtist) {
                         Text(album.artist)
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(palette.onSurface.opacity(0.88))
+                            .font(.system(size: 19, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.88))
                             .lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 } else if !album.artist.isBlank {
                     Text(album.artist)
-                        .font(.system(size: 18, weight: .regular))
-                        .foregroundStyle(palette.onSurface.opacity(0.88))
+                        .font(.system(size: 19, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.88))
                         .lineLimit(1)
                 }
 
                 if !metadataLine.isEmpty {
                     Text(metadataLine)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.onSurfaceVariant)
+                        .foregroundStyle(.white.opacity(0.68))
                         .lineLimit(1)
-                        .padding(.top, 1)
+                        .padding(.top, 2)
                 }
             }
             .padding(.horizontal, Spacing.heroGutter)
-            .padding(.top, 18)
 
             HStack(spacing: 14) {
                 Button(action: onShuffle) {
                     Image(systemName: "shuffle")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.onSurface)
+                        .foregroundStyle(.white)
                         .frame(width: 48, height: 48)
-                        .background(Circle().fill(palette.onSurface.opacity(0.14)))
+                        .background(Circle().fill(Color.white.opacity(0.16)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
                         .contentShape(Circle())
                 }
                 .buttonStyle(FloatingControlPressStyle())
@@ -306,10 +363,11 @@ private struct AlbumHeroHeader: View {
                 Button(action: onPlay) {
                     Label(L("Play"), systemImage: "play.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(palette.onFilledButton)
+                        .foregroundStyle(playInk)
                         .frame(minWidth: 168, minHeight: 48)
                         .padding(.horizontal, Spacing.lg)
-                        .background(Capsule().fill(palette.filledButton))
+                        .background(Capsule().fill(Color.white))
+                        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
                         .contentShape(Capsule())
                 }
                 .buttonStyle(FloatingControlPressStyle())
@@ -319,13 +377,14 @@ private struct AlbumHeroHeader: View {
                     isFavorite: isFavorite,
                     iconSize: 19,
                     hitSize: 48,
-                    ink: palette.onSurface,
+                    ink: .white,
                     reduceMotion: reduceMotion,
                     addLabel: L("Favorite album"),
                     removeLabel: L("Remove album from favorites"),
                     action: onToggleFavorite
                 )
-                .background(Circle().fill(palette.onSurface.opacity(isFavorite ? 0.22 : 0.14)))
+                .background(Circle().fill(Color.white.opacity(isFavorite ? 0.24 : 0.16)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6))
                 .contentShape(Circle())
             }
             .disabled(!canPlay)
@@ -344,41 +403,54 @@ private struct AlbumFooterSummary: View {
 
     private var summaryLine: String {
         let totalMs = songs.reduce(Int64(0)) { $0 + $1.durationMs }
-        let totalMinutes = totalMs > 0 ? max(1, Int((totalMs + 30_000) / 60_000)) : 0
         let duration: String?
-        if totalMinutes <= 0 {
+        if totalMs <= 0 {
             duration = nil
-        } else if totalMinutes < 60 {
-            duration = "\(totalMinutes) \(totalMinutes == 1 ? "minute" : "minutes")"
+        } else if songs.count == 1 {
+            duration = formatDuration(totalMs)
         } else {
-            let hours = totalMinutes / 60
-            let mins = totalMinutes % 60
-            let hText = "\(hours) \(hours == 1 ? "hour" : "hours")"
-            duration = mins > 0 ? "\(hText), \(mins) \(mins == 1 ? "minute" : "minutes")" : hText
+            let totalMinutes = max(1, Int((totalMs + 30_000) / 60_000))
+            if totalMinutes < 60 {
+                duration = "\(totalMinutes) \(totalMinutes == 1 ? "minute" : "minutes")"
+            } else {
+                let hours = totalMinutes / 60
+                let mins = totalMinutes % 60
+                let hText = "\(hours) \(hours == 1 ? "hour" : "hours")"
+                duration = mins > 0 ? "\(hText), \(mins) \(mins == 1 ? "minute" : "minutes")" : hText
+            }
         }
-        return [countLabel(songs.count, "song"), duration].compactMap { $0 }.joined(separator: ", ")
+        return [countLabel(songs.count, "song"), duration].compactMap { $0 }.joined(separator: "   ")
     }
 
-    private var detailsLine: String? {
-        let resolvedYear = (1900...2099).contains(album.year)
-            ? album.year
-            : songs.map(\.year).first(where: { (1900...2099).contains($0) })
-        let codec = songs.compactMap { $0.codec?.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var formatTag: String? {
+        if songs.contains(where: \.isLossless) {
+            let codec = songs.compactMap { $0.codec?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first(where: { !$0.isEmpty })?.uppercased()
+            return codec.map { "\($0) · Lossless" } ?? "Lossless"
+        }
+        return songs.compactMap { $0.codec?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { !$0.isEmpty })?.uppercased()
-        let parts = [resolvedYear.map(String.init), codec].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var body: some View {
         if !songs.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(summaryLine)
-                if let detailsLine {
-                    Text(detailsLine)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(palette.onSurfaceVariant)
+                if let formatTag {
+                    Text(formatTag)
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundStyle(palette.onSurface.opacity(0.76))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(palette.onSurface.opacity(0.12))
+                        )
                 }
             }
-            .font(.system(size: 14, weight: .regular))
-            .foregroundStyle(palette.onSurfaceVariant)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Spacing.lg)
             .padding(.top, Spacing.md)
@@ -525,14 +597,16 @@ struct ArtistDetailView: View {
                                 .accessibilityIdentifier("collectionHeroTitle")
 
                             // Centered 4-button Apple Music + amp action row: Info (i) · Play · Shuffle · Star (favorite).
+                            let accent = colors.buttonAccent
+                            let onAccent = colors.onButtonAccent
                             HStack(spacing: 18) {
                                 Button { showsInfoSheet = true } label: {
                                     Image(systemName: "info")
                                         .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(accent)
                                         .frame(width: 48, height: 48)
-                                        .background(Circle().fill(Color.white.opacity(0.15)))
-                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                                        .background(Circle().fill(Color.white.opacity(0.14)))
+                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6))
                                 }
                                 .buttonStyle(FloatingControlPressStyle())
                                 .accessibilityLabel(L("Artist info"))
@@ -547,11 +621,11 @@ struct ArtistDetailView: View {
                                 } label: {
                                     Image(systemName: isPlayingArtist ? "pause.fill" : "play.fill")
                                         .font(.system(size: 25, weight: .bold))
-                                        .foregroundStyle(baseTone)
+                                        .foregroundStyle(onAccent)
                                         .offset(x: isPlayingArtist ? 0 : 2)
                                         .frame(width: 66, height: 66)
-                                        .background(Circle().fill(Color.white))
-                                        .shadow(color: .black.opacity(0.18), radius: 12, y: 5)
+                                        .background(Circle().fill(accent))
+                                        .shadow(color: .black.opacity(0.22), radius: 12, y: 5)
                                 }
                                 .buttonStyle(FloatingControlPressStyle())
                                 .disabled(allSongs.isEmpty)
@@ -564,10 +638,10 @@ struct ArtistDetailView: View {
                                 } label: {
                                     Image(systemName: "shuffle")
                                         .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(.white)
+                                        .foregroundStyle(accent)
                                         .frame(width: 48, height: 48)
-                                        .background(Circle().fill(Color.white.opacity(0.15)))
-                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                                        .background(Circle().fill(Color.white.opacity(0.14)))
+                                        .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6))
                                 }
                                 .buttonStyle(FloatingControlPressStyle())
                                 .disabled(allSongs.isEmpty)
@@ -581,15 +655,16 @@ struct ArtistDetailView: View {
                                     isFavorite: isFav,
                                     iconSize: 20,
                                     hitSize: 48,
-                                    ink: .white,
+                                    ink: accent,
+                                    activeInk: accent,
                                     reduceMotion: reduceMotion,
                                     addLabel: L("Favorite artist"),
                                     removeLabel: L("Remove artist from favorites")
                                 ) {
                                     settings.toggleFavoriteArtist(artistId)
                                 }
-                                .background(Circle().fill(Color.white.opacity(isFav ? 0.24 : 0.15)))
-                                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.6))
+                                .background(Circle().fill(isFav ? accent.opacity(0.22) : Color.white.opacity(0.14)))
+                                .overlay(Circle().strokeBorder(isFav ? accent.opacity(0.42) : Color.white.opacity(0.16), lineWidth: 0.6))
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 22)
@@ -799,6 +874,7 @@ struct ArtistDetailView: View {
                     Image(systemName: "ellipsis")
                         .foregroundStyle(.white)
                 }
+                .buttonBorderShape(.circle)
                 .tint(.white)
                 .accessibilityLabel("Artist options")
             }

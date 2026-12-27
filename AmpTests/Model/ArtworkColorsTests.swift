@@ -63,4 +63,21 @@ final class ArtworkColorsTests: XCTestCase {
         ]
         XCTAssertEqual(FixTagsStore.incomplete(songs, fields: [.title, .artist, .album, .trackNumber]).map(\.id), [2, 3, 4, 5, 6])
     }
+
+    func testVibrantButtonAccentAdaptsToGreenYellowAndNeutralArtwork() {
+        let greenPalette = LyricsPalette.fromPixels(image { _ in 0xFF28_D878 })
+        let greenAccent = hslOf(greenPalette.vibrantButtonAccent)
+        XCTAssertGreaterThan(greenAccent.s, 0.55)
+        XCTAssertTrue((95...175).contains(greenAccent.h), "Green portrait should yield green accent, got hue \(greenAccent.h)")
+        XCTAssertGreaterThanOrEqual(LyricsPalette.contrast(greenPalette.onVibrantButtonAccent, greenPalette.vibrantButtonAccent), LyricsPalette.textContrast)
+
+        let yellowPalette = LyricsPalette.fromPixels(image { _ in 0xFFF2_C830 })
+        let yellowAccent = hslOf(yellowPalette.vibrantButtonAccent)
+        XCTAssertGreaterThan(yellowAccent.s, 0.55)
+        XCTAssertTrue((30...65).contains(yellowAccent.h), "Yellow portrait should yield warm yellow accent, got hue \(yellowAccent.h)")
+        XCTAssertGreaterThanOrEqual(LyricsPalette.contrast(yellowPalette.onVibrantButtonAccent, yellowPalette.vibrantButtonAccent), LyricsPalette.textContrast)
+
+        let greyPalette = LyricsPalette.fromPixels(image { _ in 0xFF70_7070 })
+        XCTAssertEqual(greyPalette.vibrantButtonAccent, 0xFFFF_FFFF)
+    }
 }

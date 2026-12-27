@@ -15,6 +15,7 @@ struct EntityCategoryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(LibraryActions.self) private var actions
     @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @AppStorage private var sort: String
     @State private var query = ""
@@ -47,6 +48,7 @@ struct EntityCategoryView: View {
         let sort: String
         let query: String
         let selecting: Bool
+        let favoriteAlbumIds: [Int64]
     }
 
     private var loadKey: LoadKey {
@@ -60,7 +62,8 @@ struct EntityCategoryView: View {
             category: category,
             sort: sort,
             query: query,
-            selecting: selecting
+            selecting: selecting,
+            favoriteAlbumIds: category == .albums ? settings.stored.favoriteAlbumIds : []
         )
     }
 
@@ -74,7 +77,15 @@ struct EntityCategoryView: View {
         let tracks = !resolvedSongs.isEmpty ? resolvedSongs : (precomputed?.songs ?? [])
         Group {
             if usesNativeGrid {
-                let effectiveItems = !resolvedGridItems.isEmpty ? resolvedGridItems : (precomputed?.items ?? [])
+                let rawItems = !resolvedGridItems.isEmpty ? resolvedGridItems : (precomputed?.items ?? [])
+                let favoriteAlbums = category == .albums ? Set(settings.stored.favoriteAlbumIds) : []
+                let effectiveItems = category == .albums
+                    ? rawItems.map { item in
+                        var updated = item
+                        updated.isFavorite = favoriteAlbums.contains(item.id)
+                        return updated
+                    }
+                    : rawItems
                 let effectiveAnchors = !resolvedGridAnchors.isEmpty ? resolvedGridAnchors : (precomputed?.anchors ?? [:])
                 let showsAlphabet = (LibrarySort(rawValue: sort) ?? .title).supportsAlphabetIndex && effectiveAnchors.count > 1
                 ZStack(alignment: .bottomTrailing) {
@@ -224,6 +235,7 @@ struct EntityCategoryView: View {
         let lastPlayed = library.albumLastPlayed
         let albumCovers = library.albumCoverSong
         let database = library.database
+        let favoriteAlbumIds = category == .albums ? Set(settings.stored.favoriteAlbumIds) : []
 
         let computed = await Task.detached(priority: .userInitiated) { () -> ([NativeEntityItem], [String: Int], [String], [BrowseBucket], [Song], [String: String]) in
             let match = SectionSearch(query)
@@ -276,7 +288,8 @@ struct EntityCategoryView: View {
                         fileArtworkPath: nil,
                         circular: false,
                         monogram: nil,
-                        placeholderSymbol: "square.stack"
+                        placeholderSymbol: "square.stack",
+                        isFavorite: favoriteAlbumIds.contains(album.id)
                     )
                 }
                 gridAnchors = isSearching || !(LibrarySort(rawValue: sortRaw) ?? .title).supportsAlphabetIndex ? [:] : SongAlphabet.indexAnchors(albums) {

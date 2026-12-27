@@ -298,6 +298,7 @@ struct ArtworkTile<Cover: View>: View {
     let title: String
     let subtitle: String?
     var circular = false
+    var isFavorite = false
     let action: () -> Void
     @ViewBuilder let cover: () -> Cover
     @Environment(\.palette) private var palette
@@ -310,7 +311,15 @@ struct ArtworkTile<Cover: View>: View {
                     .overlay { cover() }
                     .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)))
                     .padding(.bottom, Spacing.sm - 2)
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.onSurface).lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.onSurface).lineLimit(1)
+                    if isFavorite && !circular {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(FavoriteStarColor.gold)
+                            .accessibilityHidden(true)
+                    }
+                }
                 if let subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(palette.onSurfaceVariant).lineLimit(1)
                 }
@@ -323,9 +332,12 @@ struct ArtworkTile<Cover: View>: View {
 struct AlbumTile: View {
     let album: Album
     let action: () -> Void
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        ArtworkTile(title: album.title, subtitle: album.artist, action: action) { AlbumArtworkView(albumId: album.id) }
+        ArtworkTile(title: album.title, subtitle: album.artist, isFavorite: settings.isAlbumFavorite(album.id), action: action) {
+            AlbumArtworkView(albumId: album.id)
+        }
     }
 }
 

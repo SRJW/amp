@@ -149,6 +149,7 @@ struct NowPlayingOptionsOverlay: View {
                         iconSize: 17,
                         hitSize: 30,
                         ink: primaryInk,
+                        activeInk: primaryInk,
                         reduceMotion: reduceMotion
                     ) {
                         actions.toggleFavorite(current)

@@ -338,8 +338,8 @@ struct RootView: View {
             Button { router.activate(.library) } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 44)
             }
+            .buttonBorderShape(.circle)
             .accessibilityLabel("Back to Library")
         }
     }
@@ -361,7 +361,8 @@ struct RootView: View {
 
     @ToolbarContentBuilder private var closeTool: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Button { router.presentedTool = nil } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+            Button { router.presentedTool = nil } label: { Image(systemName: "xmark") }
+                .buttonBorderShape(.circle)
                 .accessibilityLabel("Close tool").accessibilityIdentifier("closeTool")
         }
     }

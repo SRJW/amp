@@ -11,6 +11,7 @@ struct NativeEntityItem: Equatable, Sendable {
     let circular: Bool
     let monogram: String?
     let placeholderSymbol: String
+    var isFavorite: Bool = false
 }
 
 /// Apple Music-style UIKit UICollectionView grid with cell recycling, velocity-aware
@@ -342,7 +343,10 @@ private final class NativeEntityTileCell: UICollectionViewCell {
     private let coverImageView = UIImageView()
     private let placeholderImageView = UIImageView()
     private let monogramLabel = UILabel()
+    private let titleRow = UIStackView()
     private let titleLabel = UILabel()
+    private let starImageView = UIImageView()
+    private let titleSpacer = UIView()
     private let subtitleLabel = UILabel()
 
     private var artworkTask: Task<Void, Never>?
@@ -380,11 +384,35 @@ private final class NativeEntityTileCell: UICollectionViewCell {
         coverImageView.clipsToBounds = true
         coverContainer.addSubview(coverImageView)
 
+        titleRow.translatesAutoresizingMaskIntoConstraints = false
+        titleRow.axis = .horizontal
+        titleRow.alignment = .center
+        titleRow.spacing = 4
+        contentView.addSubview(titleRow)
+
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = .preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.numberOfLines = 1
-        contentView.addSubview(titleLabel)
+        titleLabel.setContentHuggingPriority(.required, for: .horizontal)
+        titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        titleRow.addArrangedSubview(titleLabel)
+
+        starImageView.translatesAutoresizingMaskIntoConstraints = false
+        starImageView.image = UIImage(systemName: "star.fill")
+        starImageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
+        starImageView.tintColor = FavoriteStarColor.uiGold
+        starImageView.contentMode = .scaleAspectFit
+        starImageView.setContentHuggingPriority(.required, for: .horizontal)
+        starImageView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        starImageView.isHidden = true
+        titleRow.addArrangedSubview(starImageView)
+
+        titleSpacer.translatesAutoresizingMaskIntoConstraints = false
+        titleSpacer.setContentHuggingPriority(.init(1), for: .horizontal)
+        titleSpacer.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        titleSpacer.isHidden = true
+        titleRow.addArrangedSubview(titleSpacer)
 
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         subtitleLabel.font = .preferredFont(forTextStyle: .caption1)
@@ -409,11 +437,11 @@ private final class NativeEntityTileCell: UICollectionViewCell {
             coverImageView.topAnchor.constraint(equalTo: coverContainer.topAnchor),
             coverImageView.bottomAnchor.constraint(equalTo: coverContainer.bottomAnchor),
 
-            titleLabel.topAnchor.constraint(equalTo: coverContainer.bottomAnchor, constant: 6),
-            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            titleRow.topAnchor.constraint(equalTo: coverContainer.bottomAnchor, constant: 6),
+            titleRow.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            titleRow.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
 
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            subtitleLabel.topAnchor.constraint(equalTo: titleRow.bottomAnchor, constant: 2),
             subtitleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             subtitleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
         ])
@@ -455,6 +483,8 @@ private final class NativeEntityTileCell: UICollectionViewCell {
         coverImageView.image = nil
         placeholderImageView.isHidden = true
         monogramLabel.isHidden = true
+        starImageView.isHidden = true
+        titleSpacer.isHidden = true
     }
 
     func configure(item: NativeEntityItem, palette: AppPalette, artworkChangeVersion: Int, typography: NativeTypography = NativeTypography()) {
@@ -469,6 +499,9 @@ private final class NativeEntityTileCell: UICollectionViewCell {
         titleLabel.text = item.title
         titleLabel.textColor = onSurface
         titleLabel.textAlignment = item.circular ? .center : .natural
+        let showStar = item.isFavorite && !item.circular
+        starImageView.isHidden = !showStar
+        titleSpacer.isHidden = !showStar
         subtitleLabel.text = item.subtitle
         subtitleLabel.textColor = onSurfaceVariant
         subtitleLabel.textAlignment = item.circular ? .center : .natural
