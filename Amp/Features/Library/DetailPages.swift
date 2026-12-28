@@ -100,12 +100,11 @@ struct AlbumDetailView: View {
         PlayerSongReveal(destination: .album(albumId), songs: songs) {
             GeometryReader { geo in
                 let width = geo.size.width
-                let topPad = min(max(width * 0.06, 22), 30)
-                let metaTopSpacer = topPad + width * 0.80
+                let metaTopSpacer = width * 0.78
                 ScrollView {
                     if let album = library.album(albumId) {
                         ZStack(alignment: .top) {
-                            AlbumScrollArtwork(albumId: album.id, width: width, topPad: topPad)
+                            AlbumScrollArtwork(albumId: album.id, width: width)
 
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 Color.clear
@@ -126,7 +125,7 @@ struct AlbumDetailView: View {
 
                                 ScopedTagRepairSummary(songs: songs)
 
-                                let showsTrackArtwork = album.title == unknownAlbum || album.isCompilation || Set(songs.map(\.artistId)).count > 1
+                                let showsTrackArtwork = album.title == unknownAlbum
                                 CollectionTransitionTrackList(
                                     collection: origin,
                                     tracks: songs.map { StudioTrack(song: $0, occurrence: TrackOccurrence($0.id)) },
@@ -257,42 +256,25 @@ struct AlbumDetailView: View {
     }
 }
 
-/// Full-width 1:1 album hero artwork (never side-cropped), with a blurred top extension under
-/// the status bar / controls and a silky color-matched lower seam into the album backdrop.
+/// Full-width 1:1 album hero artwork flush to the top edge (never side-cropped and with zero
+/// mirror seam), dissolving smoothly at the bottom into the lower-edge album backdrop.
 private struct AlbumScrollArtwork: View {
     static var coordinateSpace: String { "album-hero-scroll" }
     let albumId: Int64
     let width: CGFloat
-    let topPad: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let totalHeight = topPad + width
         GeometryReader { geo in
             let offset = geo.frame(in: .named(Self.coordinateSpace)).minY
             let pull = reduceMotion ? 0 : max(offset, 0)
-            let scale = 1 + pull / max(totalHeight, 1)
+            let scale = 1 + pull / max(width, 1)
 
             ZStack(alignment: .top) {
-                // Softly blurred mirrored top strip behind the clock & navigation circles.
-                AlbumArtworkView(albumId: albumId, maxPixels: 600)
-                    .frame(width: width, height: width)
-                    .scaleEffect(x: 1.04, y: -1.04, anchor: .top)
-                    .offset(y: topPad + 12)
-                    .frame(width: width, height: topPad + 48, alignment: .top)
-                    .clipped()
-                    .blur(radius: 24, opaque: true)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: 0.72),
-                        .init(color: .clear, location: 1)
-                    ], startPoint: .top, endPoint: .bottom))
-
                 // Lower blurred halo extending the exact bottom edge colours into the backdrop.
                 AlbumArtworkView(albumId: albumId, maxPixels: 600)
                     .frame(width: width, height: width)
                     .scaleEffect(x: 1.06, y: 1.16, anchor: .top)
-                    .offset(y: topPad)
                     .blur(radius: 36)
                     .mask(LinearGradient(stops: [
                         .init(color: .clear, location: 0.56),
@@ -300,34 +282,32 @@ private struct AlbumScrollArtwork: View {
                         .init(color: .white.opacity(0.28), location: 0.93),
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom))
-                    .frame(width: width, height: totalHeight + 76, alignment: .top)
+                    .frame(width: width, height: width + 76, alignment: .top)
 
-                // Uncropped 1:1 album cover crisp across the middle, dissolving cleanly at top and bottom.
+                // Uncropped 1:1 album cover starting flush at y = 0, dissolving cleanly at the bottom.
                 AlbumArtworkView(albumId: albumId, maxPixels: 1200)
                     .frame(width: width, height: width)
                     .mask(LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .white, location: 0.07),
-                        .init(color: .white, location: 0.74),
-                        .init(color: .white.opacity(0.74), location: 0.84),
+                        .init(color: .white, location: 0),
+                        .init(color: .white, location: 0.72),
+                        .init(color: .white.opacity(0.74), location: 0.83),
                         .init(color: .white.opacity(0.28), location: 0.93),
                         .init(color: .clear, location: 1)
                     ], startPoint: .top, endPoint: .bottom))
-                    .padding(.top, topPad)
 
                 // Subtle top contrast veil so status bar text stays legible on bright covers.
                 LinearGradient(
-                    colors: [Color.black.opacity(0.20), .clear],
+                    colors: [Color.black.opacity(0.22), .clear],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: max(topPad + 54, 80))
+                .frame(height: 88)
             }
-            .frame(width: width, height: totalHeight + 76, alignment: .top)
+            .frame(width: width, height: width + 76, alignment: .top)
             .scaleEffect(x: scale, y: scale, anchor: .top)
             .offset(y: -pull)
         }
-        .frame(width: width, height: totalHeight)
+        .frame(width: width, height: width)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
