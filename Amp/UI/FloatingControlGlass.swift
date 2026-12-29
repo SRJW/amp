@@ -12,6 +12,7 @@ struct FloatingControlGlass: ViewModifier {
     /// interactive glass on their common ancestor can promote one child button
     /// to the entire surface when that ancestor reappears.
     var isContainer = false
+    var tint: Color? = nil
 
     @ViewBuilder func body(content: Content) -> some View {
         if active && surfaceOpacity >= 1 {
@@ -34,9 +35,9 @@ struct FloatingControlGlass: ViewModifier {
 
     @ViewBuilder private func surface<Control: View>(_ control: Control, interactive: Bool) -> some View {
         if let cornerRadius {
-            control.glassSurface(cornerRadius: cornerRadius, enabled: enabled, interactive: interactive)
+            control.glassSurface(cornerRadius: cornerRadius, enabled: enabled, interactive: interactive, tint: tint)
         } else {
-            control.glassCapsule(enabled: enabled, interactive: interactive)
+            control.glassCapsule(enabled: enabled, interactive: interactive, tint: tint)
         }
     }
 }

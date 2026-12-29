@@ -448,7 +448,7 @@ struct PlayerSearchGlyph: View {
 struct PlayerSettingsGlyph: View {
     var body: some View {
         Image(systemName: "gearshape.fill")
-            .font(.system(size: 25, weight: .bold))
+            .font(.system(size: 28, weight: .bold))
             .frame(width: 32, height: 32)
     }
 }

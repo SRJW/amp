@@ -2,6 +2,11 @@ import Observation
 import SwiftUI
 import UIKit
 
+struct NativeNavigationLayout: Equatable {
+    var centresX: [CGFloat]
+    var centreYFromBottom: CGFloat
+}
+
 /// Scroll changes only this small object, observed by the chrome rather than the library tree.
 @MainActor
 @Observable
@@ -11,6 +16,8 @@ final class LibraryChromeState {
     private(set) var compactLevel: CGFloat = 0
     /// Real UIKit iOS 26 tab bar bottom clearance for MiniPlayer spacing.
     var nativeBarBottomClearance: CGFloat? = nil
+    /// Real UIKit iOS 26 tab glyph centres so Now Playing matches Library pixel-for-pixel.
+    var nativeNavigationLayout: NativeNavigationLayout? = nil
     /// Scroll-responsive iOS 27 bottom dock collapse/expand.
     @ObservationIgnored var tracksScroll = true
     @ObservationIgnored private var directionalTravel: CGFloat = 0

@@ -6,7 +6,7 @@ enum MiniPlayerMetrics {
     static let height: CGFloat = ArtworkSize.miniPlayer + artworkVerticalInset * 2
     static let horizontalInset: CGFloat = 12
     static let columnSpacing: CGFloat = 9
-    static let cornerRadius: CGFloat = 24
+    static let cornerRadius: CGFloat = 30
     static let artworkCornerRadius: CGFloat = 10
     static let titleSize: CGFloat = 14.5
     static let subtitleSize: CGFloat = 11.5
@@ -171,16 +171,13 @@ struct MiniPlayer: View {
 
     @ViewBuilder private func playbackLabel(isPlaying: Bool, circleSize: CGFloat = 42, iconScale: CGFloat = 1) -> some View {
         let glyph = Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-            .font(.system(size: MiniPlayerMetrics.playSize * iconScale, weight: .bold))
+            .font(.system(size: (MiniPlayerMetrics.playSize + 1) * iconScale, weight: .bold))
             .contentTransition(.symbolEffect(.replace))
             .frame(width: circleSize, height: circleSize)
-        if #available(iOS 26.0, *), settings.glassEnabled {
-            // Bind native interaction to this bounded control, rather than an
-            // interactive shape in its background that can adopt the card's frame.
+        if settings.glassEnabled {
             glyph
-                .background(Circle().fill(Color.white.opacity(colorScheme == .dark ? 0.10 : 0.55)))
-                .glassEffect(.regular.interactive(), in: .circle)
-                .shadow(color: .black.opacity(colorScheme == .dark ? 0.24 : 0.08), radius: 6, y: 2)
+                .foregroundStyle(palette.onSurface)
+                .contentShape(Circle())
         } else {
             glyph.background(Circle().fill(colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.07)))
         }

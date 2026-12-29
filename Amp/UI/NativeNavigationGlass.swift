@@ -12,6 +12,7 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
     let isActive: Bool
     let onSelectSection: (LibrarySection) -> Void
     let onMeasureBottomClearance: (CGFloat?) -> Void
+    let onMeasureLayout: (NativeNavigationLayout?) -> Void
 
     func makeUIViewController(context: Context) -> NativeGlassHost {
         let host = NativeGlassHost()
@@ -21,7 +22,8 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
             colorScheme: colorScheme,
             isActive: isActive,
             onSelectSection: onSelectSection,
-            onMeasureBottomClearance: onMeasureBottomClearance
+            onMeasureBottomClearance: onMeasureBottomClearance,
+            onMeasureLayout: onMeasureLayout
         )
         return host
     }
@@ -33,7 +35,8 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
             colorScheme: colorScheme,
             isActive: isActive,
             onSelectSection: onSelectSection,
-            onMeasureBottomClearance: onMeasureBottomClearance
+            onMeasureBottomClearance: onMeasureBottomClearance,
+            onMeasureLayout: onMeasureLayout
         )
     }
 }
@@ -74,7 +77,9 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     private var currentSection: LibrarySection = .library
     private var onSelectSection: ((LibrarySection) -> Void)?
     private var onMeasureBottomClearance: ((CGFloat?) -> Void)?
+    private var onMeasureLayout: ((NativeNavigationLayout?) -> Void)?
     private var lastBottomClearance: CGFloat?
+    private var lastLayout: NativeNavigationLayout?
     private var renderedScale: CGFloat = 0
     private var isConfigured = false
 
@@ -94,8 +99,8 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         }
         let view = glyph
             .foregroundStyle(.black)
-            .scaleEffect(0.76)
-            .frame(width: 28, height: 26)
+            .scaleEffect(0.86)
+            .frame(width: 31, height: 29)
         let renderer = ImageRenderer(content: view)
         renderer.scale = max(displayScale, 2)
         renderer.isOpaque = false
@@ -184,13 +189,15 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         colorScheme: ColorScheme,
         isActive: Bool,
         onSelectSection: @escaping (LibrarySection) -> Void,
-        onMeasureBottomClearance: @escaping (CGFloat?) -> Void
+        onMeasureBottomClearance: @escaping (CGFloat?) -> Void,
+        onMeasureLayout: @escaping (NativeNavigationLayout?) -> Void
     ) {
         setupTabsIfNeeded()
         refreshTabImagesIfNeeded()
         self.currentSection = section
         self.onSelectSection = onSelectSection
         self.onMeasureBottomClearance = onMeasureBottomClearance
+        self.onMeasureLayout = onMeasureLayout
 
         bar.overrideUserInterfaceStyle = (colorScheme == .dark) ? .dark : .light
         bar.tintColor = UIColor(primaryTint)
@@ -221,9 +228,60 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         let barFrame = bar.convert(bar.bounds, to: view)
         guard barFrame.minY > 0, barFrame.height > 30, barFrame.height < 160 else { return }
         let clearance = max(view.bounds.height - barFrame.minY, 0)
-        if let last = lastBottomClearance, abs(last - clearance) <= 0.5 { return }
-        lastBottomClearance = clearance
-        onMeasureBottomClearance?(clearance)
+        if lastBottomClearance.map({ abs($0 - clearance) > 0.5 }) ?? true {
+            lastBottomClearance = clearance
+            onMeasureBottomClearance?(clearance)
+        }
+        measureGlyphCentresIfNeeded(barFrame: barFrame)
+    }
+
+    private func measureGlyphCentresIfNeeded(barFrame: CGRect) {
+        var rawPoints: [CGPoint] = []
+        collectTemplateImageCentres(in: bar, into: &rawPoints, barFrame: barFrame)
+        guard rawPoints.count >= 4 else { return }
+        rawPoints.sort { $0.x < $1.x }
+        var clusters: [CGPoint] = []
+        for pt in rawPoints {
+            if let last = clusters.last, abs(pt.x - last.x) < 14 {
+                continue
+            }
+            clusters.append(pt)
+        }
+        guard clusters.count == 4,
+              clusters[0].x > 12,
+              clusters[3].x < view.bounds.width - 12,
+              clusters[1].x - clusters[0].x > 24,
+              clusters[2].x - clusters[1].x > 24,
+              clusters[3].x - clusters[2].x > 24 else { return }
+        let sortedYs = clusters.map(\.y).sorted()
+        let medianY = (sortedYs[1] + sortedYs[2]) / 2
+        let centreYFromBottom = max(view.bounds.height - medianY, 24)
+        let layout = NativeNavigationLayout(centresX: clusters.map(\.x), centreYFromBottom: centreYFromBottom)
+        if let last = lastLayout,
+           abs(last.centreYFromBottom - layout.centreYFromBottom) <= 0.5,
+           zip(last.centresX, layout.centresX).allSatisfy({ abs($0 - $1) <= 0.5 }) {
+            return
+        }
+        lastLayout = layout
+        onMeasureLayout?(layout)
+    }
+
+    private func collectTemplateImageCentres(in root: UIView, into result: inout [CGPoint], barFrame: CGRect) {
+        if let imageView = root as? UIImageView,
+           !imageView.isHidden,
+           imageView.alpha > 0.01,
+           let image = imageView.image,
+           image.renderingMode == .alwaysTemplate,
+           imageView.bounds.width >= 18, imageView.bounds.width <= 44,
+           imageView.bounds.height >= 18, imageView.bounds.height <= 44 {
+            let center = imageView.convert(CGPoint(x: imageView.bounds.midX, y: imageView.bounds.midY), to: view)
+            if center.y >= barFrame.minY && center.y <= barFrame.maxY {
+                result.append(center)
+            }
+        }
+        for child in root.subviews {
+            collectTemplateImageCentres(in: child, into: &result, barFrame: barFrame)
+        }
     }
 
     func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
