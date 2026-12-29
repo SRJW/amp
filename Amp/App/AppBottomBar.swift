@@ -49,7 +49,7 @@ struct AppBottomBar: View {
         let sideCompactOffset = (AppNavigationMetrics.compactDiameter + AppNavigationMetrics.compactGap) * c
         let baseBottom = AppNavigationMetrics.effectiveBottomInset(safeAreaBottom) + AppNavigationMetrics.bottomPadding
         let compactOverflow = (AppNavigationMetrics.compactHeight - AppNavigationMetrics.buttonsHeight) / 2
-        let nativeRestBottom = chrome.nativeNavigationMetrics.bottomClearance
+        let nativeRestBottom = chrome.nativeBarBottomClearance
         let expandedBarBottom = max(nativeRestBottom ?? (baseBottom + AppNavigationMetrics.buttonsHeight),
                                     baseBottom + AppNavigationMetrics.buttonsHeight)
         let expandedMiniBottom = expandedBarBottom + AppNavigationMetrics.stripSpacing
@@ -155,16 +155,13 @@ struct AppFixedNavigation: View {
         let inPlayer = (router.showsNowPlaying || playerProgress > 0.001) && router.presentedTool == nil
         let useNativeGlass = nativeGlassSupported
         let nativeBarActive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
-        let activeMetrics = useNativeGlass ? chrome.nativeNavigationMetrics : NativeNavigationMetrics()
 
         Group {
             if !keyboardVisible {
                 ZStack {
                     GeometryReader { geometry in
                         let fullWidth = max(geometry.size.width - 2 * AppNavigationMetrics.horizontalInset, 0)
-                        let defaultCentreY = AppNavigationMetrics.centreY(height: geometry.size.height, safeAreaBottom: bottomInset)
-                        let measuredMidY = activeMetrics.buttonFrames.values.first?.midY
-                        let barCentreY = (measuredMidY ?? defaultCentreY) * (1 - effectiveCompact) + defaultCentreY * effectiveCompact
+                        let barCentreY = AppNavigationMetrics.centreY(height: geometry.size.height, safeAreaBottom: bottomInset)
                         AppNavigationButtons(
                             width: fullWidth,
                             compactFraction: effectiveCompact,
@@ -172,7 +169,7 @@ struct AppFixedNavigation: View {
                             inPlayer: router.showsNowPlaying && router.presentedTool == nil,
                             playerProgress: playerProgress,
                             disablesTouchObserver: nativeBarActive,
-                            measuredMetrics: activeMetrics,
+                            disablesSurface: nativeBarActive,
                             onExpandBar: { chrome.expand(reduceMotion: reduceMotion) }
                         )
                         .frame(width: fullWidth, height: AppNavigationMetrics.buttonsHeight)
@@ -193,8 +190,8 @@ struct AppFixedNavigation: View {
                                     router.activate(section)
                                 }
                             },
-                            onMeasureMetrics: { metrics in
-                                chrome.nativeNavigationMetrics = metrics
+                            onMeasureBottomClearance: { clearance in
+                                chrome.nativeBarBottomClearance = clearance
                             }
                         )
                         .opacity(nativeBarActive ? 1 : 0)
@@ -227,7 +224,7 @@ struct AppNavigationButtons: View {
     var inPlayer = false
     var playerProgress: CGFloat? = nil
     var disablesTouchObserver = false
-    var measuredMetrics = NativeNavigationMetrics()
+    var disablesSurface = false
     var onExpandBar: () -> Void = {}
     @Environment(\.playerForegroundInk) private var playerInk
     @Environment(\.playerArtworkPresent) private var playerArtworkPresent
@@ -308,8 +305,8 @@ struct AppNavigationButtons: View {
             hasPresentedTool: router.presentedTool != nil,
             showsPlayerCapsule: settings.playerBackground.navBarCapsule,
             glassEnabled: settings.glassEnabled,
+            disablesSurface: disablesSurface,
             contact: contact,
-            measuredMetrics: measuredMetrics,
             playerCapsuleFill: playerCapsuleFill,
             selectionFallbackFill: colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08),
             librarySelectedColor: libraryTint(selected: true),
@@ -374,8 +371,8 @@ private struct AppNavigationBarContent: View, Animatable {
     let hasPresentedTool: Bool
     let showsPlayerCapsule: Bool
     let glassEnabled: Bool
+    let disablesSurface: Bool
     let contact: NavigationGlassContact?
-    let measuredMetrics: NativeNavigationMetrics
     let playerCapsuleFill: Color
     let selectionFallbackFill: Color
     let librarySelectedColor: Color
@@ -393,43 +390,19 @@ private struct AppNavigationBarContent: View, Animatable {
 
     private var leftCompactIndex: Int { selectedIndex >= 3 ? 0 : selectedIndex }
 
-    private var orbExpandedDiameter: CGFloat {
-        measuredMetrics.searchFrame.width > 0 ? measuredMetrics.searchFrame.width : AppNavigationMetrics.capsuleHeight
-    }
-    private var pillExpandedWidth: CGFloat {
-        measuredMetrics.pillFrame.width > 0 ? measuredMetrics.pillFrame.width : max(width - orbExpandedDiameter - AppNavigationMetrics.compactGap, 0)
-    }
-    private var pillExpandedHeight: CGFloat {
-        measuredMetrics.pillFrame.height > 0 ? measuredMetrics.pillFrame.height : AppNavigationMetrics.capsuleHeight
-    }
-    private var pillExpandedOriginX: CGFloat {
-        measuredMetrics.pillFrame.width > 0 ? max(measuredMetrics.pillFrame.minX - AppNavigationMetrics.horizontalInset, 0) : 0
-    }
-
-    private func pillSection(at index: Int) -> LibrarySection {
-        [.library, .equalizer, .settings][index]
-    }
+    private var orbExpandedDiameter: CGFloat { AppNavigationMetrics.capsuleHeight }
+    private var pillExpandedWidth: CGFloat { max(width - orbExpandedDiameter - AppNavigationMetrics.compactGap, 0) }
+    private var pillExpandedHeight: CGFloat { AppNavigationMetrics.capsuleHeight }
 
     private func expandedPillTabX(for index: Int) -> CGFloat {
-        let section = pillSection(at: index)
-        if let rect = measuredMetrics.buttonFrames[section] {
-            return rect.midX - AppNavigationMetrics.horizontalInset
-        }
-        return pillExpandedOriginX + pillExpandedWidth * (CGFloat(index) + 0.5) / 3.0
+        pillExpandedWidth * (CGFloat(index) + 0.5) / 3.0
     }
 
-    private func pillLocalTabX(for index: Int, originX: CGFloat, compact c: CGFloat, ease: CGFloat) -> CGFloat {
-        let expandedX = expandedPillTabX(for: index) - originX
+    private func pillLocalTabX(for index: Int, compact c: CGFloat, ease: CGFloat) -> CGFloat {
+        let expandedX = expandedPillTabX(for: index)
         guard index == leftCompactIndex, c > 0.0001 else { return expandedX }
         let compactX = AppNavigationMetrics.compactDiameter / 2
         return expandedX + (compactX - expandedX) * ease
-    }
-
-    private func buttonSize(for section: LibrarySection, compact c: CGFloat) -> CGSize {
-        guard c < 0.01, let rect = measuredMetrics.buttonFrames[section], rect.width > 10, rect.height > 10 else {
-            return CGSize(width: 48, height: 48)
-        }
-        return rect.size
     }
 
     private func tabOpacity(for index: Int, inactiveOpacity: Double, masterOpacity: Double) -> Double {
@@ -443,11 +416,10 @@ private struct AppNavigationBarContent: View, Animatable {
 
         let pillCurrentWidth = pillExpandedWidth + (AppNavigationMetrics.compactDiameter - pillExpandedWidth) * c
         let currentCapsuleHeight = pillExpandedHeight + (AppNavigationMetrics.compactDiameter - pillExpandedHeight) * c
-        let pillOriginX = pillExpandedOriginX * (1 - compactEase)
         let verticalOutset = (currentCapsuleHeight - AppNavigationMetrics.buttonsHeight) / 2
 
         let orbCurrentDiameter = orbExpandedDiameter + (AppNavigationMetrics.compactDiameter - orbExpandedDiameter) * c
-        let expandedSearchX = measuredMetrics.buttonFrames[.search].map { $0.midX - AppNavigationMetrics.horizontalInset } ?? (width - orbExpandedDiameter / 2)
+        let expandedSearchX = width - orbExpandedDiameter / 2
         let compactSearchX = width - AppNavigationMetrics.compactDiameter / 2
         let searchCenterX = expandedSearchX + (compactSearchX - expandedSearchX) * compactEase
 
@@ -456,13 +428,14 @@ private struct AppNavigationBarContent: View, Animatable {
         let playerCapsuleBlend = PlayerCoverGeometry.chromeOpacity(playerProgress)
         let handedOffToPlayer = compactWasActive && playerProgress >= 0.35
 
-        let barOpacity: Double = if compactWasActive {
+        let rawBarOpacity: Double = if compactWasActive {
             handedOffToPlayer
                 ? (showsPlayerCapsule ? Double(PlayerDockMotion.smoothstep(0.35, 0.78, playerProgress)) : 0.0)
                 : (1 - Double(PlayerDockMotion.smoothstep(0.00, 0.22, playerProgress)))
         } else {
             showsPlayerCapsule ? 1.0 : (1 - Double(capsuleExit))
         }
+        let barOpacity = disablesSurface ? 0.0 : rawBarOpacity
 
         let glyphMasterOpacity: Double = if compactWasActive {
             handedOffToPlayer
@@ -478,67 +451,67 @@ private struct AppNavigationBarContent: View, Animatable {
         let rawLensX = contact?.lensX ?? expandedPillTabX(for: min(selectedIndex, 2))
         let lensMinX = lensWidth / 2 + AppNavigationMetrics.selectionInset
         let lensMaxX = max(pillExpandedWidth - lensWidth / 2 - AppNavigationMetrics.selectionInset, lensMinX)
-        let localLensX = (rawLensX - pillOriginX).clamped(lensMinX, lensMaxX)
+        let localLensX = rawLensX.clamped(lensMinX, lensMaxX)
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
+        let lensVisibility = barOpacity * lensCompactOpacity
 
-        GlassGroup(spacing: AppNavigationMetrics.compactGap, enabled: glassEnabled) {
+        GlassGroup(spacing: AppNavigationMetrics.compactGap, enabled: glassEnabled && barOpacity > 0.001) {
             ZStack(alignment: .leading) {
-                // Left 3-tab Liquid Glass pill: [Library | Equalizer | Settings] (morphs to 48 pt orb on compact).
+                // Left 3-tab pill: [Library | Equalizer | Settings] (narrows cleanly to 48 pt orb on compact).
                 ZStack(alignment: .leading) {
-                    ZStack {
-                        Color.clear
-                            .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight)
-                            .modifier(FloatingControlGlass(enabled: glassEnabled,
-                                                           verticalOutset: verticalOutset,
-                                                           surfaceOpacity: barOpacity,
-                                                           isContainer: true))
-                        if showsPlayerCapsule && playerCapsuleBlend > 0.001 {
-                            let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
-                            Capsule().fill(playerCapsuleFill.opacity(tintOpacity))
-                                .frame(width: pillCurrentWidth, height: currentCapsuleHeight)
-                                .opacity(playerCapsuleBlend)
+                    if barOpacity > 0.001 {
+                        ZStack {
+                            Color.clear
+                                .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight)
+                                .modifier(FloatingControlGlass(enabled: glassEnabled,
+                                                               verticalOutset: verticalOutset,
+                                                               surfaceOpacity: barOpacity,
+                                                               isContainer: true))
+                            if showsPlayerCapsule && playerCapsuleBlend > 0.001 {
+                                let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
+                                Capsule().fill(playerCapsuleFill.opacity(tintOpacity))
+                                    .frame(width: pillCurrentWidth, height: currentCapsuleHeight)
+                                    .opacity(playerCapsuleBlend)
+                            }
+                            if !usesFloatingLens {
+                                Capsule().fill(selectionFallbackFill)
+                                    .frame(width: lensWidth, height: lensHeight)
+                                    .position(x: localLensX, y: AppNavigationMetrics.buttonsHeight / 2)
+                                    .opacity(lensVisibility)
+                            }
                         }
-                        if !usesFloatingLens {
-                            Capsule().fill(selectionFallbackFill)
-                                .frame(width: lensWidth, height: lensHeight)
-                                .position(x: localLensX, y: AppNavigationMetrics.buttonsHeight / 2)
-                                .opacity(barOpacity * lensCompactOpacity)
-                        }
-                    }
-                    .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-
-                    raisedLens
-                        .frame(width: lensWidth * lensScaleX, height: lensHeight * lensScaleY)
-                        .animation(environment.accessibilityReduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 0.86), value: contact?.speed)
-                        .position(x: localLensX, y: AppNavigationMetrics.buttonsHeight / 2)
-                        .opacity(barOpacity * lensCompactOpacity)
-                        .animation(liftAnimation, value: contact != nil)
+                        .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
 
+                        if lensVisibility > 0.001 {
+                            raisedLens
+                                .frame(width: lensWidth * lensScaleX, height: lensHeight * lensScaleY)
+                                .animation(environment.accessibilityReduceMotion ? nil : .interactiveSpring(response: 0.16, dampingFraction: 0.86), value: contact?.speed)
+                                .position(x: localLensX, y: AppNavigationMetrics.buttonsHeight / 2)
+                                .opacity(lensVisibility)
+                                .animation(liftAnimation, value: contact != nil)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+
                     ZStack {
                         button(L("Library"), section: .library, index: 0, blend: glyphBlend,
-                               x: pillLocalTabX(for: 0, originX: pillOriginX, compact: c, ease: compactEase),
-                               size: buttonSize(for: .library, compact: c)) {
+                               x: pillLocalTabX(for: 0, compact: c, ease: compactEase)) {
                             PlayerLibraryGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                         }
                         .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
                         button(L("Equalizer"), section: .equalizer, index: 1, blend: glyphBlend,
-                               x: pillLocalTabX(for: 1, originX: pillOriginX, compact: c, ease: compactEase),
-                               size: buttonSize(for: .equalizer, compact: c)) {
+                               x: pillLocalTabX(for: 1, compact: c, ease: compactEase)) {
                             PlayerEqualizerGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                         }
                         .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
                         button(L("Settings"), section: .settings, index: 2, blend: glyphBlend,
-                               x: pillLocalTabX(for: 2, originX: pillOriginX, compact: c, ease: compactEase),
-                               size: buttonSize(for: .settings, compact: c)) {
-                            Image(systemName: selectedIndex == 2 ? "gearshape.fill" : "gearshape")
-                                .font(.system(size: 21, weight: .semibold))
-                                .scaleEffect(PlayerLayoutMetrics.navigationIconScale)
+                               x: pillLocalTabX(for: 2, compact: c, ease: compactEase)) {
+                            PlayerSettingsGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                         }
                         .opacity(tabOpacity(for: 2, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
                     }
@@ -567,41 +540,44 @@ private struct AppNavigationBarContent: View, Animatable {
                     }
                 }
                 .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight)
-                .position(x: pillOriginX + pillCurrentWidth / 2, y: AppNavigationMetrics.buttonsHeight / 2)
+                .position(x: pillCurrentWidth / 2, y: AppNavigationMetrics.buttonsHeight / 2)
 
-                // Right detached Liquid Glass Search orb (`[🔍]`).
-                let searchSize = buttonSize(for: .search, compact: c)
+                // Right detached Search orb (`[🔍]`).
                 let searchSelectedOpacity = (selectedIndex == 3 && contact == nil) ? barOpacity : 0.0
                 ZStack {
-                    Color.clear
-                        .frame(width: orbCurrentDiameter, height: orbCurrentDiameter)
-                        .modifier(FloatingControlGlass(enabled: glassEnabled,
-                                                       cornerRadius: orbCurrentDiameter / 2,
-                                                       surfaceOpacity: barOpacity,
-                                                       isContainer: true))
-                        .overlay {
-                            if showsPlayerCapsule && playerCapsuleBlend > 0.001 {
-                                let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
-                                Circle().fill(playerCapsuleFill.opacity(tintOpacity))
-                                    .opacity(playerCapsuleBlend)
+                    if barOpacity > 0.001 {
+                        Color.clear
+                            .frame(width: orbCurrentDiameter, height: orbCurrentDiameter)
+                            .modifier(FloatingControlGlass(enabled: glassEnabled,
+                                                           cornerRadius: orbCurrentDiameter / 2,
+                                                           surfaceOpacity: barOpacity,
+                                                           isContainer: true))
+                            .overlay {
+                                if showsPlayerCapsule && playerCapsuleBlend > 0.001 {
+                                    let tintOpacity = glassEnabled ? (environment.colorScheme == .light ? 0.14 : 0.24) : 1.0
+                                    Circle().fill(playerCapsuleFill.opacity(tintOpacity))
+                                        .opacity(playerCapsuleBlend)
+                                }
                             }
-                        }
-                        .overlay {
-                            if !usesFloatingLens {
-                                Circle().fill(selectionFallbackFill)
-                                    .padding(AppNavigationMetrics.selectionInset)
-                                    .opacity(searchSelectedOpacity)
-                            } else if searchSelectedOpacity > 0.001 {
-                                Circle().fill(Color.white.opacity(environment.colorScheme == .dark ? 0.04 : 0.35))
-                                    .padding(AppNavigationMetrics.selectionInset)
-                                    .opacity(searchSelectedOpacity)
+                            .overlay {
+                                if searchSelectedOpacity > 0.001 {
+                                    if !usesFloatingLens {
+                                        Circle().fill(selectionFallbackFill)
+                                            .padding(AppNavigationMetrics.selectionInset)
+                                            .opacity(searchSelectedOpacity)
+                                    } else {
+                                        Circle().fill(Color.white.opacity(environment.colorScheme == .dark ? 0.04 : 0.35))
+                                            .padding(AppNavigationMetrics.selectionInset)
+                                            .opacity(searchSelectedOpacity)
+                                    }
+                                }
                             }
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
 
                     Button { onSelectSection(.search) } label: {
-                        navigationLabel(L("Search"), size: searchSize) {
+                        navigationLabel(L("Search")) {
                             PlayerSearchGlyph().scaleEffect(PlayerLayoutMetrics.navigationIconScale)
                         }
                     }
@@ -615,7 +591,7 @@ private struct AppNavigationBarContent: View, Animatable {
                     .accessibilityIdentifier("appSection.search")
                     .accessibilityAddTraits((!hasPresentedTool && activeSectionIndex == 3) ? .isSelected : [])
                 }
-                .frame(width: max(orbCurrentDiameter, searchSize.width), height: max(orbCurrentDiameter, AppNavigationMetrics.buttonsHeight))
+                .frame(width: orbCurrentDiameter, height: AppNavigationMetrics.buttonsHeight)
                 .opacity(glyphMasterOpacity)
                 .position(x: searchCenterX, y: AppNavigationMetrics.buttonsHeight / 2)
             }
@@ -660,18 +636,18 @@ private struct AppNavigationBarContent: View, Animatable {
         } else { Color.clear }
     }
 
-    private func navigationLabel<Icon: View>(_ title: String, size: CGSize = CGSize(width: 48, height: 48), @ViewBuilder icon: () -> Icon) -> some View {
+    private func navigationLabel<Icon: View>(_ title: String, @ViewBuilder icon: () -> Icon) -> some View {
         ZStack {
             icon()
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: 48, height: 48)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
     }
 
-    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, size: CGSize, @ViewBuilder icon: () -> Icon) -> some View {
+    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, @ViewBuilder icon: () -> Icon) -> some View {
         let isPlayerSelected = !hasPresentedTool && activeSectionIndex == index
-        return Button { onSelectSection(section) } label: { navigationLabel(title, size: size, icon: icon) }
+        return Button { onSelectSection(section) } label: { navigationLabel(title, icon: icon) }
             .foregroundStyle(blendedColor(
                 from: libraryColor(at: index),
                 to: playerColor(at: index),

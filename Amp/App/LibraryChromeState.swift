@@ -9,8 +9,8 @@ final class LibraryChromeState {
     private(set) var fraction: CGFloat = 0
     /// Snapped 0/1 visual state (animated smoothly by spring) matching iOS 27 .onScrollDown minimize behavior.
     private(set) var compactLevel: CGFloat = 0
-    /// Real UIKit iOS 26 tab bar geometry measured from NativeGlassHost for seamless MiniPlayer & Now Playing alignment.
-    var nativeNavigationMetrics = NativeNavigationMetrics()
+    /// Real UIKit iOS 26 tab bar bottom clearance for MiniPlayer spacing.
+    var nativeBarBottomClearance: CGFloat? = nil
     /// Scroll-responsive iOS 27 bottom dock collapse/expand.
     @ObservationIgnored var tracksScroll = true
     @ObservationIgnored private var directionalTravel: CGFloat = 0

@@ -1,17 +1,9 @@
 import SwiftUI
 import UIKit
 
-struct NativeNavigationMetrics: Equatable {
-    var pillFrame: CGRect = .zero
-    var searchFrame: CGRect = .zero
-    var buttonFrames: [LibrarySection: CGRect] = [:]
-    var barTop: CGFloat? = nil
-    var bottomClearance: CGFloat? = nil
-}
-
 /// Hosts UIKit's real iOS 26 `UITabBarController` (`3 UITabs` + detached `UISearchTab`)
-/// so the bottom navigation pill and floating Search orb use genuine system Liquid Glass
-/// without layer-scaling distortion, while passing all outside touches through to SwiftUI.
+/// using amp's original glyphs rendered as template images, so the bottom pill and
+/// detached Search orb get authentic system Liquid Glass while preserving amp's icons.
 @available(iOS 26.0, *)
 struct NativeNavigationGlass: UIViewControllerRepresentable {
     let section: LibrarySection
@@ -19,7 +11,7 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
     let colorScheme: ColorScheme
     let isActive: Bool
     let onSelectSection: (LibrarySection) -> Void
-    let onMeasureMetrics: (NativeNavigationMetrics) -> Void
+    let onMeasureBottomClearance: (CGFloat?) -> Void
 
     func makeUIViewController(context: Context) -> NativeGlassHost {
         let host = NativeGlassHost()
@@ -29,7 +21,7 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
             colorScheme: colorScheme,
             isActive: isActive,
             onSelectSection: onSelectSection,
-            onMeasureMetrics: onMeasureMetrics
+            onMeasureBottomClearance: onMeasureBottomClearance
         )
         return host
     }
@@ -41,7 +33,7 @@ struct NativeNavigationGlass: UIViewControllerRepresentable {
             colorScheme: colorScheme,
             isActive: isActive,
             onSelectSection: onSelectSection,
-            onMeasureMetrics: onMeasureMetrics
+            onMeasureBottomClearance: onMeasureBottomClearance
         )
     }
 }
@@ -56,7 +48,7 @@ private final class GlassNavigationHitView: UIView {
         let barPoint = convert(point, to: bar)
         guard bar.bounds.insetBy(dx: 0, dy: -8).contains(barPoint) else { return false }
         guard let hit = bar.hitTest(barPoint, with: event), hit !== bar else { return false }
-        // Reject full-width background containers so the gap between the pill and the Search orb stays pass-through.
+        // Reject full-width background wrappers so touches between the pill and Search orb pass through.
         return hit.bounds.width < max(bar.bounds.width - 6, 0)
     }
 }
@@ -72,6 +64,7 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     private lazy var searchTab: UISearchTab = {
         let tab = UISearchTab { _ in Self.makeEmptyController() }
         tab.title = ""
+        tab.image = Self.tabImage(for: .search, displayScale: max(traitCollection.displayScale, 3))
         tab.automaticallyActivatesSearch = false
         tab.accessibilityLabel = L(LibrarySection.search.label)
         tab.accessibilityIdentifier = "appSection.search"
@@ -80,8 +73,9 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
 
     private var currentSection: LibrarySection = .library
     private var onSelectSection: ((LibrarySection) -> Void)?
-    private var onMeasureMetrics: ((NativeNavigationMetrics) -> Void)?
-    private var lastMeasured = NativeNavigationMetrics()
+    private var onMeasureBottomClearance: ((CGFloat?) -> Void)?
+    private var lastBottomClearance: CGFloat?
+    private var renderedScale: CGFloat = 0
     private var isConfigured = false
 
     private static func makeEmptyController() -> UIViewController {
@@ -91,8 +85,38 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         return controller
     }
 
+    private static func tabImage(for section: LibrarySection, displayScale: CGFloat) -> UIImage? {
+        let glyph: AnyView = switch section {
+        case .library: AnyView(PlayerLibraryGlyph())
+        case .equalizer: AnyView(PlayerEqualizerGlyph())
+        case .settings: AnyView(PlayerSettingsGlyph())
+        case .search: AnyView(PlayerSearchGlyph())
+        }
+        let view = glyph
+            .foregroundStyle(.black)
+            .scaleEffect(0.76)
+            .frame(width: 28, height: 26)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = max(displayScale, 2)
+        renderer.isOpaque = false
+        return renderer.uiImage?.withRenderingMode(.alwaysTemplate)
+    }
+
+    private func refreshTabImagesIfNeeded() {
+        let scale = max(traitCollection.displayScale, 2)
+        guard abs(scale - renderedScale) > 0.1 else { return }
+        renderedScale = scale
+        libraryTab.image = Self.tabImage(for: .library, displayScale: scale)
+        equalizerTab.image = Self.tabImage(for: .equalizer, displayScale: scale)
+        settingsTab.image = Self.tabImage(for: .settings, displayScale: scale)
+        if let searchImage = Self.tabImage(for: .search, displayScale: scale) {
+            searchTab.image = searchImage
+        }
+    }
+
     private func makeTab(_ section: LibrarySection) -> UITab {
-        let tab = UITab(title: "", image: UIImage(systemName: section.icon), identifier: section.rawValue) { _ in
+        let image = Self.tabImage(for: section, displayScale: max(traitCollection.displayScale, 3))
+        let tab = UITab(title: "", image: image, identifier: section.rawValue) { _ in
             Self.makeEmptyController()
         }
         tab.accessibilityLabel = L(section.label)
@@ -133,6 +157,7 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
 
         view.backgroundColor = .clear
         tabs.view.backgroundColor = .clear
+        refreshTabImagesIfNeeded()
         tabs.tabs = [libraryTab, equalizerTab, settingsTab, searchTab]
         tabs.tabBarMinimizeBehavior = .never
         #if compiler(>=6.4)
@@ -159,12 +184,13 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         colorScheme: ColorScheme,
         isActive: Bool,
         onSelectSection: @escaping (LibrarySection) -> Void,
-        onMeasureMetrics: @escaping (NativeNavigationMetrics) -> Void
+        onMeasureBottomClearance: @escaping (CGFloat?) -> Void
     ) {
         setupTabsIfNeeded()
+        refreshTabImagesIfNeeded()
         self.currentSection = section
         self.onSelectSection = onSelectSection
-        self.onMeasureMetrics = onMeasureMetrics
+        self.onMeasureBottomClearance = onMeasureBottomClearance
 
         bar.overrideUserInterfaceStyle = (colorScheme == .dark) ? .dark : .light
         bar.tintColor = UIColor(primaryTint)
@@ -174,7 +200,10 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
             tabs.selectedTab = desiredTab
         }
 
+        tabs.isTabBarHidden = !isActive
+        tabs.view.isHidden = !isActive
         tabs.view.alpha = isActive ? 1 : 0
+        bar.isHidden = !isActive
         bar.isUserInteractionEnabled = isActive
         if let hitView = view as? GlassNavigationHitView {
             hitView.isInteractive = isActive
@@ -184,98 +213,17 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        measureBarMetricsIfNeeded()
+        measureBottomClearanceIfNeeded()
     }
 
-    private func measureBarMetricsIfNeeded() {
-        guard bar.bounds.width > 0, bar.bounds.height > 0 else { return }
+    private func measureBottomClearanceIfNeeded() {
+        guard !tabs.isTabBarHidden, !bar.isHidden, bar.bounds.width > 0, bar.bounds.height > 0 else { return }
         let barFrame = bar.convert(bar.bounds, to: view)
-        guard barFrame.height > 0, barFrame.minY > 0 else { return }
-
-        var identified: [LibrarySection: CGRect] = [:]
-        var controls: [CGRect] = []
-
-        func collect(from root: UIView) {
-            for subview in root.subviews where !subview.isHidden && subview.alpha > 0.01 {
-                if let id = subview.accessibilityIdentifier, id.hasPrefix("appSection.") {
-                    let key = String(id.dropFirst("appSection.".count))
-                    if let section = LibrarySection(rawValue: key) {
-                        identified[section] = subview.convert(subview.bounds, to: view)
-                    }
-                }
-                if subview is UIControl {
-                    let rect = subview.convert(subview.bounds, to: view)
-                    if rect.width >= 32, rect.width <= 140, rect.height >= 32, rect.height <= 90 {
-                        controls.append(rect)
-                    }
-                }
-                collect(from: subview)
-            }
-        }
-        collect(from: bar)
-
-        var buttonFrames = identified
-        if buttonFrames.count < LibrarySection.allCases.count {
-            let sorted = controls.sorted { $0.midX < $1.midX }
-            var deduplicated: [CGRect] = []
-            for rect in sorted {
-                if let last = deduplicated.last, abs(last.midX - rect.midX) < 12 {
-                    if rect.width * rect.height > last.width * last.height {
-                        deduplicated[deduplicated.count - 1] = rect
-                    }
-                } else {
-                    deduplicated.append(rect)
-                }
-            }
-            if deduplicated.count == LibrarySection.allCases.count {
-                for (section, rect) in zip(LibrarySection.allCases, deduplicated) {
-                    buttonFrames[section] = buttonFrames[section] ?? rect
-                }
-            }
-        }
-
-        var platterRects: [CGRect] = []
-        for subview in bar.subviews {
-            guard !subview.isHidden, subview.alpha > 0.01 else { continue }
-            let rect = subview.convert(subview.bounds, to: view)
-            if rect.width > 40, rect.width < barFrame.width - 8, rect.height >= 40, rect.height <= 88 {
-                platterRects.append(rect)
-            }
-        }
-        platterRects.sort { $0.minX < $1.minX }
-
-        let pillFrame: CGRect = platterRects.first ?? .zero
-        let resolvedSearchPlatter: CGRect? = platterRects.count > 1 ? platterRects.last : nil
-        let searchFrame: CGRect = resolvedSearchPlatter ?? buttonFrames[.search] ?? .zero
-        let visibleTopCandidates: [CGFloat] = [pillFrame, searchFrame].compactMap { $0.isEmpty ? nil : $0.minY }
-        let visibleTop: CGFloat = visibleTopCandidates.min() ?? barFrame.minY
-
-        let measured = NativeNavigationMetrics(
-            pillFrame: pillFrame,
-            searchFrame: searchFrame,
-            buttonFrames: buttonFrames,
-            barTop: visibleTop,
-            bottomClearance: max(view.bounds.height - visibleTop, 0)
-        )
-        if metricsDifferSignificantly(measured, lastMeasured) {
-            lastMeasured = measured
-            onMeasureMetrics?(measured)
-        }
-    }
-
-    private func metricsDifferSignificantly(_ a: NativeNavigationMetrics, _ b: NativeNavigationMetrics) -> Bool {
-        func differ(_ r1: CGRect, _ r2: CGRect) -> Bool {
-            abs(r1.minX - r2.minX) > 0.5 || abs(r1.minY - r2.minY) > 0.5
-                || abs(r1.width - r2.width) > 0.5 || abs(r1.height - r2.height) > 0.5
-        }
-        if differ(a.pillFrame, b.pillFrame) || differ(a.searchFrame, b.searchFrame) { return true }
-        if abs((a.barTop ?? 0) - (b.barTop ?? 0)) > 0.5 || (a.barTop == nil) != (b.barTop == nil) { return true }
-        if abs((a.bottomClearance ?? 0) - (b.bottomClearance ?? 0)) > 0.5 || (a.bottomClearance == nil) != (b.bottomClearance == nil) { return true }
-        if a.buttonFrames.count != b.buttonFrames.count { return true }
-        for (key, rect) in a.buttonFrames {
-            guard let other = b.buttonFrames[key], !differ(rect, other) else { return true }
-        }
-        return false
+        guard barFrame.minY > 0, barFrame.height > 30, barFrame.height < 160 else { return }
+        let clearance = max(view.bounds.height - barFrame.minY, 0)
+        if let last = lastBottomClearance, abs(last - clearance) <= 0.5 { return }
+        lastBottomClearance = clearance
+        onMeasureBottomClearance?(clearance)
     }
 
     func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
