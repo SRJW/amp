@@ -133,11 +133,10 @@ final class LibraryInteractionTests: XCTestCase {
 
     @MainActor func testAuditedSettingsExposeWidgetStylesWithoutMovingNavigation() {
         let app = launch("player-light")
-        let menu = app.buttons["appMenu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        let settingsTab = app.buttons["appSection.settings"]
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 30))
         let navigation = app.buttons["appSection.library"].frame
-        menu.tap()
-        app.buttons["appMenu.settings"].tap()
+        settingsTab.tap()
         let widgets = app.buttons["settingsWidgets"]
         XCTAssertTrue(widgets.waitForExistence(timeout: 10))
         for _ in 0..<5 {
@@ -224,22 +223,22 @@ final class LibraryInteractionTests: XCTestCase {
         }
     }
 
-    @MainActor func testNativeMenuSettingsWorksAfterWifiTransferWithoutSwitchingTabs() {
+    @MainActor func testSettingsTabRemainsAccessibleDuringLibraryToolsWithoutSwitchingToSearch() {
         let app = launch("player-light")
-        let menu = app.buttons["appMenu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        let settingsTab = app.buttons["appSection.settings"]
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 30))
         for _ in 0..<2 {
-            menu.tap()
-            let wifi = app.buttons["appMenu.wifiTransfer"]
+            app.buttons["appSection.library"].tap()
+            let options = app.buttons["Library options"]
+            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            options.tap()
+            let wifi = app.buttons["Wi-Fi Transfer"]
             XCTAssertTrue(wifi.waitForExistence(timeout: 5))
             wifi.tap()
             XCTAssertTrue(app.buttons["Start transfer"].waitForExistence(timeout: 10))
-            menu.tap()
-            let settings = app.buttons["appMenu.settings"]
-            XCTAssertTrue(settings.waitForExistence(timeout: 5))
-            settings.tap()
+            settingsTab.tap()
             XCTAssertTrue(app.buttons["settingsMusicLibrary"].waitForExistence(timeout: 10),
-                          "A menu row over the navigation bar must open Settings, not feed the glass lens")
+                          "Tapping the Settings tab must dismiss any open tool and reveal Settings")
             XCTAssertFalse(app.textFields["librarySearchField"].exists)
         }
     }
@@ -304,7 +303,7 @@ final class LibraryInteractionTests: XCTestCase {
         let app = launch("player")
         let mini = app.buttons["openNowPlaying"]
         XCTAssertTrue(mini.waitForExistence(timeout: 30))
-        let identifiers = ["appSection.library", "appSection.equalizer", "appSection.search", "appMenu"]
+        let identifiers = ["appSection.library", "appSection.equalizer", "appSection.settings", "appSection.search"]
         func navigationFrames() -> [String: CGRect] {
             // One AX snapshot keeps all four measurements from the same frame.
             // Re-resolving each element separately can exceed the waiter's entire
@@ -356,8 +355,7 @@ final class LibraryInteractionTests: XCTestCase {
         app.buttons["appSection.library"].tap()
         XCTAssertTrue(mini.waitForExistence(timeout: 10))
         XCTAssertTrue(navigationMatchesLibrary(), "Returning to Library must leave its capsule and mini player in place")
-        app.buttons["appMenu"].tap()
-        app.buttons["appMenu.settings"].tap()
+        app.buttons["appSection.settings"].tap()
         let librarySettings = app.buttons["settingsMusicLibrary"]
         XCTAssertTrue(librarySettings.waitForExistence(timeout: 10))
         for _ in 0..<5 {
@@ -372,8 +370,8 @@ final class LibraryInteractionTests: XCTestCase {
         libraryScreenshot.name = "Library navigation with Liquid Glass and icon-only selection"; libraryScreenshot.lifetime = .keepAlways
         add(libraryScreenshot)
         app.buttons["appSection.library"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.buttons["appSection.search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
-        XCTAssertTrue(app.textFields["librarySearchField"].waitForExistence(timeout: 10), "Dragging the selection capsule must activate the destination section")
+            .press(forDuration: 0.05, thenDragTo: app.buttons["appSection.settings"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        XCTAssertTrue(app.textFields["settingsSearch"].waitForExistence(timeout: 10), "Dragging across the glass pill must activate Settings")
     }
 
     @MainActor func testLibraryVisibilityPersistsAndPlayerTitleRevealsUnfilteredAllSongs() {
@@ -480,8 +478,7 @@ final class LibraryInteractionTests: XCTestCase {
         screenshot.name = "all-songs-revealed-offscreen-track"; screenshot.lifetime = .keepAlways; add(screenshot)
 
         func openLibrarySettings() {
-            app.buttons["appMenu"].tap()
-            app.buttons["appMenu.settings"].tap()
+            app.buttons["appSection.settings"].tap()
             let librarySettings = app.buttons["settingsMusicLibrary"]
             XCTAssertTrue(librarySettings.waitForExistence(timeout: 10))
             for _ in 0..<5 {
@@ -591,14 +588,9 @@ final class LibraryInteractionTests: XCTestCase {
             add(shot)
         }
         field.typeText("Local fixture\n")
-        app.buttons["appMenu"].tap()
-        XCTAssertTrue(app.buttons["appMenu.settings"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "appMenu.equalizer").count, 1)
-        XCTAssertFalse(app.staticTexts["VYBE"].exists)
-        app.buttons["appMenu.settings"].tap()
-        let close = app.buttons["closeTool"]
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
-        close.tap()
+        app.buttons["appSection.settings"].tap()
+        XCTAssertTrue(app.textFields["settingsSearch"].waitForExistence(timeout: 5))
+        app.buttons["appSection.search"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "Local fixture")
         XCUIDevice.shared.press(.home)
@@ -615,16 +607,13 @@ final class LibraryInteractionTests: XCTestCase {
         mini.tap()
         XCTAssertTrue(app.buttons["nowPlayingTitle"].waitForExistence(timeout: 10))
         XCTAssertFalse(mini.exists && mini.isHittable, "The redundant song strip stays hidden inside the full player")
-        XCTAssertEqual(app.buttons.matching(identifier: "appMenu").count, 1,
-                       "The full player must expose only its own Menu control")
-        app.buttons["appMenu"].tap()
-        XCTAssertTrue(app.buttons["appMenu.soundCapsule"].waitForExistence(timeout: 5))
-        app.buttons["appMenu.soundCapsule"].tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 10))
-        XCTAssertEqual(app.buttons.matching(identifier: "appSection.library").count, 1,
-                       "Only the tool's shared bar is accessible while it covers the player")
-        close.tap()
-        XCTAssertTrue(app.buttons["nowPlayingTitle"].isHittable, "Closing a tool returns to the full player that opened it")
+        XCTAssertEqual(app.buttons.matching(identifier: "appSection.settings").count, 1,
+                       "The full player must expose only its own Settings control")
+        app.buttons["appSection.settings"].tap()
+        let capsuleRow = app.buttons["settingsSoundCapsule"]
+        XCTAssertTrue(capsuleRow.waitForExistence(timeout: 5))
+        capsuleRow.tap()
+        XCTAssertTrue(app.staticTexts["YOUR MONTH"].waitForExistence(timeout: 10))
         app.buttons["appSection.library"].tap()
         XCTAssertTrue(app.buttons["libraryCategory.songs"].waitForExistence(timeout: 10))
         let screenshot = XCTAttachment(screenshot: app.screenshot())

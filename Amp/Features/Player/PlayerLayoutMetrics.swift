@@ -29,5 +29,5 @@ enum PlayerLayoutMetrics {
     static let technicalSeparator = " "
 
     static let navigationIconScale: CGFloat = 0.88
-    static let navigationCentresW: [CGFloat] = [0.143, 0.381, 0.619, 0.857]
+    static let navigationCentresW: [CGFloat] = [0.138, 0.415, 0.692, 0.922]
 }

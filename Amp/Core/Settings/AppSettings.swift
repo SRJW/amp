@@ -122,7 +122,7 @@ final class AppSettings {
         set { update { $0.boldText = newValue } }
     }
 
-    var visibleSections: [LibrarySection] { [.library, .equalizer, .search] }
+    var visibleSections: [LibrarySection] { [.library, .equalizer, .settings, .search] }
 
     var visualizer: VisualizerSettings {
         get { stored.visualizer }

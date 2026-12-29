@@ -1,15 +1,16 @@
 import SwiftUI
 import Observation
 
-/// The primary destinations of the shared four-button navigation bar.
+/// The primary destinations of the bottom navigation bar.
 enum LibrarySection: String, CaseIterable, Identifiable {
-    case library, equalizer, search
+    case library, equalizer, settings, search
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .library: "Library"
         case .equalizer: "Equalizer"
+        case .settings: "Settings"
         case .search: "Search"
         }
     }
@@ -18,6 +19,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         switch self {
         case .library: "music.note.house"
         case .equalizer: "slider.vertical.3"
+        case .settings: "gearshape"
         case .search: "magnifyingglass"
         }
     }
@@ -26,6 +28,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         switch self {
         case .library: "music.note.house.fill"
         case .equalizer: "slider.vertical.3"
+        case .settings: "gearshape.fill"
         case .search: "magnifyingglass"
         }
     }
@@ -146,6 +149,7 @@ final class AppRouter {
 
     func open(_ tool: Tool) {
         if tool == .equalizer { activate(.equalizer) }
+        else if tool == .settings { activate(.settings) }
         else { toolPath = NavigationPath(); presentedTool = tool }
     }
 

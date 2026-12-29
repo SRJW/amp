@@ -5,10 +5,11 @@ final class AppNavigationTests: XCTestCase {
     @MainActor func testToolsKeepTheSearchAndPlayerContextUntilExplicitNavigation() {
         let router = AppRouter()
         XCTAssertEqual(router.section, .library)
+        XCTAssertEqual(LibrarySection.allCases, [.library, .equalizer, .settings, .search])
         router.activate(.search)
         router.open(.album(7))
-        router.open(Tool.settings)
-        XCTAssertEqual(router.presentedTool, .settings)
+        router.open(Tool.wifiTransfer)
+        XCTAssertEqual(router.presentedTool, .wifiTransfer)
         XCTAssertEqual(router.section, .search)
         XCTAssertEqual(router.paths[.search]?.count, 1)
         router.presentedTool = nil
@@ -17,6 +18,10 @@ final class AppNavigationTests: XCTestCase {
         router.open(Tool.soundCapsule)
         router.presentedTool = nil
         XCTAssertTrue(router.showsNowPlaying)
+        router.open(Tool.settings)
+        XCTAssertEqual(router.section, .settings)
+        XCTAssertFalse(router.showsNowPlaying)
+        XCTAssertNil(router.presentedTool)
         router.activate(.library)
         XCTAssertFalse(router.showsNowPlaying)
         XCTAssertTrue(router.paths[.library]?.isEmpty == true)
@@ -33,6 +38,16 @@ final class AppNavigationTests: XCTestCase {
         router.open(.allSongs)
         router.activate(.library)
         XCTAssertTrue(router.paths[.library]?.isEmpty == true)
+    }
+
+    @MainActor func testSettingsTabHostsSoundCapsuleAndReselectingReturnsToRoot() {
+        let router = AppRouter()
+        router.activate(.settings)
+        XCTAssertEqual(router.section, .settings)
+        router.open(.settingsPage(.soundCapsule))
+        XCTAssertEqual(router.paths[.settings]?.count, 1)
+        router.activate(.settings)
+        XCTAssertTrue(router.paths[.settings]?.isEmpty == true)
     }
 
     @MainActor func testReselectingSearchFromArtistOrAlbumReturnsToSearchRoot() {

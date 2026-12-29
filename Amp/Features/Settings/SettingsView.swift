@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-enum SettingsPageRoute: String, Hashable { case appearance, appIcon, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits, player, widgets, updates }
+enum SettingsPageRoute: String, Hashable { case appearance, appIcon, language, visualizer, playback, audio, library, metadata, about, playerBackground, imageCredits, player, widgets, updates, soundCapsule }
 
 struct SettingsDestinationView: View {
     let page: SettingsPageRoute
@@ -23,6 +23,7 @@ struct SettingsDestinationView: View {
             case .about: AboutSettingsView()
             case .playerBackground: PlayerBackgroundSettingsView()
             case .imageCredits: ImageCreditsView()
+            case .soundCapsule: SoundCapsuleView()
             }
         }.modifier(ToolPageAppearance())
     }
@@ -94,12 +95,13 @@ struct SettingsView: View {
         .init(title: "Sound & output", subtitle: "Headphones, bit-perfect playback and equalizer", icon: "headphones", page: .audio, keywords: "DAC EQ equalizer bit perfect headphones auriculares ecualizador sonido salida"),
         .init(title: "Library & files", subtitle: "Music folder, scanning, tags and artwork", icon: "folder.fill", page: .library, keywords: "import files wifi scan alphabet haptics categories biblioteca archivos importar carpetas ordenar categorías háptica"),
         .init(title: "Now Playing", subtitle: "Artwork, action buttons, waveform and visualizer", icon: "waveform", page: .player, keywords: "artwork cover waveform buttons gradient blur fondo carátula botones forma de onda"),
+        .init(title: "Sound Capsule", subtitle: "Monthly listening stats, top songs and streaks", icon: "chart.bar.xaxis", page: .soundCapsule, keywords: "sound capsule stats statistics listening month streak top songs artists albums estadisticas escucha capsula resumen racha"),
         .init(title: "Appearance & accessibility", subtitle: "Theme, system font, bold text and transparency", icon: "paintpalette.fill", page: .appearance, keywords: "SF Pro font bold rounded serif monospaced glass theme dark light blue accent color fuente negrita redondeada cristal tema oscuro claro azul acento"),
         .init(title: "App icon", subtitle: "Choose an alternate Home Screen icon", icon: "app.badge", page: .appIcon, keywords: "app icon alternate home screen icono aplicacion cambiar inicio prism hifi retro metal titanium space black midnight crimson alpine imac g3 bondi tangerine grape strawberry graphite"),
         .init(title: "Widgets & system controls", subtitle: "Widget styles, playback controls and diagnostics", icon: "rectangle.on.rectangle", page: .widgets, keywords: "widget lock screen control center shortcuts controles pantalla bloqueo atajos"),
         .init(title: "Language", subtitle: "App language", icon: "globe", page: .language, keywords: "language idioma español english"),
         .init(title: "Updates", subtitle: "Installed version and available releases", icon: "arrow.down.circle", page: .updates, keywords: "version update release versión actualización ipa"),
-        .init(title: "Help, privacy & about", subtitle: "Guide, privacy, version and source code", icon: "info.circle", page: .about, keywords: "privacy help guide credits about privacidad ayuda guía créditos"),
+        .init(title: "Help, privacy & about", subtitle: "Guide, privacy, version and source code", icon: "info.circle.fill", page: .about, keywords: "privacy help guide credits about privacidad ayuda guía créditos"),
         .init(title: "Metadata & Artwork", subtitle: "Tags, cover art and online sources", icon: "number", page: .metadata, keywords: "tags artwork fetcher metadata etiquetas metadatos portadas proveedores"),
         .init(title: "Visualizer", subtitle: "Style and feel of the Now Playing visualizer", icon: "waveform", page: .visualizer, keywords: "visualizer spectrum motion sensitivity smoothing visualizador espectro movimiento sensibilidad suavizado")
     ]
@@ -117,6 +119,9 @@ struct SettingsView: View {
             }
             SettingsGroup(L("Your amp")) {
                 SettingsLink(L("Now Playing"), subtitle: L("Artwork, action buttons, waveform and visualizer"), icon: "waveform", page: .player)
+                Divider().padding(.leading, 72)
+                SettingsLink(L("Sound Capsule"), subtitle: L("Monthly listening stats, top songs and streaks"), icon: "chart.bar.xaxis", page: .soundCapsule)
+                    .accessibilityIdentifier("settingsSoundCapsule")
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Appearance & accessibility"), subtitle: (settings.customTheme?.name ?? L(settings.theme.label)) + (settings.accent == .blue ? " · " + L(settings.accent.label) : "") + " · " + L(settings.typeface.label) + (settings.boldText ? " · " + L("Bold text") : ""), icon: "paintpalette.fill", page: .appearance)
                 Divider().padding(.leading, 72)
@@ -137,12 +142,13 @@ struct SettingsView: View {
 
 private struct SettingsPage<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(AppRouter.self) private var router: AppRouter?
 
     var body: some View {
         ScrollView {
             VStack(spacing: 26) { content }
                 .padding(Spacing.lg)
-                .padding(.bottom, AppNavigationMetrics.reservedHeight + Spacing.lg)
+                .padding(.bottom, (router?.presentedTool != nil ? AppNavigationMetrics.reservedHeight : 0) + Spacing.lg)
         }
         .modifier(ToolPageAppearance())
         .navigationBarTitleDisplayMode(.inline)

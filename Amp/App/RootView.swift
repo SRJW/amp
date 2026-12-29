@@ -285,6 +285,7 @@ struct RootView: View {
         switch section {
         case .library: LibraryOverviewView()
         case .equalizer: EqualizerView()
+        case .settings: SettingsView()
         case .search: SearchView()
         }
     }
