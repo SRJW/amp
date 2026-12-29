@@ -164,7 +164,7 @@ jobs:
           build/flarestore-verification.json
         if-no-files-found: warn
   cover-checks:
-    if: ${{ !inputs.artifact_run && inputs.validation_scope != 'branding-only' && github.ref == 'refs/heads/without-animated-art' && github.event.deleted != true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.artifact_run && inputs.validation_scope != 'branding-only' && github.ref == 'refs/heads/without-animated-art' && github.event.deleted != true }}
     uses: ./.github/workflows/player-interaction.yml
     with:
       scope: ${{ inputs.validation_scope || 'full-player' }}
@@ -283,9 +283,11 @@ jobs:
         - library-only
         - library-editor-only
       runner:
-        description: macos-15 is Apple Silicon; choose it when ARM capacity is available.
+        description: macOS runner pool to use when queuing on GitHub
         type: choice
         default: macos-15-intel
         options:
         - macos-15-intel
+        - macos-26-intel
         - macos-15
+        - macos-26

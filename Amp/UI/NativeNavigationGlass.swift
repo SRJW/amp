@@ -110,7 +110,7 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     }
 
     private func section(for tab: UITab) -> LibrarySection? {
-        if tab === searchTab || tab === tabs.tab(forIdentifier: UISearchTab.identifier) {
+        if tab === searchTab {
             return .search
         }
         return LibrarySection(rawValue: tab.identifier)
@@ -234,15 +234,21 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
             }
         }
 
-        let platterRects = bar.subviews
-            .filter { !$0.isHidden && $0.alpha > 0.01 }
-            .map { $0.convert($0.bounds, to: view) }
-            .filter { $0.width > 40 && $0.width < barFrame.width - 8 && $0.height >= 40 && $0.height <= 88 }
-            .sorted { $0.minX < $1.minX }
+        var platterRects: [CGRect] = []
+        for subview in bar.subviews {
+            guard !subview.isHidden, subview.alpha > 0.01 else { continue }
+            let rect = subview.convert(subview.bounds, to: view)
+            if rect.width > 40, rect.width < barFrame.width - 8, rect.height >= 40, rect.height <= 88 {
+                platterRects.append(rect)
+            }
+        }
+        platterRects.sort { $0.minX < $1.minX }
 
-        let pillFrame = platterRects.first ?? .zero
-        let searchFrame = (platterRects.count > 1 ? platterRects.last : buttonFrames[.search]) ?? .zero
-        let visibleTop = ([pillFrame, searchFrame].filter { !$0.isEmpty }.map(\.minY).min()) ?? barFrame.minY
+        let pillFrame: CGRect = platterRects.first ?? .zero
+        let resolvedSearchPlatter: CGRect? = platterRects.count > 1 ? platterRects.last : nil
+        let searchFrame: CGRect = resolvedSearchPlatter ?? buttonFrames[.search] ?? .zero
+        let visibleTopCandidates: [CGFloat] = [pillFrame, searchFrame].compactMap { $0.isEmpty ? nil : $0.minY }
+        let visibleTop: CGFloat = visibleTopCandidates.min() ?? barFrame.minY
 
         let measured = NativeNavigationMetrics(
             pillFrame: pillFrame,
