@@ -484,7 +484,7 @@ struct HomeView: View {
                         .buttonStyle(.plain)
 
                         Menu {
-                            SongContextMenu(song: song, actions: songActions)
+                            SongActionItems(song: song, actions: songActions)
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 15, weight: .semibold))

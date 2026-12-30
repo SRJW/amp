@@ -411,7 +411,7 @@ struct HomeMixDetailView: View {
         let origin: CollectionRef? = nil
         let songActions = router.songActions(actions, source: .library)
 
-        ScrollView {
+        return ScrollView {
             VStack(spacing: 0) {
                 VStack(spacing: 14) {
                     heroArtwork
