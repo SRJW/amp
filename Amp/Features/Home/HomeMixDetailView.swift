@@ -360,7 +360,8 @@ struct HomeMixDetailView: View {
 
     private var title: String {
         switch destination {
-        case .recentlyAdded: L("Recently Added")
+        case .recentlyAdded:
+            return L("Recently Added")
         case .genreMix(let genre):
             let display = LibraryBrowse.genres(in: library.songs).first { SectionSearch.key($0) == genre } ?? genre
             return L("New in %@", display)
