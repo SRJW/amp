@@ -162,7 +162,7 @@ enum HomeMoodTheme {
         }
     }
 
-    static func displayTitle(for mood: LibraryMood) -> String {
+    @MainActor static func displayTitle(for mood: LibraryMood) -> String {
         switch mood {
         case .chill: L("Relax")
         default: L(mood.label)
@@ -493,51 +493,14 @@ struct HomeMixDetailView: View {
                             .padding(.top, 32)
                     } else {
                         ForEach(Array(list.enumerated()), id: \.element.id) { index, song in
-                            let playing = player.currentSongID == song.id
-                            HStack(spacing: 12) {
-                                Button {
-                                    actions.play(list, startIndex: index, origin: origin, source: .library)
-                                    router.openPlayer()
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        SongArtworkView(song: song, maxPixels: 180)
-                                            .frame(width: 50, height: 50)
-                                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(song.title)
-                                                .font(.system(size: 16, weight: .semibold))
-                                                .foregroundStyle(playing ? Color.accentColor : .white)
-                                                .lineLimit(1)
-                                            Text(song.artist)
-                                                .font(.system(size: 14, weight: .regular))
-                                                .foregroundStyle(Color.white.opacity(0.66))
-                                                .lineLimit(1)
-                                        }
-                                        Spacer(minLength: 4)
-                                    }
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-
-                                Menu {
-                                    SongContextMenu(song: song, actions: songActions)
-                                } label: {
-                                    Image(systemName: "ellipsis")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color.white.opacity(0.76))
-                                        .frame(width: 36, height: 36)
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityLabel(L("More"))
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 7)
-
-                            if index < list.count - 1 {
-                                Divider()
-                                    .overlay(Color.white.opacity(0.12))
-                                    .padding(.leading, 80)
-                            }
+                            mixTrackRow(
+                                song: song,
+                                index: index,
+                                list: list,
+                                origin: origin,
+                                songActions: songActions,
+                                showDivider: index < list.count - 1
+                            )
                         }
                     }
                 }
@@ -637,5 +600,63 @@ struct HomeMixDetailView: View {
         .tracksLibraryScrolling()
         .navigationTitle(L("Favorite Albums"))
         .navigationBarTitleDisplayMode(.large)
+    }
+
+    @ViewBuilder
+    private func mixTrackRow(
+        song: Song,
+        index: Int,
+        list: [Song],
+        origin: CollectionRef?,
+        songActions: SongActions,
+        showDivider: Bool
+    ) -> some View {
+        let playing = player.currentSongID == song.id
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Button {
+                    actions.play(list, startIndex: index, origin: origin, source: .library)
+                    router.openPlayer()
+                } label: {
+                    HStack(spacing: 12) {
+                        SongArtworkView(song: song, maxPixels: 180)
+                            .frame(width: 50, height: 50)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title)
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(playing ? Color.accentColor : .white)
+                                .lineLimit(1)
+                            Text(song.artist)
+                                .font(.system(size: 14, weight: .regular))
+                                .foregroundStyle(Color.white.opacity(0.66))
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Menu {
+                    SongActionItems(song: song, actions: songActions)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.76))
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(L("More"))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 7)
+
+            if showDivider {
+                Divider()
+                    .overlay(Color.white.opacity(0.12))
+                    .padding(.leading, 80)
+            }
+        }
     }
 }

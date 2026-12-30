@@ -733,8 +733,9 @@ struct HomeView: View {
                 playedItems.append(.artist(artist, ts))
             }
         }
-        for playlist in recentPlaylists {
-            playedItems.append(.playlist(playlist, playlist.dateCreated))
+        let fallbackRecentTs = max(albumLastPlayed.values.max() ?? 0, artistLastPlayed.values.max() ?? 0)
+        for (idx, playlist) in recentPlaylists.enumerated() {
+            playedItems.append(.playlist(playlist, max(fallbackRecentTs - Int64(idx + 1), Int64(recentPlaylists.count - idx))))
         }
         playedItems.sort { a, b in
             if a.playedAt != b.playedAt { return a.playedAt > b.playedAt }
