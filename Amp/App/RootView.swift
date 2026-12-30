@@ -24,12 +24,14 @@ struct RootView: View {
     @State private var dock = PlayerDock()
     @State private var artworkFrames = PlayerArtworkFrames()
     @State private var visualBudget = VisualWorkBudget.current
+    @Namespace private var homeZoomNamespace
     init(releases: ReleaseChecker = .shared) {
         _releases = State(initialValue: releases)
     }
 
     private var canPresentUpdate: Bool {
-        scenePhase == .active && settings.introductionCompleted && router.section == .library
+        scenePhase == .active && settings.introductionCompleted
+            && (router.section == .home || router.section == .library)
             && !router.showsNowPlaying && !router.showsSearch && router.presentedTool == nil
             && !router.showsImporter && !router.showsNewPlaylist && !library.isShowingError
             && router.songsForPlaylist == nil && router.songForDetails == nil
@@ -279,18 +281,19 @@ struct RootView: View {
                 .foregroundStyle(palette.onSurface)
                 .background(palette.background.ignoresSafeArea())
                 .modifier(AdaptiveNavigationBarGlass())
-                .navigationTitle(section.label)
+                .navigationTitle(L(section.label))
                 .navigationDestination(for: Route.self) { route in destination(route) }
                 .safeAreaInset(edge: .bottom) { Color.clear.frame(height: chromeHeight) }
         }
         .environment(\.artworkSection, section)
+        .environment(\.homeZoomNamespace, section == .home ? homeZoomNamespace : nil)
     }
 
     @ViewBuilder
     private func sectionRoot(_ section: LibrarySection) -> some View {
         switch section {
+        case .home: HomeView()
         case .library: LibraryOverviewView()
-        case .equalizer: EqualizerView()
         case .settings: SettingsView()
         case .search: SearchView()
         }
@@ -305,6 +308,9 @@ struct RootView: View {
             case .playlist(let id): PlaylistDetailView(playlistId: id).id(id)
             case .radio(let seed): RadioStationView(seed: seed)
             case .shelf(let shelf): LibraryShelfView(shelf: shelf)
+            case .homeCollection(let kind):
+                HomeMixDetailView(destination: kind)
+                    .modifier(HomeZoomDestinationModifier(kind: kind, namespace: homeZoomNamespace))
             case .allSongs: AllSongsView().id(router.allSongsRevealID).navigationBarBackButtonHidden().toolbar { categoryBack }
             case .category(let category):
                 Group {
@@ -763,6 +769,24 @@ private struct PlayerDockCoverHost: View {
                 openRect: openRect,
                 screen: screenSize
             )
+        }
+    }
+}
+
+private struct HomeZoomDestinationModifier: ViewModifier {
+    let kind: HomeCollectionDestination
+    let namespace: Namespace.ID
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            switch kind {
+            case .recentlyAdded, .genreMix, .moodMix:
+                content.navigationTransition(.zoom(sourceID: kind.zoomSourceID, in: namespace))
+            case .favoriteAlbums:
+                content
+            }
+        } else {
+            content
         }
     }
 }

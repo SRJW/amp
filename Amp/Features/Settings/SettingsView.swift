@@ -91,6 +91,7 @@ struct SettingsView: View {
         let keywords: String
     }
     private static let searchEntries: [SearchEntry] = [
+        .init(title: "Equalizer", subtitle: "8-band equalizer, presets and audio effects", icon: "slider.vertical.3", page: .audio, keywords: "eq equalizer bands presets ecualizador bandas ajustes"),
         .init(title: "Playback & transitions", subtitle: "Queue continuation and song transitions", icon: "play.circle", page: .playback, keywords: "crossfade fade shuffle repeat queue sleep mezcla fundido cola reproducción"),
         .init(title: "Sound & output", subtitle: "Headphones, bit-perfect playback and equalizer", icon: "headphones", page: .audio, keywords: "DAC EQ equalizer bit perfect headphones auriculares ecualizador sonido salida"),
         .init(title: "Library & files", subtitle: "Music folder, scanning, tags and artwork", icon: "folder.fill", page: .library, keywords: "import files wifi scan alphabet haptics categories biblioteca archivos importar carpetas ordenar categorías háptica"),
@@ -109,6 +110,9 @@ struct SettingsView: View {
     private var groups: some View {
         Group {
             SettingsGroup(L("Music")) {
+                SettingsLink(L("Equalizer"), subtitle: L("8-band equalizer, presets and audio effects"), icon: "slider.vertical.3", tool: .equalizer)
+                    .accessibilityIdentifier("settingsEqualizer")
+                Divider().padding(.leading, 72)
                 SettingsLink(L("Playback & transitions"), subtitle: L("Queue continuation and song transitions"), icon: "play.circle", page: .playback)
                 Divider().padding(.leading, 72)
                 SettingsLink(L("Sound & output"), subtitle: L("Headphones, bit-perfect playback and equalizer"), icon: "headphones", page: .audio)
@@ -1358,13 +1362,13 @@ private struct PlayerBackgroundMiniPreview: View {
 
                 // Preview the same bare navigation icons used in Now Playing.
                 HStack {
-                    PlayerLibraryGlyph().scaleEffect(0.28).frame(width: 14, height: 14)
+                    Image(systemName: LibrarySection.home.selectedIcon).font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 14)
                     Spacer()
-                    PlayerEqualizerGlyph().scaleEffect(0.28).frame(width: 14, height: 14)
+                    Image(systemName: LibrarySection.library.selectedIcon).font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 14)
                     Spacer()
-                    PlayerSearchGlyph().scaleEffect(0.28).frame(width: 14, height: 14)
+                    Image(systemName: LibrarySection.settings.selectedIcon).font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 14)
                     Spacer()
-                    PlayerQueueGlyph().scaleEffect(0.28).frame(width: 14, height: 14)
+                    Image(systemName: LibrarySection.search.selectedIcon).font(.system(size: 8, weight: .semibold)).frame(width: 14, height: 14)
                 }
                 .foregroundStyle(navIconColor)
                 .padding(.horizontal, 12)

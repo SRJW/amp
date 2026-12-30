@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Hosts UIKit's real iOS 26 `UITabBarController` (`3 UITabs` + detached `UISearchTab`)
-/// using amp's original glyphs rendered as template images, so the bottom pill and
-/// detached Search orb get authentic system Liquid Glass while preserving amp's icons.
+/// using native SF Symbol icons + titles under the 3 primary tabs and a detached
+/// circular Search orb on the right, giving authentic system Liquid Glass.
 @available(iOS 26.0, *)
 struct NativeNavigationGlass: UIViewControllerRepresentable {
     let section: LibrarySection
@@ -61,8 +61,8 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     private let tabs = UITabBarController()
     private var bar: UITabBar { tabs.tabBar }
 
+    private lazy var homeTab = makeTab(.home)
     private lazy var libraryTab = makeTab(.library)
-    private lazy var equalizerTab = makeTab(.equalizer)
     private lazy var settingsTab = makeTab(.settings)
     private lazy var searchTab: UISearchTab = {
         let tab = UISearchTab { _ in Self.makeEmptyController() }
@@ -74,7 +74,7 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         return tab
     }()
 
-    private var currentSection: LibrarySection = .library
+    private var currentSection: LibrarySection = .home
     private var onSelectSection: ((LibrarySection) -> Void)?
     private var onMeasureBottomClearance: ((CGFloat?) -> Void)?
     private var onMeasureLayout: ((NativeNavigationLayout?) -> Void)?
@@ -91,37 +91,47 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     }
 
     private static func tabImage(for section: LibrarySection, displayScale: CGFloat) -> UIImage? {
-        let glyph: AnyView = switch section {
-        case .library: AnyView(PlayerLibraryGlyph())
-        case .equalizer: AnyView(PlayerEqualizerGlyph())
-        case .settings: AnyView(PlayerSettingsGlyph())
-        case .search: AnyView(PlayerSearchGlyph())
+        if section == .search {
+            let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+            if let symbol = UIImage(systemName: section.selectedIcon, withConfiguration: config) {
+                return symbol.withRenderingMode(.alwaysTemplate)
+            }
+            let fallback = PlayerSearchGlyph()
+                .foregroundStyle(.black)
+                .scaleEffect(0.86)
+                .frame(width: 31, height: 29)
+            let renderer = ImageRenderer(content: fallback)
+            renderer.scale = max(displayScale, 2)
+            renderer.isOpaque = false
+            return renderer.uiImage?.withRenderingMode(.alwaysTemplate)
         }
-        let view = glyph
-            .foregroundStyle(.black)
-            .scaleEffect(0.86)
-            .frame(width: 31, height: 29)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = max(displayScale, 2)
-        renderer.isOpaque = false
-        return renderer.uiImage?.withRenderingMode(.alwaysTemplate)
+        let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+        return UIImage(systemName: section.selectedIcon, withConfiguration: config)?
+            .withRenderingMode(.alwaysTemplate)
     }
 
     private func refreshTabImagesIfNeeded() {
         let scale = max(traitCollection.displayScale, 2)
-        guard abs(scale - renderedScale) > 0.1 else { return }
-        renderedScale = scale
-        libraryTab.image = Self.tabImage(for: .library, displayScale: scale)
-        equalizerTab.image = Self.tabImage(for: .equalizer, displayScale: scale)
-        settingsTab.image = Self.tabImage(for: .settings, displayScale: scale)
-        if let searchImage = Self.tabImage(for: .search, displayScale: scale) {
-            searchTab.image = searchImage
+        if abs(scale - renderedScale) > 0.1 {
+            renderedScale = scale
+            homeTab.image = Self.tabImage(for: .home, displayScale: scale)
+            libraryTab.image = Self.tabImage(for: .library, displayScale: scale)
+            settingsTab.image = Self.tabImage(for: .settings, displayScale: scale)
+            if let searchImage = Self.tabImage(for: .search, displayScale: scale) {
+                searchTab.image = searchImage
+            }
         }
+        let homeTitle = L(LibrarySection.home.label)
+        if homeTab.title != homeTitle { homeTab.title = homeTitle }
+        let libraryTitle = L(LibrarySection.library.label)
+        if libraryTab.title != libraryTitle { libraryTab.title = libraryTitle }
+        let settingsTitle = L(LibrarySection.settings.label)
+        if settingsTab.title != settingsTitle { settingsTab.title = settingsTitle }
     }
 
     private func makeTab(_ section: LibrarySection) -> UITab {
         let image = Self.tabImage(for: section, displayScale: max(traitCollection.displayScale, 3))
-        let tab = UITab(title: "", image: image, identifier: section.rawValue) { _ in
+        let tab = UITab(title: L(section.label), image: image, identifier: section.rawValue) { _ in
             Self.makeEmptyController()
         }
         tab.accessibilityLabel = L(section.label)
@@ -131,8 +141,8 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
 
     private func tab(for section: LibrarySection) -> UITab {
         switch section {
+        case .home: homeTab
         case .library: libraryTab
-        case .equalizer: equalizerTab
         case .settings: settingsTab
         case .search: searchTab
         }
@@ -163,7 +173,7 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         view.backgroundColor = .clear
         tabs.view.backgroundColor = .clear
         refreshTabImagesIfNeeded()
-        tabs.tabs = [libraryTab, equalizerTab, settingsTab, searchTab]
+        tabs.tabs = [homeTab, libraryTab, settingsTab, searchTab]
         tabs.tabBarMinimizeBehavior = .never
         #if compiler(>=6.4)
         if #available(iOS 27.0, *) {
@@ -305,9 +315,9 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
            !imageView.isHidden,
            imageView.alpha > 0.01,
            let image = imageView.image,
-           image.renderingMode == .alwaysTemplate,
-           imageView.bounds.width >= 18, imageView.bounds.width <= 44,
-           imageView.bounds.height >= 18, imageView.bounds.height <= 44 {
+           image.renderingMode == .alwaysTemplate || image.isSymbolImage,
+           imageView.bounds.width >= 15, imageView.bounds.width <= 46,
+           imageView.bounds.height >= 15, imageView.bounds.height <= 46 {
             let center = imageView.convert(CGPoint(x: imageView.bounds.midX, y: imageView.bounds.midY), to: view)
             if center.y >= barFrame.minY && center.y <= barFrame.maxY {
                 result.append(center)

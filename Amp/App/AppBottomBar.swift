@@ -290,14 +290,14 @@ struct AppNavigationButtons: View {
 
     private var selectedIndex: Int {
         switch router.section {
-        case .library: 0
-        case .equalizer: 1
+        case .home: 0
+        case .library: 1
         case .settings: 2
         case .search: 3
         }
     }
     private func activate(_ index: Int) {
-        let sections: [LibrarySection] = [.library, .equalizer, .settings, .search]
+        let sections: [LibrarySection] = [.home, .library, .settings, .search]
         guard sections.indices.contains(index) else { return }
         router.activate(sections[index])
     }
@@ -528,31 +528,39 @@ private struct AppNavigationBarContent: View, Animatable {
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
         let lensVisibility = barOpacity * lensCompactOpacity
 
+        let labelOpacity = Double(1 - PlayerDockMotion.smoothstep(0.00, 0.28, max(c, playerProgress)))
+
         GlassGroup(spacing: 0, enabled: glassEnabled && barOpacity > 0.001) {
             ZStack(alignment: .leading) {
-                // Left 3-tab pill: [Library | Equalizer | Settings] (narrows cleanly to 48 pt orb on compact).
+                // Left 3-tab pill: [Home | Library | Settings] (narrows cleanly to 48 pt orb on compact).
                 ZStack(alignment: .leading) {
                     ZStack {
-                        button(L("Library"), section: .library, index: 0, blend: glyphBlend,
-                               x: pillLocalTabX(for: 0, compact: c, ease: compactEase)) {
-                            PlayerLibraryGlyph().scaleEffect(iconScale)
+                        button(L("Home"), section: .home, index: 0, blend: glyphBlend,
+                               x: pillLocalTabX(for: 0, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                            Image(systemName: LibrarySection.home.selectedIcon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
-                        button(L("Equalizer"), section: .equalizer, index: 1, blend: glyphBlend,
-                               x: pillLocalTabX(for: 1, compact: c, ease: compactEase)) {
-                            PlayerEqualizerGlyph().scaleEffect(iconScale)
+                        button(L("Library"), section: .library, index: 1, blend: glyphBlend,
+                               x: pillLocalTabX(for: 1, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                            Image(systemName: LibrarySection.library.selectedIcon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
                         button(L("Settings"), section: .settings, index: 2, blend: glyphBlend,
-                               x: pillLocalTabX(for: 2, compact: c, ease: compactEase)) {
-                            PlayerSettingsGlyph().scaleEffect(iconScale)
+                               x: pillLocalTabX(for: 2, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                            Image(systemName: LibrarySection.settings.selectedIcon)
+                                .font(.system(size: 19, weight: .semibold))
+                                .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 2, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
                     }
                     .frame(width: pillExpandedWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
-                    .font(.system(size: 28 * iconScale, weight: .heavy))
+                    .font(.system(size: 26 * iconScale, weight: .semibold))
                     .buttonStyle(FloatingControlPressStyle(enabled: (showsPlayerCapsule || playerProgress < 0.5) && c < 0.5))
                     .allowsHitTesting(c < 0.5 && (!compactWasActive || playerProgress >= 0.35 || playerProgress < 0.05))
                     .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
@@ -636,7 +644,8 @@ private struct AppNavigationBarContent: View, Animatable {
                 )
                 Button { onSelectSection(.search) } label: {
                     ZStack {
-                        PlayerSearchGlyph()
+                        Image(systemName: LibrarySection.search.selectedIcon)
+                            .font(.system(size: 20, weight: .semibold))
                             .scaleEffect(iconScale)
                             .foregroundStyle(searchColor)
                     }
@@ -734,18 +743,25 @@ private struct AppNavigationBarContent: View, Animatable {
         } else { Color.clear }
     }
 
-    private func navigationLabel<Icon: View>(_ title: String, @ViewBuilder icon: () -> Icon) -> some View {
-        ZStack {
+    private func navigationLabel<Icon: View>(_ title: String, labelOpacity: Double, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(spacing: 2) {
             icon()
+                .frame(height: 22)
+            if labelOpacity > 0.02 {
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .opacity(labelOpacity)
+            }
         }
-        .frame(width: 48, height: 48)
+        .frame(width: 68, height: 48)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
     }
 
-    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, @ViewBuilder icon: () -> Icon) -> some View {
+    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, labelOpacity: Double, @ViewBuilder icon: () -> Icon) -> some View {
         let isPlayerSelected = !hasPresentedTool && activeSectionIndex == index
-        return Button { onSelectSection(section) } label: { navigationLabel(title, icon: icon) }
+        return Button { onSelectSection(section) } label: { navigationLabel(title, labelOpacity: labelOpacity, icon: icon) }
             .foregroundStyle(blendedColor(
                 from: libraryColor(at: index),
                 to: playerColor(at: index),

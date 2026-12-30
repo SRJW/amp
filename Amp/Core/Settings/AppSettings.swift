@@ -2,6 +2,15 @@ import Foundation
 import SwiftUI
 import Observation
 
+struct PinnedLibraryItem: Codable, Hashable, Sendable {
+    enum Kind: String, Codable, Sendable {
+        case artist, album, playlist
+    }
+
+    let kind: Kind
+    let id: Int64
+}
+
 /// The listener's app preferences (Android's ThemeRepository and friends), saved as JSON.
 @MainActor
 @Observable
@@ -11,7 +20,7 @@ final class AppSettings {
         var accent: AppAccent = .monochrome
         /// Glass material on floating surfaces, independent of the theme.
         var glassEnabled = true
-        var startSection: String = LibrarySection.library.rawValue
+        var startSection: String = LibrarySection.home.rawValue
         var introductionCompleted = false
         var typeface: AppTypeface = .system
         var boldText = false
@@ -35,6 +44,10 @@ final class AppSettings {
         var favoriteArtistIds: [Int64] = []
         /// Album IDs starred as favorites from the Album page.
         var favoriteAlbumIds: [Int64] = []
+        /// Optional pinned artist, album, or playlist shown at the top of Library.
+        var pinnedLibraryItem: PinnedLibraryItem? = nil
+        /// Number of album columns shown in Library › Recently Added (2 or 3).
+        var libraryGridColumns: Int = 2
         /// Show translated lyrics below original lines when the song is in a different language.
         var lyricsTranslationEnabled = false
         /// Default target language for translated lyrics.
@@ -48,7 +61,7 @@ final class AppSettings {
             theme = try c.decodeIfPresent(ThemeChoice.self, forKey: .theme) ?? .system
             accent = (try? c.decodeIfPresent(AppAccent.self, forKey: .accent)) ?? .monochrome
             glassEnabled = try c.decodeIfPresent(Bool.self, forKey: .glassEnabled) ?? true
-            startSection = try c.decodeIfPresent(String.self, forKey: .startSection) ?? LibrarySection.library.rawValue
+            startSection = try c.decodeIfPresent(String.self, forKey: .startSection) ?? LibrarySection.home.rawValue
             introductionCompleted = try c.decodeIfPresent(Bool.self, forKey: .introductionCompleted) ?? false
             typeface = (try? c.decodeIfPresent(AppTypeface.self, forKey: .typeface)) ?? .system
             boldText = try c.decodeIfPresent(Bool.self, forKey: .boldText) ?? false
@@ -65,6 +78,9 @@ final class AppSettings {
             nowPlayingButtons = NowPlayingActionButton.normalized(decodedButtons)
             favoriteArtistIds = (try? c.decodeIfPresent([Int64].self, forKey: .favoriteArtistIds)) ?? []
             favoriteAlbumIds = (try? c.decodeIfPresent([Int64].self, forKey: .favoriteAlbumIds)) ?? []
+            pinnedLibraryItem = try? c.decodeIfPresent(PinnedLibraryItem.self, forKey: .pinnedLibraryItem)
+            let cols = (try? c.decodeIfPresent(Int.self, forKey: .libraryGridColumns)) ?? 2
+            libraryGridColumns = (cols == 3) ? 3 : 2
             lyricsTranslationEnabled = try c.decodeIfPresent(Bool.self, forKey: .lyricsTranslationEnabled) ?? false
             lyricsTranslationLanguage = (try? c.decodeIfPresent(AppLanguage.self, forKey: .lyricsTranslationLanguage)) ?? .system
         }
@@ -103,7 +119,7 @@ final class AppSettings {
     }
 
     var startSection: LibrarySection {
-        get { .library }
+        get { LibrarySection(rawValue: stored.startSection) ?? .home }
         set { update { $0.startSection = newValue.rawValue } }
     }
 
@@ -122,7 +138,7 @@ final class AppSettings {
         set { update { $0.boldText = newValue } }
     }
 
-    var visibleSections: [LibrarySection] { [.library, .equalizer, .settings, .search] }
+    var visibleSections: [LibrarySection] { [.home, .library, .settings, .search] }
 
     var visualizer: VisualizerSettings {
         get { stored.visualizer }
@@ -192,6 +208,30 @@ final class AppSettings {
                 stored.favoriteAlbumIds.append(albumId)
             }
         }
+    }
+
+    var pinnedLibraryItem: PinnedLibraryItem? {
+        get { stored.pinnedLibraryItem }
+        set { update { $0.pinnedLibraryItem = newValue } }
+    }
+
+    func isPinned(_ kind: PinnedLibraryItem.Kind, id: Int64) -> Bool {
+        stored.pinnedLibraryItem == PinnedLibraryItem(kind: kind, id: id)
+    }
+
+    func togglePin(_ item: PinnedLibraryItem) {
+        update { stored in
+            if stored.pinnedLibraryItem == item {
+                stored.pinnedLibraryItem = nil
+            } else {
+                stored.pinnedLibraryItem = item
+            }
+        }
+    }
+
+    var libraryGridColumns: Int {
+        get { stored.libraryGridColumns == 3 ? 3 : 2 }
+        set { update { $0.libraryGridColumns = (newValue == 3) ? 3 : 2 } }
     }
 
     /// The imported theme in use, if any.

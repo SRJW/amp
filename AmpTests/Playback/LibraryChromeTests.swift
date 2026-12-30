@@ -8,13 +8,13 @@ final class LibraryChromeTests: XCTestCase {
     func testTabsOpenTheirRootsInsteadOfRestoringTools() {
         let router = AppRouter()
         router.open(.settings)
-        router.select(.equalizer)
+        router.select(.home)
         router.open(.artworkFetcher)
         router.select(.library)
         XCTAssertEqual(router.section, .library)
         XCTAssertTrue(router.paths[.library]!.isEmpty)
-        router.select(.equalizer)
-        XCTAssertTrue(router.paths[.equalizer]!.isEmpty)
+        router.select(.home)
+        XCTAssertTrue(router.paths[.home]!.isEmpty)
     }
 
     @MainActor

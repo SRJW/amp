@@ -243,6 +243,7 @@ struct NowPlayingView: View {
                     onVisualizer: { showsVisualizer = true },
                     onInfoTags: { router.songForDetails = live },
                     onLyrics: { openLyrics() },
+                    onEqualizer: { router.open(Tool.equalizer) },
                     onSleepTimer: { showsSleepTimer = true },
                     onArtist: {
                         if live.artistId != 0 && library.artist(live.artistId) != nil {

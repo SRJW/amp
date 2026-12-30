@@ -196,6 +196,10 @@ struct AlbumDetailView: View {
                             }
                         }
                         if library.album(albumId) != nil {
+                            Button { settings.togglePin(PinnedLibraryItem(kind: .album, id: albumId)) } label: {
+                                Label(settings.isPinned(.album, id: albumId) ? L("Unpin from Library") : L("Pin to Library"),
+                                      systemImage: settings.isPinned(.album, id: albumId) ? "pin.slash" : "pin")
+                            }
                             Button { showsAlbumInfo = true } label: {
                                 Label(L("Info & tags"), systemImage: "info.circle")
                             }
@@ -905,6 +909,10 @@ struct ArtistDetailView: View {
                         }
                     }
                     if let artist = library.artist(artistId) {
+                        Button { settings.togglePin(PinnedLibraryItem(kind: .artist, id: artistId)) } label: {
+                            Label(settings.isPinned(.artist, id: artistId) ? L("Unpin from Library") : L("Pin to Library"),
+                                  systemImage: settings.isPinned(.artist, id: artistId) ? "pin.slash" : "pin")
+                        }
                         Button { artworkTarget = .artist(artist) } label: {
                             Label(L("Find a photo"), systemImage: "person.crop.square")
                         }
@@ -1376,6 +1384,7 @@ struct PlaylistDetailView: View {
     @Environment(LibraryActions.self) private var actions
     @Environment(PlayerController.self) private var player
     @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [PlaylistEntry] = []
     @State private var renaming = false
@@ -1452,6 +1461,12 @@ struct PlaylistDetailView: View {
                             newName = library.playlist(playlistId)?.name ?? ""
                             renaming = true
                         } label: { Label("Rename", systemImage: "pencil") }
+                        if library.playlist(playlistId) != nil {
+                            Button { settings.togglePin(PinnedLibraryItem(kind: .playlist, id: playlistId)) } label: {
+                                Label(settings.isPinned(.playlist, id: playlistId) ? L("Unpin from Library") : L("Pin to Library"),
+                                      systemImage: settings.isPinned(.playlist, id: playlistId) ? "pin.slash" : "pin")
+                            }
+                        }
                         Button { actions.fixTags(songs) } label: { Label("Fix tags online", systemImage: "wand.and.stars") }
                         Button { choosingCover = true } label: { Label("Choose cover", systemImage: "photo") }
                         if let playlist = library.playlist(playlistId), playlist.artworkPath != nil {

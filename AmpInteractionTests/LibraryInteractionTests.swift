@@ -32,7 +32,7 @@ final class LibraryInteractionTests: XCTestCase {
         shot.name = "Automatic update notice from Library"; shot.lifetime = .keepAlways; add(shot)
         app.buttons["Skip for now"].tap()
         XCTAssertTrue(app.staticTexts["Library"].firstMatch.waitForExistence(timeout: 10))
-        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.home"].tap()
         app.buttons["appSection.library"].tap()
         XCTAssertFalse(notice.exists, "Dismissing the update must suppress further prompts in this session")
     }
@@ -79,7 +79,7 @@ final class LibraryInteractionTests: XCTestCase {
         let second = page.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "History fixture two")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         XCTAssertFalse(second.exists)
-        app.buttons["appSection.equalizer"].tap()
+        app.buttons["appSection.home"].tap()
         app.buttons["appSection.library"].tap()
         app.buttons["libraryCategory.songs"].tap()
         XCTAssertTrue(genre.waitForExistence(timeout: 10))
@@ -198,10 +198,12 @@ final class LibraryInteractionTests: XCTestCase {
         for mode in ["light", "dark"] {
             let app = launch("player-" + mode)
             let library = app.buttons["appSection.library"]
-            let equalizer = app.buttons["appSection.equalizer"]
+            let home = app.buttons["appSection.home"]
             XCTAssertTrue(library.waitForExistence(timeout: 30))
-            equalizer.press(forDuration: 0.30)
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in equalizer.isSelected }, object: nil)
+            library.tap()
+            XCTAssertTrue(library.isSelected)
+            home.press(forDuration: 0.30)
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in home.isSelected }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 10), .completed,
                            "Observing a hold must not consume the button's actual action")
             library.tap()
@@ -303,7 +305,7 @@ final class LibraryInteractionTests: XCTestCase {
         let app = launch("player")
         let mini = app.buttons["openNowPlaying"]
         XCTAssertTrue(mini.waitForExistence(timeout: 30))
-        let identifiers = ["appSection.library", "appSection.equalizer", "appSection.settings", "appSection.search"]
+        let identifiers = ["appSection.home", "appSection.library", "appSection.settings", "appSection.search"]
         func navigationFrames() -> [String: CGRect] {
             // One AX snapshot keeps all four measurements from the same frame.
             // Re-resolving each element separately can exceed the waiter's entire
@@ -379,7 +381,7 @@ final class LibraryInteractionTests: XCTestCase {
         let page = app.tables["songsPage"]
         XCTAssertTrue(page.waitForExistence(timeout: 30))
         app.buttons["appSection.library"].tap()
-        app.buttons["Library options"].tap()
+        app.buttons["librarySectionsMenu"].tap()
         app.buttons["customizeLibrary"].tap()
         let hideAlbums = app.buttons["Hide Albums"]
         let showAlbums = app.buttons["Show Albums"]
@@ -600,8 +602,8 @@ final class LibraryInteractionTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Local fixture")
         let playerTitle = app.buttons["nowPlayingTitle"]
         XCTAssertFalse(playerTitle.exists && playerTitle.isHittable)
-        app.buttons["appSection.equalizer"].tap()
-        XCTAssertTrue(app.buttons["appSection.equalizer"].isSelected)
+        app.buttons["appSection.home"].tap()
+        XCTAssertTrue(app.buttons["appSection.home"].isSelected)
         app.buttons["appSection.library"].tap()
         XCTAssertTrue(app.buttons["libraryCategory.songs"].waitForExistence(timeout: 10))
         mini.tap()

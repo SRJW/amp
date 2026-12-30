@@ -13,6 +13,7 @@ struct NowPlayingOptionsOverlay: View {
     let onVisualizer: () -> Void
     let onInfoTags: () -> Void
     let onLyrics: () -> Void
+    let onEqualizer: () -> Void
     let onSleepTimer: () -> Void
     let onArtist: () -> Void
     let onAlbum: () -> Void
@@ -200,17 +201,18 @@ struct NowPlayingOptionsOverlay: View {
                         action: { runAndDismiss(onSleepTimer) }
                     )
                 }
+                HStack(spacing: 8) {
+                    actionItem(title: L("Equalizer"), icon: "slider.vertical.3", action: { runAndDismiss(onEqualizer) })
+                    actionItem(title: L("Go to artist"), icon: "music.mic", action: { runAndDismiss(onArtist) })
+                }
             }
 
             Rectangle()
                 .fill(separatorInk)
                 .frame(height: 0.75)
 
-            // Navigation 2-column row using exact existing Go to Artist / Go to Album icons
-            HStack(spacing: 12) {
-                actionItem(title: L("Go to artist"), icon: "music.mic", action: { runAndDismiss(onArtist) })
-                actionItem(title: L("Go to album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
-            }
+            // Navigation row
+            actionItem(title: L("Go to album"), icon: "square.stack", action: { runAndDismiss(onAlbum) })
 
             Rectangle()
                 .fill(separatorInk)

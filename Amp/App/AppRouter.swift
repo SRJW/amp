@@ -3,13 +3,13 @@ import Observation
 
 /// The primary destinations of the bottom navigation bar.
 enum LibrarySection: String, CaseIterable, Identifiable {
-    case library, equalizer, settings, search
+    case home, library, settings, search
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .home: "Home"
         case .library: "Library"
-        case .equalizer: "Equalizer"
         case .settings: "Settings"
         case .search: "Search"
         }
@@ -17,8 +17,8 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .library: "music.note.house"
-        case .equalizer: "slider.vertical.3"
+        case .home: "house"
+        case .library: "music.note.square.stack"
         case .settings: "gearshape"
         case .search: "magnifyingglass"
         }
@@ -26,8 +26,8 @@ enum LibrarySection: String, CaseIterable, Identifiable {
 
     var selectedIcon: String {
         switch self {
-        case .library: "music.note.house.fill"
-        case .equalizer: "slider.vertical.3"
+        case .home: "house.fill"
+        case .library: "music.note.square.stack.fill"
         case .settings: "gearshape.fill"
         case .search: "magnifyingglass"
         }
@@ -77,6 +77,22 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+enum HomeCollectionDestination: Hashable {
+    case recentlyAdded
+    case genreMix(String)
+    case moodMix(LibraryMood)
+    case favoriteAlbums
+
+    var zoomSourceID: String {
+        switch self {
+        case .recentlyAdded: "home.recentlyAdded"
+        case .genreMix(let genre): "home.genre.\(genre)"
+        case .moodMix(let mood): "home.mood.\(mood.rawValue)"
+        case .favoriteAlbums: "home.favoriteAlbums"
+        }
+    }
+}
+
 /// A page pushed inside a section.
 enum Route: Hashable {
     case album(Int64)
@@ -84,6 +100,7 @@ enum Route: Hashable {
     case playlist(Int64)
     case radio(RadioSeed)
     case shelf(LibraryShelf)
+    case homeCollection(HomeCollectionDestination)
     case allSongs
     case category(LibraryCategory)
     case songFolder(String)
@@ -106,7 +123,7 @@ struct TagEditBatch: Identifiable, Equatable {
 @MainActor
 @Observable
 final class AppRouter {
-    var section: LibrarySection = .library
+    var section: LibrarySection = .home
     var paths: [LibrarySection: NavigationPath] = Dictionary(uniqueKeysWithValues: LibrarySection.allCases.map { ($0, NavigationPath()) })
     var scrollToTopRequests: [LibrarySection: Int] = [:]
     var showsSearch: Bool {
@@ -149,9 +166,16 @@ final class AppRouter {
     }
 
     func open(_ tool: Tool) {
-        if tool == .equalizer { activate(.equalizer) }
-        else if tool == .settings { activate(.settings) }
-        else { toolPath = NavigationPath(); presentedTool = tool }
+        if tool == .settings {
+            presentedTool = nil
+            showsNowPlaying = false
+            activate(.settings)
+        } else if tool == .equalizer && !showsNowPlaying && presentedTool == nil && section == .settings {
+            open(.tool(.equalizer))
+        } else {
+            toolPath = NavigationPath()
+            presentedTool = tool
+        }
     }
 
     func activate(_ target: LibrarySection) {
