@@ -256,14 +256,48 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         let sortedYs = clusters.map(\.y).sorted()
         let medianY = (sortedYs[1] + sortedYs[2]) / 2
         let centreYFromBottom = max(view.bounds.height - medianY, 24)
-        let layout = NativeNavigationLayout(centresX: clusters.map(\.x), centreYFromBottom: centreYFromBottom)
+        let barHorizontalInset = measureBarHorizontalInset(barFrame: barFrame)
+        let layout = NativeNavigationLayout(
+            centresX: clusters.map(\.x),
+            centreYFromBottom: centreYFromBottom,
+            barHorizontalInset: barHorizontalInset
+        )
         if let last = lastLayout,
            abs(last.centreYFromBottom - layout.centreYFromBottom) <= 0.5,
+           abs((last.barHorizontalInset ?? 0) - (layout.barHorizontalInset ?? 0)) <= 0.5,
+           (last.barHorizontalInset == nil) == (layout.barHorizontalInset == nil),
            zip(last.centresX, layout.centresX).allSatisfy({ abs($0 - $1) <= 0.5 }) {
             return
         }
         lastLayout = layout
         onMeasureLayout?(layout)
+    }
+
+    private func measureBarHorizontalInset(barFrame: CGRect) -> CGFloat? {
+        var minLeading: CGFloat = .greatestFiniteMagnitude
+        var maxTrailing: CGFloat = 0
+        collectTabPlatterEdges(in: bar, barFrame: barFrame, minLeading: &minLeading, maxTrailing: &maxTrailing)
+        guard minLeading < maxTrailing else { return nil }
+        let trailingInset = view.bounds.width - maxTrailing
+        let inset = min(minLeading, trailingInset)
+        guard inset >= 14, inset <= 34 else { return nil }
+        return inset
+    }
+
+    private func collectTabPlatterEdges(in root: UIView, barFrame: CGRect, minLeading: inout CGFloat, maxTrailing: inout CGFloat) {
+        if root !== bar, !root.isHidden, root.alpha > 0.01 {
+            let rect = root.convert(root.bounds, to: view)
+            if rect.height >= 36, rect.height <= 74,
+               rect.width >= 44, rect.width < barFrame.width - 12,
+               rect.minY >= barFrame.minY - 4, rect.maxY <= barFrame.maxY + 4,
+               rect.minX >= 10, rect.maxX <= view.bounds.width - 10 {
+                minLeading = min(minLeading, rect.minX)
+                maxTrailing = max(maxTrailing, rect.maxX)
+            }
+        }
+        for child in root.subviews {
+            collectTabPlatterEdges(in: child, barFrame: barFrame, minLeading: &minLeading, maxTrailing: &maxTrailing)
+        }
     }
 
     private func collectTemplateImageCentres(in root: UIView, into result: inout [CGPoint], barFrame: CGRect) {

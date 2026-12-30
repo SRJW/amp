@@ -78,9 +78,12 @@ struct AppBottomBar: View {
                 .padding(.horizontal, AppNavigationMetrics.horizontalInset)
                 .padding(.bottom, AppNavigationMetrics.bottomPadding)
             } else {
+                let expandedHInset = chrome.nativeNavigationLayout?.barHorizontalInset ?? 24
+                let compactHInset = AppNavigationMetrics.horizontalInset + sideCompactOffset
+                let resolvedHInset = expandedHInset + (compactHInset - expandedHInset) * c
                 miniPlayerStrip(height: pillHeight, cornerRadius: pillCorner, compactFraction: c)
-                    .padding(.leading, AppNavigationMetrics.horizontalInset + sideCompactOffset)
-                    .padding(.trailing, AppNavigationMetrics.horizontalInset + sideCompactOffset)
+                    .padding(.leading, resolvedHInset)
+                    .padding(.trailing, resolvedHInset)
                     .padding(.bottom, keyboardVisible ? AppNavigationMetrics.bottomPadding : max(aboveSafeArea, 0))
                     .offset(y: keyboardVisible ? 0 : max(-aboveSafeArea, 0))
             }
@@ -88,10 +91,7 @@ struct AppBottomBar: View {
     }
 
     private func miniPlayerStrip(height: CGFloat, cornerRadius: CGFloat, compactFraction: CGFloat) -> some View {
-        let glassTint: Color? = settings.glassEnabled
-            ? (colorScheme == .dark ? Color.black.opacity(0.46) : Color.white.opacity(0.24))
-            : nil
-        return MiniPlayerPillHost(cornerRadius: cornerRadius) {
+        MiniPlayerPillHost(cornerRadius: cornerRadius) {
             Group {
                 if let song = player.state.currentSong {
                     MiniPlayer(song: song, compactFraction: compactFraction) { router.openPlayer() }
@@ -104,7 +104,21 @@ struct AppBottomBar: View {
                 }
             }
             .frame(height: height)
-            .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: cornerRadius, isContainer: true, tint: glassTint))
+            .modifier(FloatingControlGlass(enabled: settings.glassEnabled, cornerRadius: cornerRadius, isContainer: true))
+            .background {
+                if #available(iOS 26.0, *), settings.glassEnabled {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                .fill(colorScheme == .dark ? Color.black.opacity(0.18) : Color.white.opacity(0.06))
+                        }
+                        .opacity(colorScheme == .dark ? 0.78 : 0.40)
+                        .padding(0.75)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
         }
     }
 }
@@ -315,9 +329,7 @@ struct AppNavigationButtons: View {
         let resolvedProgress = playerProgress ?? (inPlayer ? 1 : 0)
         let interactiveBarEnabled = !disablesTouchObserver && (settings.playerBackground.navBarCapsule || resolvedProgress < 0.5) && compactFraction < 0.05
         let activeSectionIndex = selectedIndex
-        let navGlassTint: Color? = settings.glassEnabled
-            ? (colorScheme == .dark ? Color.black.opacity(0.46) : Color.white.opacity(0.24))
-            : nil
+        let navGlassTint: Color? = nil
         AppNavigationBarContent(
             width: width,
             compactFraction: compactFraction,
@@ -580,6 +592,21 @@ private struct AppNavigationBarContent: View, Animatable {
                                                surfaceOpacity: barOpacity,
                                                isContainer: true,
                                                tint: navGlassTint))
+                .background {
+                    if #available(iOS 26.0, *), glassEnabled, barOpacity > 0.001 {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay {
+                                Capsule()
+                                    .fill(environment.colorScheme == .dark ? Color.black.opacity(0.18) : Color.white.opacity(0.06))
+                            }
+                            .opacity(barOpacity * (environment.colorScheme == .dark ? 0.78 : 0.40))
+                            .padding(0.75)
+                            .frame(width: pillCurrentWidth, height: currentCapsuleHeight)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .position(x: pillCurrentWidth / 2, y: AppNavigationMetrics.buttonsHeight / 2)
 
                 // Right detached Search orb (`[🔍]`).
@@ -624,6 +651,20 @@ private struct AppNavigationBarContent: View, Animatable {
                                                    surfaceOpacity: barOpacity,
                                                    isContainer: barOpacity < 1,
                                                    tint: navGlassTint))
+                    .background {
+                        if #available(iOS 26.0, *), glassEnabled, barOpacity > 0.001 {
+                            Circle()
+                                .fill(.ultraThinMaterial)
+                                .overlay {
+                                    Circle()
+                                        .fill(environment.colorScheme == .dark ? Color.black.opacity(0.18) : Color.white.opacity(0.06))
+                                }
+                                .opacity(barOpacity * (environment.colorScheme == .dark ? 0.78 : 0.40))
+                                .padding(0.75)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                 }
                 .buttonStyle(FloatingControlPressStyle(enabled: showsPlayerCapsule || playerProgress < 0.5 || c >= 0.5))
                 .accessibilityElement(children: .ignore)

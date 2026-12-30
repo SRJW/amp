@@ -5,6 +5,7 @@ import UIKit
 struct NativeNavigationLayout: Equatable {
     var centresX: [CGFloat]
     var centreYFromBottom: CGFloat
+    var barHorizontalInset: CGFloat? = nil
 }
 
 /// Scroll changes only this small object, observed by the chrome rather than the library tree.
