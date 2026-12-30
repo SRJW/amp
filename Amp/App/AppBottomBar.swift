@@ -4,13 +4,13 @@ import UIKit
 enum AppNavigationMetrics {
     static let duration = 0.3
     static let stripHeight: CGFloat = MiniPlayerMetrics.height
-    static let buttonsHeight: CGFloat = 46
+    static let buttonsHeight: CGFloat = 52
     static let horizontalInset: CGFloat = Spacing.gutter
-    static let capsuleHeight: CGFloat = 54
+    static let capsuleHeight: CGFloat = 60
     static let stripSpacing: CGFloat = 8
     static let compactHeight: CGFloat = MiniPlayerMetrics.compactHeight
     static let compactDiameter: CGFloat = 48
-    static let compactGap: CGFloat = 10
+    static let compactGap: CGFloat = 8
     static let compactCornerRadius: CGFloat = MiniPlayerMetrics.compactCornerRadius
     static let selectionInset: CGFloat = 3
     static let selectionWidthFraction: CGFloat = 1.0 / 3.0
@@ -26,7 +26,7 @@ enum AppNavigationMetrics {
         let fallbackFromBottom = effectiveBottomInset(safeAreaBottom) + bottomPadding + buttonsHeight / 2
         return height - (measuredCentreYFromBottom ?? fallbackFromBottom)
     }
-    static let reservedHeight: CGFloat = stripHeight + buttonsHeight + 26
+    static let reservedHeight: CGFloat = stripHeight + capsuleHeight + 26
     static let compactReservedHeight: CGFloat = compactHeight + 18
     static let emptyTitle = "No song loaded"
     static let menuLabel = "Menu"
@@ -50,12 +50,12 @@ struct AppBottomBar: View {
         let pillCorner = MiniPlayerMetrics.cornerRadius + (AppNavigationMetrics.compactCornerRadius - MiniPlayerMetrics.cornerRadius) * c
         let sideCompactOffset = (AppNavigationMetrics.compactDiameter + AppNavigationMetrics.compactGap) * c
         let baseBottom = AppNavigationMetrics.effectiveBottomInset(safeAreaBottom) + AppNavigationMetrics.bottomPadding
-        let compactOverflow = (AppNavigationMetrics.compactHeight - AppNavigationMetrics.buttonsHeight) / 2
+        let compactCentreFromBottom = baseBottom + AppNavigationMetrics.buttonsHeight / 2
+        let compactMiniBottom = compactCentreFromBottom - AppNavigationMetrics.compactHeight / 2
         let nativeRestBottom = chrome.nativeBarBottomClearance
-        let expandedBarBottom = max(nativeRestBottom ?? (baseBottom + AppNavigationMetrics.buttonsHeight),
-                                    baseBottom + AppNavigationMetrics.buttonsHeight)
+        let fallbackExpandedBottom = baseBottom + (chrome.nativeNavigationLayout?.platterHeight ?? AppNavigationMetrics.capsuleHeight)
+        let expandedBarBottom = max(nativeRestBottom ?? fallbackExpandedBottom, fallbackExpandedBottom)
         let expandedMiniBottom = expandedBarBottom + AppNavigationMetrics.stripSpacing
-        let compactMiniBottom = baseBottom - compactOverflow
         let targetBottomFromScreen = max(
             expandedMiniBottom * (1 - c) + compactMiniBottom * c,
             6
@@ -78,7 +78,7 @@ struct AppBottomBar: View {
                 .padding(.horizontal, AppNavigationMetrics.horizontalInset)
                 .padding(.bottom, AppNavigationMetrics.bottomPadding)
             } else {
-                let expandedHInset = chrome.nativeNavigationLayout?.barHorizontalInset ?? 24
+                let expandedHInset = chrome.nativeNavigationLayout?.barHorizontalInset ?? 20
                 let compactHInset = AppNavigationMetrics.horizontalInset + sideCompactOffset
                 let resolvedHInset = expandedHInset + (compactHInset - expandedHInset) * c
                 miniPlayerStrip(height: pillHeight, cornerRadius: pillCorner, compactFraction: c)
@@ -177,16 +177,16 @@ struct AppFixedNavigation: View {
         let compactWasActive = compactProgress > 0.01
         let nativeInteractive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
         let nativeTransitionVisible = useNativeGlass && effectiveCompact < 0.02 && !hiddenByLyrics
-            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.26
+            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.18
         let nativeVisible = nativeInteractive || nativeTransitionVisible
         let nativeOpacity: Double = nativeInteractive
             ? 1.0
-            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.22, playerProgress))) : 0.0)
+            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.16, playerProgress))) : 0.0)
         let suppressSwiftUISurface = nativeVisible || (useNativeGlass && !compactWasActive && !showsPlayerCapsule)
         let swiftUIGlyphFade: Double = if nativeInteractive {
             0.0
         } else if suppressSwiftUISurface && inPlayer {
-            Double(PlayerDockMotion.smoothstep(0.12, 0.28, playerProgress))
+            Double(PlayerDockMotion.smoothstep(0.00, 0.16, playerProgress))
         } else {
             1.0
         }
@@ -195,18 +195,25 @@ struct AppFixedNavigation: View {
             if !keyboardVisible {
                 ZStack {
                     GeometryReader { geometry in
-                        let fullWidth = max(geometry.size.width - 2 * AppNavigationMetrics.horizontalInset, 0)
+                        let expandedHInset = chrome.nativeNavigationLayout?.barHorizontalInset ?? AppNavigationMetrics.horizontalInset
+                        let resolvedHInset = expandedHInset + (AppNavigationMetrics.horizontalInset - expandedHInset) * effectiveCompact
+                        let fullWidth = max(geometry.size.width - 2 * resolvedHInset, 0)
                         let fallbackFromBottom = AppNavigationMetrics.effectiveBottomInset(bottomInset)
                             + AppNavigationMetrics.bottomPadding
                             + AppNavigationMetrics.buttonsHeight / 2
                         let measuredFromBottom = chrome.nativeNavigationLayout.map { layout in
-                            layout.centreYFromBottom * (1 - effectiveCompact) + fallbackFromBottom * effectiveCompact
+                            let expandedY = layout.platterCentreYFromBottom ?? layout.centreYFromBottom
+                            return expandedY * (1 - effectiveCompact) + fallbackFromBottom * effectiveCompact
                         }
                         let barCentreY = AppNavigationMetrics.centreY(
                             height: geometry.size.height,
                             safeAreaBottom: bottomInset,
                             measuredCentreYFromBottom: measuredFromBottom
                         )
+                        let iconOffsetY: CGFloat = chrome.nativeNavigationLayout.map { layout in
+                            guard let platterY = layout.platterCentreYFromBottom else { return 0 }
+                            return (platterY - layout.centreYFromBottom)
+                        } ?? 0
                         AppNavigationButtons(
                             width: fullWidth,
                             compactFraction: effectiveCompact,
@@ -216,10 +223,13 @@ struct AppFixedNavigation: View {
                             disablesTouchObserver: nativeInteractive,
                             disablesSurface: suppressSwiftUISurface,
                             nativeCentresX: chrome.nativeNavigationLayout?.centresX,
+                            nativeHorizontalInset: resolvedHInset,
+                            nativePlatterHeight: chrome.nativeNavigationLayout?.platterHeight,
+                            nativeIconOffsetY: iconOffsetY,
                             onExpandBar: { chrome.expand(reduceMotion: reduceMotion) }
                         )
                         .frame(width: fullWidth, height: AppNavigationMetrics.buttonsHeight)
-                        .position(x: AppNavigationMetrics.horizontalInset + fullWidth / 2, y: barCentreY)
+                        .position(x: resolvedHInset + fullWidth / 2, y: barCentreY)
                         .opacity(swiftUIGlyphFade)
                         .allowsHitTesting(!nativeInteractive)
                         .accessibilityHidden(nativeInteractive)
@@ -275,6 +285,9 @@ struct AppNavigationButtons: View {
     var disablesTouchObserver = false
     var disablesSurface = false
     var nativeCentresX: [CGFloat]? = nil
+    var nativeHorizontalInset: CGFloat = AppNavigationMetrics.horizontalInset
+    var nativePlatterHeight: CGFloat? = nil
+    var nativeIconOffsetY: CGFloat = 0
     var onExpandBar: () -> Void = {}
     @Environment(\.playerForegroundInk) private var playerInk
     @Environment(\.playerArtworkPresent) private var playerArtworkPresent
@@ -358,6 +371,9 @@ struct AppNavigationButtons: View {
             glassEnabled: settings.glassEnabled,
             disablesSurface: disablesSurface,
             nativeCentresX: nativeCentresX,
+            nativeHorizontalInset: nativeHorizontalInset,
+            nativePlatterHeight: nativePlatterHeight,
+            nativeIconOffsetY: nativeIconOffsetY,
             navGlassTint: navGlassTint,
             contact: contact,
             playerCapsuleFill: playerCapsuleFill,
@@ -426,6 +442,9 @@ private struct AppNavigationBarContent: View, Animatable {
     let glassEnabled: Bool
     let disablesSurface: Bool
     let nativeCentresX: [CGFloat]?
+    let nativeHorizontalInset: CGFloat
+    let nativePlatterHeight: CGFloat?
+    let nativeIconOffsetY: CGFloat
     let navGlassTint: Color?
     let contact: NavigationGlassContact?
     let playerCapsuleFill: Color
@@ -445,17 +464,20 @@ private struct AppNavigationBarContent: View, Animatable {
 
     private var leftCompactIndex: Int { selectedIndex >= 3 ? 0 : selectedIndex }
 
-    private var orbExpandedDiameter: CGFloat { AppNavigationMetrics.capsuleHeight }
+    private var expandedBarHeight: CGFloat {
+        nativePlatterHeight ?? AppNavigationMetrics.capsuleHeight
+    }
+    private var orbExpandedDiameter: CGFloat { expandedBarHeight }
     private var pillExpandedWidth: CGFloat {
         max(expandedSearchCentreX - orbExpandedDiameter / 2 - AppNavigationMetrics.compactGap, 0)
     }
-    private var pillExpandedHeight: CGFloat { AppNavigationMetrics.capsuleHeight }
+    private var pillExpandedHeight: CGFloat { expandedBarHeight }
 
     private func expandedPillTabX(for index: Int) -> CGFloat {
         let minX = AppNavigationMetrics.compactDiameter / 2
         let maxX = max(pillExpandedWidth - AppNavigationMetrics.compactDiameter / 2, minX)
         if let nativeCentresX, nativeCentresX.count == 4 {
-            return (nativeCentresX[index] - AppNavigationMetrics.horizontalInset).clamped(minX, maxX)
+            return (nativeCentresX[index] - nativeHorizontalInset).clamped(minX, maxX)
         }
         return (width * PlayerLayoutMetrics.navigationCentresW[index]).clamped(minX, maxX)
     }
@@ -464,7 +486,7 @@ private struct AppNavigationBarContent: View, Animatable {
         let minX = width - orbExpandedDiameter
         let maxX = max(width - AppNavigationMetrics.compactDiameter / 2, minX)
         if let nativeCentresX, nativeCentresX.count == 4 {
-            return (nativeCentresX[3] - AppNavigationMetrics.horizontalInset).clamped(minX, maxX)
+            return (nativeCentresX[3] - nativeHorizontalInset).clamped(minX, maxX)
         }
         return (width * PlayerLayoutMetrics.navigationCentresW[3]).clamped(minX, maxX)
     }
@@ -494,10 +516,10 @@ private struct AppNavigationBarContent: View, Animatable {
         let compactSearchX = width - AppNavigationMetrics.compactDiameter / 2
         let searchCenterX = expandedSearchX + (compactSearchX - expandedSearchX) * compactEase
 
-        let iconScale = PlayerLayoutMetrics.navigationIconScale * (1 - 0.16 * c)
+        let iconScale: CGFloat = 1 - 0.08 * c
 
         let capsuleExit = PlayerDockMotion.smoothstep(0.00, 0.28, playerProgress)
-        let glyphBlend = Double(PlayerDockMotion.smoothstep(0.42, 0.85, playerProgress))
+        let glyphBlend = Double(PlayerDockMotion.smoothstep(0.32, 0.78, playerProgress))
         let playerCapsuleBlend = PlayerCoverGeometry.chromeOpacity(playerProgress)
         let handedOffToPlayer = compactWasActive && playerProgress >= 0.35
 
@@ -528,7 +550,8 @@ private struct AppNavigationBarContent: View, Animatable {
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
         let lensVisibility = barOpacity * lensCompactOpacity
 
-        let labelOpacity = Double(1 - PlayerDockMotion.smoothstep(0.00, 0.28, max(c, playerProgress)))
+        let labelOpacity = Double(1 - PlayerDockMotion.smoothstep(0.00, 0.24, max(c, playerProgress)))
+        let currentIconOffsetY = nativeIconOffsetY * CGFloat(labelOpacity)
 
         GlassGroup(spacing: 0, enabled: glassEnabled && barOpacity > 0.001) {
             ZStack(alignment: .leading) {
@@ -536,7 +559,7 @@ private struct AppNavigationBarContent: View, Animatable {
                 ZStack(alignment: .leading) {
                     ZStack {
                         button(L("Home"), section: .home, index: 0, blend: glyphBlend,
-                               x: pillLocalTabX(for: 0, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                               x: pillLocalTabX(for: 0, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.home.selectedIcon)
                                 .font(.system(size: 19, weight: .semibold))
                                 .scaleEffect(iconScale)
@@ -544,7 +567,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
                         button(L("Library"), section: .library, index: 1, blend: glyphBlend,
-                               x: pillLocalTabX(for: 1, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                               x: pillLocalTabX(for: 1, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.library.selectedIcon)
                                 .font(.system(size: 19, weight: .semibold))
                                 .scaleEffect(iconScale)
@@ -552,7 +575,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
 
                         button(L("Settings"), section: .settings, index: 2, blend: glyphBlend,
-                               x: pillLocalTabX(for: 2, compact: c, ease: compactEase), labelOpacity: labelOpacity) {
+                               x: pillLocalTabX(for: 2, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.settings.selectedIcon)
                                 .font(.system(size: 19, weight: .semibold))
                                 .scaleEffect(iconScale)
@@ -743,25 +766,27 @@ private struct AppNavigationBarContent: View, Animatable {
         } else { Color.clear }
     }
 
-    private func navigationLabel<Icon: View>(_ title: String, labelOpacity: Double, @ViewBuilder icon: () -> Icon) -> some View {
-        VStack(spacing: 2) {
+    private func navigationLabel<Icon: View>(_ title: String, labelOpacity: Double, iconOffsetY: CGFloat, @ViewBuilder icon: () -> Icon) -> some View {
+        ZStack {
             icon()
-                .frame(height: 22)
+                .frame(width: 28, height: 24)
+                .offset(y: iconOffsetY)
             if labelOpacity > 0.02 {
                 Text(title)
                     .font(.system(size: 10, weight: .semibold))
                     .lineLimit(1)
                     .opacity(labelOpacity)
+                    .offset(y: 16)
             }
         }
-        .frame(width: 68, height: 48)
+        .frame(width: 68, height: AppNavigationMetrics.buttonsHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
     }
 
-    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, labelOpacity: Double, @ViewBuilder icon: () -> Icon) -> some View {
+    private func button<Icon: View>(_ title: String, section: LibrarySection, index: Int, blend: Double, x: CGFloat, labelOpacity: Double, iconOffsetY: CGFloat, @ViewBuilder icon: () -> Icon) -> some View {
         let isPlayerSelected = !hasPresentedTool && activeSectionIndex == index
-        return Button { onSelectSection(section) } label: { navigationLabel(title, labelOpacity: labelOpacity, icon: icon) }
+        return Button { onSelectSection(section) } label: { navigationLabel(title, labelOpacity: labelOpacity, iconOffsetY: iconOffsetY, icon: icon) }
             .foregroundStyle(blendedColor(
                 from: libraryColor(at: index),
                 to: playerColor(at: index),

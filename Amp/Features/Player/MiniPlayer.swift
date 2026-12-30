@@ -2,26 +2,27 @@ import SwiftUI
 
 /// Constants shared by the compact player's gestures and progress hit target.
 enum MiniPlayerMetrics {
-    static let artworkVerticalInset: CGFloat = 9
-    static let height: CGFloat = ArtworkSize.miniPlayer + artworkVerticalInset * 2
-    static let horizontalInset: CGFloat = 12
+    static let expandedArtworkSize: CGFloat = 40
+    static let artworkVerticalInset: CGFloat = 8
+    static let height: CGFloat = expandedArtworkSize + artworkVerticalInset * 2
+    static let horizontalInset: CGFloat = 10
     static let columnSpacing: CGFloat = 9
-    static let cornerRadius: CGFloat = 30
+    static let cornerRadius: CGFloat = 28
     static let artworkCornerRadius: CGFloat = 10
     static let titleSize: CGFloat = 14.5
     static let subtitleSize: CGFloat = 11.5
     static let textSpacing: CGFloat = 1
-    static let textHeight: CGFloat = 34
-    static let progressHeight: CGFloat = ArtworkSize.miniPlayer - textHeight
-    static let progressLineHeight: CGFloat = 3
-    static let progressThumbSize: CGFloat = 9
+    static let textHeight: CGFloat = 33
+    static let progressHeight: CGFloat = max(expandedArtworkSize - textHeight, 5)
+    static let progressLineHeight: CGFloat = 2.5
+    static let progressThumbSize: CGFloat = 8
     static let playSize: CGFloat = 17
-    static let buttonWidth: CGFloat = 40
-    static let compactHeight: CGFloat = 50
+    static let buttonWidth: CGFloat = 38
+    static let compactHeight: CGFloat = 48
     static let compactArtworkSize: CGFloat = 34
     static let compactArtworkCornerRadius: CGFloat = 8
-    static let compactCornerRadius: CGFloat = 25
-    static let compactHorizontalInset: CGFloat = 10
+    static let compactCornerRadius: CGFloat = 24
+    static let compactHorizontalInset: CGFloat = 8
     static let compactButtonSize: CGFloat = 34
     static let swipeThreshold: CGFloat = 48
     static let dragDistance: CGFloat = 10
@@ -63,7 +64,7 @@ struct MiniPlayer: View {
         let state = player.state
         let entry = state.currentEntry?.id
         let c = min(max(compactFraction, 0), 1)
-        let artSide = ArtworkSize.miniPlayer + (MiniPlayerMetrics.compactArtworkSize - ArtworkSize.miniPlayer) * c
+        let artSide = MiniPlayerMetrics.expandedArtworkSize + (MiniPlayerMetrics.compactArtworkSize - MiniPlayerMetrics.expandedArtworkSize) * c
         let artCorner = MiniPlayerMetrics.artworkCornerRadius + (MiniPlayerMetrics.compactArtworkCornerRadius - MiniPlayerMetrics.artworkCornerRadius) * c
         let hInset = MiniPlayerMetrics.horizontalInset + (MiniPlayerMetrics.compactHorizontalInset - MiniPlayerMetrics.horizontalInset) * c
         let compactVInset = (MiniPlayerMetrics.compactHeight - MiniPlayerMetrics.compactArtworkSize) / 2
@@ -73,12 +74,12 @@ struct MiniPlayer: View {
         let progressReveal = 1 - PlayerDockMotion.smoothstep(0.0, 0.45, c)
         let progressHeight = MiniPlayerMetrics.progressHeight * progressReveal
 
-        HStack(spacing: MiniPlayerMetrics.columnSpacing) {
+        HStack(spacing: MiniPlayerMetrics.columnSpacing - 2 * c) {
             openButton(entry: entry, identifier: "openNowPlayingArtwork", label: MiniPlayerMetrics.artworkLabel) {
                 MiniTrackTransition(current: visibleFrame, outgoing: frames.outgoing, progress: transitionProgress,
                                     direction: frames.direction, slides: false, reduceMotion: reduceMotion) { frame in
                     SongArtworkView(song: frame.id == visibleFrame.id && frame.song.id == song.id ? song : frame.song,
-                                    maxPixels: Int(ArtworkSize.miniPlayer * 3))
+                                    maxPixels: Int(MiniPlayerMetrics.expandedArtworkSize * 3))
                 }
                     .frame(width: artSide, height: artSide)
                     .clipShape(RoundedRectangle(cornerRadius: artCorner, style: .continuous))

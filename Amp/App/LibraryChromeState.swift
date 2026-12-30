@@ -6,6 +6,8 @@ struct NativeNavigationLayout: Equatable {
     var centresX: [CGFloat]
     var centreYFromBottom: CGFloat
     var barHorizontalInset: CGFloat? = nil
+    var platterCentreYFromBottom: CGFloat? = nil
+    var platterHeight: CGFloat? = nil
 }
 
 /// Scroll changes only this small object, observed by the chrome rather than the library tree.
