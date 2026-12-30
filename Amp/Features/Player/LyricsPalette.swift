@@ -258,6 +258,8 @@ struct LyricsPalette: Equatable, Sendable {
         var palette = Self.from(hue: seed.hue, saturation: seed.saturation, artworkLightness: seed.lightness,
                                 secondHue: seed.secondHue, light: light)
         palette.artworkDominant = artworkDominant
+        palette.artworkAccent = artworkAccent
+        palette.bottomEdgeColor = bottomEdgeColor
         return palette
     }
 
@@ -302,6 +304,41 @@ struct LyricsPalette: Equatable, Sendable {
         let accentHsl = hslOf(accent)
         let tintedDark = hslToArgb(accentHsl.h, min(accentHsl.s * 0.45, 0.42), 0.14)
         return contrast(tintedDark, accent) >= Self.textContrast ? tintedDark : Self.darkText
+    }
+
+    /// Vivid accent and button fill tuned for neutral Light/Dark backgrounds without tinting surfaces.
+    func accentForNeutralBackground(scheme: ColorScheme) -> (accent: UInt32, onAccent: UInt32, fill: UInt32, onFill: UInt32)? {
+        let accentHsl = hslOf(artworkAccent)
+        let useExtracted = accentHsl.s >= 0.22 && accentHsl.l > 0.14 && accentHsl.l < 0.90
+        let chosenHue = useExtracted ? accentHsl.h : seed.hue
+        let chosenSat = useExtracted ? accentHsl.s : seed.saturation
+        guard chosenSat >= Self.neutralSaturation else { return nil }
+
+        let targetSat = (chosenSat * 1.20).clamped(0.62, 0.88)
+        if scheme == .dark {
+            let darkSurface: UInt32 = 0xFF1E_222A
+            var light = max(0.60, accentHsl.l.clamped(0.58, 0.72))
+            var accent = hslToArgb(chosenHue, targetSat, light)
+            while Self.contrast(accent, darkSurface) < Self.textContrast && light < 0.86 {
+                light += 0.03
+                accent = hslToArgb(chosenHue, targetSat, light.clamped(0, 1))
+            }
+            let onAccent = Self.readableOn(accent)
+            let fillLight = (light - 0.08).clamped(0.46, 0.74)
+            let fill = hslToArgb(chosenHue, targetSat, fillLight)
+            let onFill = Self.readableOn(fill)
+            return (accent, onAccent, fill, onFill)
+        } else {
+            let lightSurface: UInt32 = 0xFFFF_FFFF
+            var light = min(0.46, accentHsl.l.clamped(0.32, 0.46))
+            var accent = hslToArgb(chosenHue, targetSat, light)
+            while Self.contrast(accent, lightSurface) < Self.textContrast && light > 0.24 {
+                light -= 0.03
+                accent = hslToArgb(chosenHue, targetSat, light.clamped(0, 1))
+            }
+            let onAccent = Self.readableOn(accent)
+            return (accent, onAccent, accent, onAccent)
+        }
     }
 
     /// The colour (h, s, l), darkened under light text / lightened under dark text until [content] reads on it.
