@@ -173,7 +173,23 @@ struct AppFixedNavigation: View {
         let hiddenByLyrics = router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil
         let inPlayer = (router.showsNowPlaying || playerProgress > 0.001) && router.presentedTool == nil
         let useNativeGlass = nativeGlassSupported
-        let nativeBarActive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
+        let showsPlayerCapsule = settings.playerBackground.navBarCapsule
+        let compactWasActive = compactProgress > 0.01
+        let nativeInteractive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
+        let nativeTransitionVisible = useNativeGlass && effectiveCompact < 0.02 && !hiddenByLyrics
+            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.26
+        let nativeVisible = nativeInteractive || nativeTransitionVisible
+        let nativeOpacity: Double = nativeInteractive
+            ? 1.0
+            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.22, playerProgress))) : 0.0)
+        let suppressSwiftUISurface = nativeVisible || (useNativeGlass && !compactWasActive && !showsPlayerCapsule)
+        let swiftUIGlyphFade: Double = if nativeInteractive {
+            0.0
+        } else if suppressSwiftUISurface && inPlayer {
+            Double(PlayerDockMotion.smoothstep(0.12, 0.28, playerProgress))
+        } else {
+            1.0
+        }
 
         Group {
             if !keyboardVisible {
@@ -195,18 +211,18 @@ struct AppFixedNavigation: View {
                             width: fullWidth,
                             compactFraction: effectiveCompact,
                             compactWasActive: compactProgress > 0.01,
-                            inPlayer: router.showsNowPlaying && router.presentedTool == nil,
+                            inPlayer: inPlayer,
                             playerProgress: playerProgress,
-                            disablesTouchObserver: nativeBarActive,
-                            disablesSurface: nativeBarActive,
+                            disablesTouchObserver: nativeInteractive,
+                            disablesSurface: suppressSwiftUISurface,
                             nativeCentresX: chrome.nativeNavigationLayout?.centresX,
                             onExpandBar: { chrome.expand(reduceMotion: reduceMotion) }
                         )
                         .frame(width: fullWidth, height: AppNavigationMetrics.buttonsHeight)
                         .position(x: AppNavigationMetrics.horizontalInset + fullWidth / 2, y: barCentreY)
-                        .opacity(nativeBarActive ? 0 : 1)
-                        .allowsHitTesting(!nativeBarActive)
-                        .accessibilityHidden(nativeBarActive)
+                        .opacity(swiftUIGlyphFade)
+                        .allowsHitTesting(!nativeInteractive)
+                        .accessibilityHidden(nativeInteractive)
                     }
 
                     if #available(iOS 26.0, *), useNativeGlass {
@@ -214,7 +230,7 @@ struct AppFixedNavigation: View {
                             section: router.section,
                             primaryTint: palette.primary,
                             colorScheme: colorScheme,
-                            isActive: nativeBarActive,
+                            isActive: nativeVisible,
                             onSelectSection: { section in
                                 withAnimation(reduceMotion ? nil : .easeInOut(duration: AppNavigationMetrics.duration)) {
                                     router.activate(section)
@@ -227,9 +243,9 @@ struct AppFixedNavigation: View {
                                 chrome.nativeNavigationLayout = layout
                             }
                         )
-                        .opacity(nativeBarActive ? 1 : 0)
-                        .allowsHitTesting(nativeBarActive)
-                        .accessibilityHidden(!nativeBarActive)
+                        .opacity(nativeOpacity)
+                        .allowsHitTesting(nativeInteractive)
+                        .accessibilityHidden(!nativeInteractive)
                     }
                 }
                 .ignoresSafeArea()
@@ -430,7 +446,9 @@ private struct AppNavigationBarContent: View, Animatable {
     private var leftCompactIndex: Int { selectedIndex >= 3 ? 0 : selectedIndex }
 
     private var orbExpandedDiameter: CGFloat { AppNavigationMetrics.capsuleHeight }
-    private var pillExpandedWidth: CGFloat { max(width - orbExpandedDiameter - AppNavigationMetrics.compactGap, 0) }
+    private var pillExpandedWidth: CGFloat {
+        max(expandedSearchCentreX - orbExpandedDiameter / 2 - AppNavigationMetrics.compactGap, 0)
+    }
     private var pillExpandedHeight: CGFloat { AppNavigationMetrics.capsuleHeight }
 
     private func expandedPillTabX(for index: Int) -> CGFloat {
@@ -479,7 +497,7 @@ private struct AppNavigationBarContent: View, Animatable {
         let iconScale = PlayerLayoutMetrics.navigationIconScale * (1 - 0.16 * c)
 
         let capsuleExit = PlayerDockMotion.smoothstep(0.00, 0.28, playerProgress)
-        let glyphBlend = Double(PlayerDockMotion.smoothstep(0.22, 0.72, playerProgress))
+        let glyphBlend = Double(PlayerDockMotion.smoothstep(0.42, 0.85, playerProgress))
         let playerCapsuleBlend = PlayerCoverGeometry.chromeOpacity(playerProgress)
         let handedOffToPlayer = compactWasActive && playerProgress >= 0.35
 
@@ -510,7 +528,7 @@ private struct AppNavigationBarContent: View, Animatable {
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
         let lensVisibility = barOpacity * lensCompactOpacity
 
-        GlassGroup(spacing: AppNavigationMetrics.compactGap, enabled: glassEnabled && barOpacity > 0.001) {
+        GlassGroup(spacing: 0, enabled: glassEnabled && barOpacity > 0.001) {
             ZStack(alignment: .leading) {
                 // Left 3-tab pill: [Library | Equalizer | Settings] (narrows cleanly to 48 pt orb on compact).
                 ZStack(alignment: .leading) {

@@ -25,7 +25,7 @@ struct LyricsPalette: Equatable, Sendable {
     /// Unmodified sampled artwork colour, independent of the readable lyrics theme.
     var artworkDominant: UInt32 = ArtworkColors.fallback.primary
     /// Vivid chromatic colour extracted from the artwork for hero action buttons (like Artist Play/i/★).
-    var artworkAccent: UInt32 = ArtworkColors.fallback.accent
+    var artworkAccent: UInt32 = ArtworkColors.fallback.primary
     /// Rich colour sampled from the lower quarter of the artwork so album pages melt cleanly into the backdrop.
     var bottomEdgeColor: UInt32 = ArtworkColors.fallback.primary
     /// Top to bottom; [surface] in the middle.
@@ -145,7 +145,7 @@ struct LyricsPalette: Equatable, Sendable {
         var palette = from(hue: hue, saturation: saturation, artworkLightness: Float(lightness / Double(counted)), secondHue: second)
         let extracted = DominantColorExtractor.colors(pixels: pixels)
         palette.artworkDominant = extracted.primary
-        palette.artworkAccent = extracted.accent
+        palette.artworkAccent = saturation < neutralSaturation ? extracted.primary : extracted.accent
         let bottomCount = max(pixels.count / 4, 1)
         palette.bottomEdgeColor = edgeColor(in: pixels.suffix(bottomCount), fallback: extracted.primary)
         return palette
@@ -281,6 +281,7 @@ struct LyricsPalette: Equatable, Sendable {
     /// Luminous accent hue derived from the artist portrait/artwork for hero action buttons
     /// (Play circle fill and i / Shuffle / Star icon tint), falling back to crisp white on monochrome art.
     var vibrantButtonAccent: UInt32 {
+        guard seed.saturation >= Self.neutralSaturation else { return 0xFFFF_FFFF }
         let accentHsl = hslOf(artworkAccent)
         let useExtracted = accentHsl.s >= 0.24 && accentHsl.l > 0.14 && accentHsl.l < 0.90
         let chosenHue = useExtracted ? accentHsl.h : seed.hue
@@ -308,6 +309,7 @@ struct LyricsPalette: Equatable, Sendable {
 
     /// Vivid accent and button fill tuned for neutral Light/Dark backgrounds without tinting surfaces.
     func accentForNeutralBackground(scheme: ColorScheme) -> (accent: UInt32, onAccent: UInt32, fill: UInt32, onFill: UInt32)? {
+        guard seed.saturation >= Self.neutralSaturation else { return nil }
         let accentHsl = hslOf(artworkAccent)
         let useExtracted = accentHsl.s >= 0.22 && accentHsl.l > 0.14 && accentHsl.l < 0.90
         let chosenHue = useExtracted ? accentHsl.h : seed.hue

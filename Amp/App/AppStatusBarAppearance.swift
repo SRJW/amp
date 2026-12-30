@@ -38,7 +38,7 @@ struct AppStatusBarAppearance: ViewModifier {
     func body(content: Content) -> some View {
         let resolvedSystem = systemScheme ?? Self.currentSystemScheme() ?? inheritedScheme
         let theme = settings.colorScheme ?? resolvedSystem
-        let playerVisible = router.showsNowPlaying && router.presentedTool == nil
+        let playerVisible = router.showsNowPlaying && router.presentedTool == nil && router.playerStatusBarReady
         let activePlayerScheme = router.showsLyrics ? .dark : (router.playerStatusBarScheme ?? playerScheme)
         content
             .environment(\.colorScheme, theme)

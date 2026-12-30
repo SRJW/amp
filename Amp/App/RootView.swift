@@ -196,6 +196,12 @@ struct RootView: View {
                 if router.showsLyrics { router.showsLyrics = false }
                 dock.close()
             }
+            let ready = shown && (!dock.isPresented || dock.fraction >= 0.72 || reduceMotion)
+            if router.playerStatusBarReady != ready { router.playerStatusBarReady = ready }
+        }
+        .onChange(of: dock.fraction) { _, fraction in
+            let ready = router.showsNowPlaying && (fraction >= 0.72 || reduceMotion)
+            if router.playerStatusBarReady != ready { router.playerStatusBarReady = ready }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: actions.message)
 

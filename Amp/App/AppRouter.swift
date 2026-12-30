@@ -132,6 +132,7 @@ final class AppRouter {
     var showsNewPlaylist = false
     var playerHasArtwork = true
     var playerStatusBarScheme: ColorScheme?
+    var playerStatusBarReady = false
 
     func editTags(_ songs: [Song], album: Album? = nil) {
         guard !songs.isEmpty else { return }
