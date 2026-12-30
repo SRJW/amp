@@ -57,8 +57,18 @@ private final class GlassNavigationHitView: UIView {
 }
 
 @available(iOS 26.0, *)
+private final class ObservedTabBarController: UITabBarController {
+    var onDidLayoutSubviews: (() -> Void)?
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        onDidLayoutSubviews?()
+    }
+}
+
+@available(iOS 26.0, *)
 final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
-    private let tabs = UITabBarController()
+    private let tabs = ObservedTabBarController()
     private var bar: UITabBar { tabs.tabBar }
 
     private lazy var homeTab = makeTab(.home)
@@ -181,6 +191,9 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         }
         #endif
         tabs.delegate = self
+        tabs.onDidLayoutSubviews = { [weak self] in
+            self?.measureBottomClearanceIfNeeded()
+        }
 
         addChild(tabs)
         tabs.view.frame = view.bounds
@@ -231,6 +244,11 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         measureBottomClearanceIfNeeded()
+        if lastLayout == nil, !tabs.isTabBarHidden, !bar.isHidden {
+            DispatchQueue.main.async { [weak self] in
+                self?.measureBottomClearanceIfNeeded()
+            }
+        }
     }
 
     private func measureBottomClearanceIfNeeded() {
@@ -249,15 +267,12 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
 
     private func measureGlyphCentresIfNeeded(barFrame: CGRect, platterBounds: CGRect?) {
         var rawPoints: [CGPoint] = []
-        collectTemplateImageCentres(in: bar, into: &rawPoints, barFrame: barFrame)
-        guard rawPoints.count >= 4 else { return }
-        rawPoints.sort { $0.x < $1.x }
-        var clusters: [CGPoint] = []
-        for pt in rawPoints {
-            if let last = clusters.last, abs(pt.x - last.x) < 14 {
-                continue
-            }
-            clusters.append(pt)
+        collectTemplateImageCentres(in: bar, into: &rawPoints, barFrame: barFrame, templateOnly: true)
+        var clusters = clusterGlyphPoints(rawPoints)
+        if clusters.count != 4 {
+            var anyImagePoints: [CGPoint] = []
+            collectTemplateImageCentres(in: bar, into: &anyImagePoints, barFrame: barFrame, templateOnly: false)
+            clusters = clusterGlyphPoints(anyImagePoints)
         }
         guard clusters.count == 4,
               clusters[0].x > 12,
@@ -287,6 +302,25 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         }
         lastLayout = layout
         onMeasureLayout?(layout)
+    }
+
+    private func clusterGlyphPoints(_ points: [CGPoint]) -> [CGPoint] {
+        guard !points.isEmpty else { return [] }
+        let sorted = points.sorted { $0.x < $1.x }
+        var groups: [[CGPoint]] = []
+        for pt in sorted {
+            if let lastGroup = groups.last, let anchor = lastGroup.first, abs(pt.x - anchor.x) < 18 {
+                groups[groups.count - 1].append(pt)
+            } else {
+                groups.append([pt])
+            }
+        }
+        return groups.map { group in
+            let count = CGFloat(group.count)
+            let meanX = group.reduce(0) { $0 + $1.x } / count
+            let meanY = group.reduce(0) { $0 + $1.y } / count
+            return CGPoint(x: meanX, y: meanY)
+        }
     }
 
     private func measurePlatterBounds(barFrame: CGRect) -> CGRect? {
@@ -338,21 +372,21 @@ final class NativeGlassHost: UIViewController, UITabBarControllerDelegate {
         }
     }
 
-    private func collectTemplateImageCentres(in root: UIView, into result: inout [CGPoint], barFrame: CGRect) {
+    private func collectTemplateImageCentres(in root: UIView, into result: inout [CGPoint], barFrame: CGRect, templateOnly: Bool) {
         if let imageView = root as? UIImageView,
            !imageView.isHidden,
            imageView.alpha > 0.01,
            let image = imageView.image,
-           image.renderingMode == .alwaysTemplate || image.isSymbolImage,
-           imageView.bounds.width >= 15, imageView.bounds.width <= 46,
-           imageView.bounds.height >= 15, imageView.bounds.height <= 46 {
+           (!templateOnly || image.renderingMode == .alwaysTemplate || image.isSymbolImage),
+           imageView.bounds.width >= 12, imageView.bounds.width <= 64,
+           imageView.bounds.height >= 12, imageView.bounds.height <= 64 {
             let center = imageView.convert(CGPoint(x: imageView.bounds.midX, y: imageView.bounds.midY), to: view)
             if center.y >= barFrame.minY && center.y <= barFrame.maxY {
                 result.append(center)
             }
         }
         for child in root.subviews {
-            collectTemplateImageCentres(in: child, into: &result, barFrame: barFrame)
+            collectTemplateImageCentres(in: child, into: &result, barFrame: barFrame, templateOnly: templateOnly)
         }
     }
 

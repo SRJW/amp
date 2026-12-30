@@ -6,7 +6,7 @@ enum AppNavigationMetrics {
     static let stripHeight: CGFloat = MiniPlayerMetrics.height
     static let buttonsHeight: CGFloat = 52
     static let horizontalInset: CGFloat = Spacing.gutter
-    static let capsuleHeight: CGFloat = 60
+    static let capsuleHeight: CGFloat = 62
     static let stripSpacing: CGFloat = 8
     static let compactHeight: CGFloat = MiniPlayerMetrics.compactHeight
     static let compactDiameter: CGFloat = 48
@@ -17,10 +17,10 @@ enum AppNavigationMetrics {
     static let selectionDuration = 0.30
     static let bottomPadding: CGFloat = Spacing.xs
     /// On Face ID devices (safeAreaBottom ≈ 34 pt), float the glass navigation capsule lower
-    /// near the home indicator (~20 pt from the screen bottom) like iOS 26/27's floating tab bar,
+    /// near the home indicator (~21 pt from the screen bottom) like iOS 26/27's floating tab bar,
     /// while keeping zero-inset devices safely above the bottom edge.
     static func effectiveBottomInset(_ safeAreaBottom: CGFloat) -> CGFloat {
-        safeAreaBottom > 20 ? max(safeAreaBottom - 9, 19) : max(safeAreaBottom, 8)
+        safeAreaBottom > 20 ? max(safeAreaBottom - 12, 18) : max(safeAreaBottom, 8)
     }
     static func centreY(height: CGFloat, safeAreaBottom: CGFloat, measuredCentreYFromBottom: CGFloat? = nil) -> CGFloat {
         let fallbackFromBottom = effectiveBottomInset(safeAreaBottom) + bottomPadding + buttonsHeight / 2
@@ -561,7 +561,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Home"), section: .home, index: 0, blend: glyphBlend,
                                x: pillLocalTabX(for: 0, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.home.selectedIcon)
-                                .font(.system(size: 19, weight: .semibold))
+                                .font(.system(size: 22.5, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
@@ -569,7 +569,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Library"), section: .library, index: 1, blend: glyphBlend,
                                x: pillLocalTabX(for: 1, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.library.selectedIcon)
-                                .font(.system(size: 19, weight: .semibold))
+                                .font(.system(size: 22.5, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
@@ -577,13 +577,13 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Settings"), section: .settings, index: 2, blend: glyphBlend,
                                x: pillLocalTabX(for: 2, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.settings.selectedIcon)
-                                .font(.system(size: 19, weight: .semibold))
+                                .font(.system(size: 22.5, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 2, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
                     }
                     .frame(width: pillExpandedWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
-                    .font(.system(size: 26 * iconScale, weight: .semibold))
+                    .font(.system(size: 22.5 * iconScale, weight: .semibold))
                     .buttonStyle(FloatingControlPressStyle(enabled: (showsPlayerCapsule || playerProgress < 0.5) && c < 0.5))
                     .allowsHitTesting(c < 0.5 && (!compactWasActive || playerProgress >= 0.35 || playerProgress < 0.05))
                     .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
@@ -668,7 +668,7 @@ private struct AppNavigationBarContent: View, Animatable {
                 Button { onSelectSection(.search) } label: {
                     ZStack {
                         Image(systemName: LibrarySection.search.selectedIcon)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 25, weight: .medium))
                             .scaleEffect(iconScale)
                             .foregroundStyle(searchColor)
                     }
@@ -769,7 +769,7 @@ private struct AppNavigationBarContent: View, Animatable {
     private func navigationLabel<Icon: View>(_ title: String, labelOpacity: Double, iconOffsetY: CGFloat, @ViewBuilder icon: () -> Icon) -> some View {
         ZStack {
             icon()
-                .frame(width: 28, height: 24)
+                .frame(width: 34, height: 28)
                 .offset(y: iconOffsetY)
             if labelOpacity > 0.02 {
                 Text(title)
