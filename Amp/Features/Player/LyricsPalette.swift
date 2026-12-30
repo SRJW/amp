@@ -319,7 +319,7 @@ struct LyricsPalette: Equatable, Sendable {
             let darkSurface: UInt32 = 0xFF1E_222A
             var light = max(0.60, accentHsl.l.clamped(0.58, 0.72))
             var accent = hslToArgb(chosenHue, targetSat, light)
-            while Self.contrast(accent, darkSurface) < Self.textContrast && light < 0.86 {
+            while contrast(accent, darkSurface) < Self.textContrast && light < 0.86 {
                 light += 0.03
                 accent = hslToArgb(chosenHue, targetSat, light.clamped(0, 1))
             }
@@ -332,7 +332,7 @@ struct LyricsPalette: Equatable, Sendable {
             let lightSurface: UInt32 = 0xFFFF_FFFF
             var light = min(0.46, accentHsl.l.clamped(0.32, 0.46))
             var accent = hslToArgb(chosenHue, targetSat, light)
-            while Self.contrast(accent, lightSurface) < Self.textContrast && light > 0.24 {
+            while contrast(accent, lightSurface) < Self.textContrast && light > 0.24 {
                 light -= 0.03
                 accent = hslToArgb(chosenHue, targetSat, light.clamped(0, 1))
             }
