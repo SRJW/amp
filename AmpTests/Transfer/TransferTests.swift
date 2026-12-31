@@ -513,7 +513,7 @@ final class LiveTransferEventsTests: XCTestCase {
     func testLiveConnectionBatchAndSavedURLEventsFireOnValidTraffic() async throws {
         let music = root.appending(path: "music")
         let sink = FolderUploadSink(folder: music, staging: root.appending(path: "staging"))
-        let session = TransferSession(duration: 600, now: 1)
+        let session = TransferSession.create(nowMs: 0)
         let registry = TransferRegistry()
         let host = "192.168.1.50:8770"
 
@@ -547,7 +547,7 @@ final class LiveTransferEventsTests: XCTestCase {
 
         let apiHeaders: [(String, String)] = [
             ("Origin", "http://\(host)"),
-            (TransferRouter.pageHeader, "1"),
+            (TransferRouter.clientHeader, TransferRouter.clientValue),
             (TransferRouter.tokenHeader, session.token)
         ]
 
@@ -555,8 +555,7 @@ final class LiveTransferEventsTests: XCTestCase {
         XCTAssertEqual(200, pingResp?.status)
         XCTAssertEqual([false, true], connectedEvents.snapshot())
 
-        var audio = Data("ID3".utf8)
-        audio.append(Data(repeating: 0xAA, count: 600))
+        let audio = mp3Bytes(1000)
         let uploadHeaders = apiHeaders + [
             (TransferRouter.nameHeader, "track01.mp3"),
             (TransferRouter.batchTotalHeader, "4"),
