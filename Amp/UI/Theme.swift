@@ -54,9 +54,9 @@ struct AppPalette: Equatable {
         onSurfaceVariant: Color(argb: 0xFF8E8E93), outline: Color(argb: 0xFF38383A)
     )
     static let light = AppPalette(
-        primary: Color(argb: 0xFF121316), onPrimary: Color(argb: 0xFFFFFFFF), background: Color(argb: 0xFFF4F5F8),
-        surface: Color(argb: 0xFFFFFFFF), surfaceVariant: Color(argb: 0xFFE2E8F0), onSurface: Color(argb: 0xFF121316),
-        onSurfaceVariant: Color(argb: 0xFF4A5568), outline: Color(argb: 0xFFCBD5E0)
+        primary: Color(argb: 0xFF000000), onPrimary: Color(argb: 0xFFFFFFFF), background: Color(argb: 0xFFF2F2F7),
+        surface: Color(argb: 0xFFFFFFFF), surfaceVariant: Color(argb: 0xFFE5E5EA), onSurface: Color(argb: 0xFF000000),
+        onSurfaceVariant: Color(argb: 0xFF6C6C70), outline: Color(argb: 0xFFC6C6C8)
     )
 
     static let blueDark = AppPalette(
@@ -76,12 +76,12 @@ struct AppPalette: Equatable {
     static let blueLight = AppPalette(
         primary: Color(red: 0.0, green: 0.478, blue: 1.0),
         onPrimary: .white,
-        background: Color(argb: 0xFFF4F5F8),
+        background: Color(argb: 0xFFF2F2F7),
         surface: Color(argb: 0xFFFFFFFF),
-        surfaceVariant: Color(argb: 0xFFE2E8F0),
-        onSurface: Color(argb: 0xFF121316),
-        onSurfaceVariant: Color(argb: 0xFF4A5568),
-        outline: Color(argb: 0xFFCBD5E0),
+        surfaceVariant: Color(argb: 0xFFE5E5EA),
+        onSurface: Color(argb: 0xFF000000),
+        onSurfaceVariant: Color(argb: 0xFF6C6C70),
+        outline: Color(argb: 0xFFC6C6C8),
         buttonFill: Color(red: 0.0, green: 0.478, blue: 1.0),
         onButtonFill: .white,
         switchTint: Color(red: 0.0, green: 0.478, blue: 1.0)
