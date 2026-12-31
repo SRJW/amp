@@ -77,6 +77,7 @@ final class SQLiteDatabase: @unchecked Sendable {
     private var pendingTransactionTables: Set<String> = []
     private var notifyScheduled = false
     private var changedTables: Set<String> = []
+    private(set) var changeGeneration: UInt64 = 0
 
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -121,6 +122,28 @@ final class SQLiteDatabase: @unchecked Sendable {
             let changes = Int(sqlite3_changes(handle))
             if changes > 0, let table = Self.writtenTable(sql) { markDirty(table: table) }
             return changes
+        }
+    }
+
+    /// Prepares one SQL statement once and executes it across every row in [rows].
+    @discardableResult
+    func executeBatch(_ sql: String, rows: [[SQLBindable]]) throws -> Int {
+        guard !rows.isEmpty else { return 0 }
+        return try locked {
+            let statement = try prepareStatement(sql)
+            defer { sqlite3_finalize(statement) }
+            let table = Self.writtenTable(sql)
+            var totalChanges = 0
+            for args in rows {
+                sqlite3_reset(statement)
+                sqlite3_clear_bindings(statement)
+                bind(args, to: statement)
+                let result = sqlite3_step(statement)
+                guard result == SQLITE_DONE || result == SQLITE_ROW else { throw error(sql) }
+                totalChanges += Int(sqlite3_changes(handle))
+            }
+            if totalChanges > 0, let table { markDirty(table: table) }
+            return totalChanges
         }
     }
 
@@ -186,9 +209,19 @@ final class SQLiteDatabase: @unchecked Sendable {
         return try body()
     }
 
-    private func prepare(_ sql: String, _ args: [SQLBindable]) throws -> OpaquePointer {
+    private func prepareStatement(_ sql: String) throws -> OpaquePointer {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw error(sql) }
+        return statement
+    }
+
+    private func prepare(_ sql: String, _ args: [SQLBindable]) throws -> OpaquePointer {
+        let statement = try prepareStatement(sql)
+        bind(args, to: statement)
+        return statement
+    }
+
+    private func bind(_ args: [SQLBindable], to statement: OpaquePointer) {
         for (i, arg) in args.enumerated() {
             let position = Int32(i + 1)
             switch arg.sqlValue {
@@ -206,7 +239,6 @@ final class SQLiteDatabase: @unchecked Sendable {
             case .null: sqlite3_bind_null(statement, position)
             }
         }
-        return statement
     }
 
     private func error(_ sql: String) -> DatabaseError {
@@ -237,6 +269,7 @@ final class SQLiteDatabase: @unchecked Sendable {
             pendingTransactionTables.insert(table)
             return
         }
+        changeGeneration &+= 1
         changedTables.insert(table)
         guard !notifyScheduled else { return }
         notifyScheduled = true

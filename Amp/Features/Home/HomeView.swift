@@ -779,11 +779,38 @@ struct HomeView: View {
             return a.title.localizedStandardCompare(b.title) == .orderedAscending
         }
 
-        // 3. Mood mixes from LibraryMood
+        // 3. Mood mixes from LibraryMood (single pass over songs to avoid 10x per-song allocations)
         let year = Calendar.current.component(.year, from: Date())
-        let moodMixes = LibraryMood.allCases.filter { $0 != .all }.compactMap { mood -> HomeMoodMix? in
-            let matching = songs.filter { mood.matches($0, currentYear: year) }
-            guard !matching.isEmpty else { return nil }
+        let activeMoods = LibraryMood.allCases.filter { $0 != .all }
+        var moodSongs: [LibraryMood: [Song]] = [:]
+        for song in songs {
+            let track = TrackFacts(
+                songId: song.id, title: song.title, artistId: song.artistId, artist: song.artist,
+                albumId: song.albumId, album: song.album, genre: song.genre, bpm: song.bpm,
+                durationMs: song.durationMs, isFavorite: song.isFavorite, addedAt: song.dateModified,
+                year: song.year
+            )
+            for mood in activeMoods {
+                let matched: Bool = switch mood {
+                case .all: false
+                case .chill: Moods.isChill(track)
+                case .highEnergy: Moods.isHighEnergy(track)
+                case .lateNight: Moods.isLateNight(track)
+                case .feelGood: Moods.isFeelGood(track)
+                case .party: Moods.isParty(track)
+                case .romantic: Moods.isRomantic(track)
+                case .sad: Moods.isSad(track)
+                case .dark: Moods.isDark(track)
+                case .focus: Moods.isFocus(track)
+                case .throwback: Moods.isThrowback(track, currentYear: year)
+                }
+                if matched {
+                    moodSongs[mood, default: []].append(song)
+                }
+            }
+        }
+        let moodMixes = activeMoods.compactMap { mood -> HomeMoodMix? in
+            guard let matching = moodSongs[mood], !matching.isEmpty else { return nil }
             return HomeMoodMix(mood: mood, songs: matching)
         }
         .sorted { a, b in

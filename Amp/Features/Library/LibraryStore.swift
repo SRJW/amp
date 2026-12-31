@@ -24,11 +24,18 @@ final class LibraryStore {
     /// Lightweight monotonically increasing tokens for O(1) `.task(id:)` invalidation (avoids O(N) array equality on MainActor).
     private(set) var contentRevision = 0
     private(set) var statsRevision = 0
+    struct ImportNotice: Equatable, Sendable {
+        let id = UUID()
+        let addedCount: Int
+        let totalPicked: Int
+    }
+
     private(set) var scanProgress: ScanProgress?
     private(set) var errorMessage: String?
     var isShowingError = false
     private(set) var importProgress: ScanProgress?
     private(set) var importSummary: String?
+    private(set) var importNotice: ImportNotice?
 
     let database: LibraryDatabase
     struct CachedAllSongs: Sendable {
@@ -57,6 +64,8 @@ final class LibraryStore {
     @ObservationIgnored private var pendingReload: Task<Void, Never>?
     @ObservationIgnored private var pendingNeedsCatalog = false
     @ObservationIgnored private var reloadGeneration: UInt64 = 0
+    @ObservationIgnored private var lastAppliedCatalogGeneration: UInt64 = 0
+    @ObservationIgnored private var importNoticeDismissTask: Task<Void, Never>?
     @ObservationIgnored private let spotlight = SpotlightIndexer()
     @ObservationIgnored private var didSyncSpotlightOnce = false
 
@@ -122,7 +131,14 @@ final class LibraryStore {
         observer = NotificationCenter.default.addObserver(forName: SQLiteDatabase.didChange, object: database.db, queue: .main) { [weak self] note in
             guard SQLiteDatabase.affects(note, tables: Self.allWatchedTables) else { return }
             let catalogChanged = SQLiteDatabase.affects(note, tables: Self.catalogTables)
-            MainActor.assumeIsolated { self?.scheduleReload(catalogChanged: catalogChanged) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.database.db.changeGeneration == self.lastAppliedCatalogGeneration,
+                   self.lastAppliedCatalogGeneration != 0 {
+                    return
+                }
+                self.scheduleReload(catalogChanged: catalogChanged)
+            }
         }
     }
 
@@ -350,47 +366,58 @@ final class LibraryStore {
         let cachedAlbums = self.albums
         let cachedSongs = self.songs
         pendingReload = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(25))
+            try? await Task.sleep(for: .milliseconds(15))
             guard !Task.isCancelled, let self, self.reloadGeneration == generation else { return }
             let needsCatalog = self.pendingNeedsCatalog
             self.pendingNeedsCatalog = false
-            let activeSort = ContinuousPlayback.currentSort()
             do {
-                let result: (CatalogSnapshot?, StatsSnapshot, CachedAllSongs?) = try await Task.detached(priority: .userInitiated) {
+                let result: (CatalogSnapshot?, StatsSnapshot, UInt64) = try await Task.detached(priority: .userInitiated) {
+                    let dbGen = database.db.changeGeneration
                     if needsCatalog {
                         let catalog = try Self.readCatalog(from: database)
                         let stats = try Self.readStats(from: database, albums: catalog.albums, songs: catalog.songs)
-                        let warmed = Self.buildCachedAllSongs(
-                            songs: catalog.songs, facts: stats.browseFacts,
-                            albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: activeSort
-                        )
-                        return (catalog, stats, warmed)
+                        return (catalog, stats, dbGen)
                     } else {
                         let stats = try Self.readStats(from: database, albums: cachedAlbums, songs: cachedSongs)
-                        return (nil, stats, nil)
+                        return (nil, stats, dbGen)
                     }
                 }.value
                 guard !Task.isCancelled, self.reloadGeneration == generation else { return }
                 self.pendingReload = nil
-                self.apply(catalog: result.0, stats: result.1, precomputed: result.2)
-                if let catalog = result.0, activeSort != .recentlyAdded {
-                    let expectedRev = self.contentRevision
-                    let stats = result.1
-                    Task.detached(priority: .utility) { [weak self] in
-                        let warmedRecent = Self.buildCachedAllSongs(
-                            songs: catalog.songs, facts: stats.browseFacts,
-                            albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: .recentlyAdded
-                        )
-                        await MainActor.run {
-                            guard let self, self.contentRevision == expectedRev else { return }
-                            self.allSongsCache[warmedRecent.sortRaw] = warmedRecent
-                        }
-                    }
+                if needsCatalog {
+                    self.lastAppliedCatalogGeneration = result.2
+                }
+                self.apply(catalog: result.0, stats: result.1)
+                if let catalog = result.0 {
+                    self.warmAllSongsCachesInBackground(catalog: catalog, stats: result.1)
                 }
             } catch {
                 guard !Task.isCancelled, self.reloadGeneration == generation else { return }
                 self.pendingReload = nil
                 self.report("Couldn't read the library: \(error)")
+            }
+        }
+    }
+
+    private func warmAllSongsCachesInBackground(catalog: CatalogSnapshot, stats: StatsSnapshot) {
+        let activeSort = ContinuousPlayback.currentSort()
+        let expectedRev = contentRevision
+        Task.detached(priority: .utility) { [weak self] in
+            let warmed = Self.buildCachedAllSongs(
+                songs: catalog.songs, facts: stats.browseFacts,
+                albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: activeSort
+            )
+            let warmedRecent = activeSort == .recentlyAdded
+                ? warmed
+                : Self.buildCachedAllSongs(
+                    songs: catalog.songs, facts: stats.browseFacts,
+                    albumsById: catalog.albumsById, albumCoverSong: catalog.albumCoverSong, sort: .recentlyAdded
+                )
+            await MainActor.run {
+                guard let self, self.contentRevision == expectedRev else { return }
+                self.precomputedAllSongs = warmed
+                self.allSongsCache[warmed.sortRaw] = warmed
+                self.allSongsCache[warmedRecent.sortRaw] = warmedRecent
             }
         }
     }
@@ -452,7 +479,20 @@ final class LibraryStore {
         }
     }
 
-    /// Copies files picked in the document picker into the music folder, then rescans.
+    private func showImportNotice(addedCount: Int, totalPicked: Int) {
+        importNoticeDismissTask?.cancel()
+        let notice = ImportNotice(addedCount: addedCount, totalPicked: totalPicked)
+        importNotice = notice
+        importNoticeDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(2200))
+            guard !Task.isCancelled, let self, self.importNotice?.id == notice.id else { return }
+            self.importNotice = nil
+        }
+    }
+
+    /// Moves/copies files picked in the document picker into the music folder, indexes only
+    /// those newly added files in parallel, and publishes directly to Home and Library without
+    /// waiting for a full-folder rescan.
     func importFiles(_ urls: [URL]) {
         let folder = LibraryPaths.musicFolder
         guard !urls.isEmpty else { return }
@@ -460,38 +500,174 @@ final class LibraryStore {
             report(L("An import is already in progress. Wait for it to finish, then select the additional files again."))
             return
         }
+        importNoticeDismissTask?.cancel()
+        importNotice = nil
         importSummary = nil
-        importProgress = ScanProgress(total: urls.count)
+        importProgress = ScanProgress(scanned: 0, total: urls.count, currentTitle: urls.first?.lastPathComponent)
         let hadWatcher = folderWatcher != nil
         if hadWatcher { stopWatchingMusicFolder() }
+        let database = self.database
         let store = self
         Task.detached(priority: .userInitiated) {
-            var failed: [String] = []
-            for (index, url) in urls.enumerated() {
-                let accessing = url.startAccessingSecurityScopedResource()
-                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-                let destination = uniqueDestination(for: url.lastPathComponent, in: folder)
-                do {
-                    // Stage under a hidden name on the same volume. Folder scans cannot see
-                    // half-copied music; move publishes only a complete file atomically.
-                    let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
-                    defer { try? FileManager.default.removeItem(at: staging) }
-                    try FileManager.default.copyItem(at: url, to: staging)
-                    try FileManager.default.moveItem(at: staging, to: destination)
-                    SystemDocumentPicker.removeTemporaryCopyIfNeeded(url)
-                } catch {
-                    failed.append(url.lastPathComponent)
+            let tempRoot = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+            var expandedSources: [(url: URL, accessing: Bool)] = []
+            for picked in urls {
+                let accessing = picked.startAccessingSecurityScopedResource()
+                let isDir = (try? picked.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                if isDir {
+                    if let enumerator = FileManager.default.enumerator(
+                        at: picked,
+                        includingPropertiesForKeys: [.isRegularFileKey],
+                        options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                    ) {
+                        for case let child as URL in enumerator where LibraryScanner.audioExtensions.contains(child.pathExtension.lowercased()) {
+                            expandedSources.append((child, false))
+                        }
+                    }
+                    if accessing { picked.stopAccessingSecurityScopedResource() }
+                } else {
+                    expandedSources.append((picked, accessing))
                 }
-                await MainActor.run { store.importProgress = ScanProgress(scanned: index + 1, total: urls.count) }
             }
-            let failures = failed
+            defer {
+                for entry in expandedSources where entry.accessing {
+                    entry.url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            let totalCount = max(expandedSources.count, 1)
             await MainActor.run {
-                store.importSummary = L("Imported %d of %d files.", urls.count - failures.count, urls.count)
-                store.importProgress = nil
-                if !failures.isEmpty { store.report(L("Couldn't import: %@", failures.joined(separator: ", "))) }
-                if hadWatcher { store.startWatchingMusicFolder() }
-                store.scan()
+                if store.importProgress != nil {
+                    store.importProgress = ScanProgress(scanned: 0, total: totalCount, currentTitle: expandedSources.first?.url.lastPathComponent)
+                }
             }
+
+            var destinations: [URL] = []
+            destinations.reserveCapacity(expandedSources.count)
+            var reservedPaths = Set<String>()
+            var failed: [String] = []
+            var externalCopyJobs: [(source: URL, destination: URL, name: String)] = []
+
+            for entry in expandedSources {
+                let url = entry.url
+                let name = url.lastPathComponent
+                let destination = uniqueDestination(for: name, in: folder) { candidate in
+                    reservedPaths.contains(candidate.path) || FileManager.default.fileExists(atPath: candidate.path)
+                }
+                reservedPaths.insert(destination.path)
+                let candidatePath = url.standardizedFileURL.resolvingSymlinksInPath().path
+                if candidatePath.hasPrefix(tempRoot) {
+                    // `UIDocumentPickerViewController(asCopy: true)` writes into tmp/ on the same APFS volume.
+                    // Moving atomically finishes in <1 ms instead of duplicating hundreds of MB.
+                    do {
+                        try FileManager.default.moveItem(at: url, to: destination)
+                        destinations.append(destination)
+                    } catch {
+                        externalCopyJobs.append((url, destination, name))
+                    }
+                } else {
+                    externalCopyJobs.append((url, destination, name))
+                }
+            }
+
+            if !externalCopyJobs.isEmpty {
+                let results = await withTaskGroup(of: (URL?, String?).self) { group in
+                    var pending = externalCopyJobs[...]
+                    let workers = min(externalCopyJobs.count, 4)
+                    for _ in 0..<workers {
+                        if let job = pending.popFirst() {
+                            group.addTask {
+                                Self.stageCopy(source: job.source, destination: job.destination, name: job.name, in: folder)
+                            }
+                        }
+                    }
+                    var out: [(URL?, String?)] = []
+                    for await outcome in group {
+                        out.append(outcome)
+                        if let job = pending.popFirst() {
+                            group.addTask {
+                                Self.stageCopy(source: job.source, destination: job.destination, name: job.name, in: folder)
+                            }
+                        }
+                    }
+                    return out
+                }
+                for (dest, errName) in results {
+                    if let dest { destinations.append(dest) }
+                    if let errName { failed.append(errName) }
+                }
+            }
+
+            let scanner = LibraryScanner(database: database, folder: folder)
+            var addedSongs = 0
+            var catalogSnapshot: CatalogSnapshot?
+            var statsSnapshot: StatsSnapshot?
+            var dbGenerationAfterCommit: UInt64 = 0
+
+            do {
+                let importResult = try scanner.importAudioFiles(destinations) { progress in
+                    Task { @MainActor in
+                        if store.importProgress != nil {
+                            store.importProgress = progress
+                        }
+                    }
+                }
+                addedSongs = importResult.addedSongs
+                dbGenerationAfterCommit = database.db.changeGeneration
+                let catalog = try Self.readCatalog(from: database)
+                let stats = try Self.readStats(from: database, albums: catalog.albums, songs: catalog.songs)
+                catalogSnapshot = catalog
+                statsSnapshot = stats
+
+                // Warm thumbnails for the newly imported albums so Home & Library render covers on first frame.
+                let newCovers = importResult.importedAlbumIDs.prefix(8).compactMap { catalog.albumCoverSong[$0]?.url }
+                if !newCovers.isEmpty {
+                    await withTaskGroup(of: Void.self) { group in
+                        for coverURL in newCovers {
+                            group.addTask { _ = await ArtworkLoader.shared.image(for: coverURL, maxPixels: 320) }
+                        }
+                    }
+                }
+            } catch {
+                failed.append(error.localizedDescription)
+            }
+
+            let failures = failed
+            let importedCount = addedSongs > 0 ? addedSongs : destinations.count
+            let finalCatalog = catalogSnapshot
+            let finalStats = statsSnapshot
+            let finalGen = dbGenerationAfterCommit
+            await MainActor.run {
+                if let finalCatalog, let finalStats {
+                    store.pendingReload?.cancel()
+                    store.pendingReload = nil
+                    store.pendingNeedsCatalog = false
+                    store.reloadGeneration &+= 1
+                    store.lastAppliedCatalogGeneration = finalGen
+                    store.apply(catalog: finalCatalog, stats: finalStats)
+                    store.warmAllSongsCachesInBackground(catalog: finalCatalog, stats: finalStats)
+                }
+                store.importProgress = nil
+                if !failures.isEmpty {
+                    store.report(L("Couldn't import: %@", failures.joined(separator: ", ")))
+                } else if importedCount > 0 {
+                    store.showImportNotice(addedCount: importedCount, totalPicked: destinations.count)
+                }
+                if hadWatcher { store.startWatchingMusicFolder() }
+            }
+        }
+    }
+
+    private nonisolated static func stageCopy(source: URL, destination: URL, name: String, in folder: URL) -> (URL?, String?) {
+        do {
+            let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: staging) }
+            try FileManager.default.copyItem(at: source, to: staging)
+            try FileManager.default.moveItem(at: staging, to: destination)
+            SystemDocumentPicker.removeTemporaryCopyIfNeeded(source)
+            return (destination, nil)
+        } catch {
+            return (nil, name)
         }
     }
 

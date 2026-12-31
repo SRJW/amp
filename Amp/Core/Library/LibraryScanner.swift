@@ -51,10 +51,16 @@ final class LibraryScanner: @unchecked Sendable {
         IdentityHash.of("file:\(path)")
     }
 
+    struct ImportWriteResult: Sendable {
+        let summary: WriteSummary
+        let addedSongs: Int
+        let importedAlbumIDs: Set<Int64>
+    }
+
     func scan(forceRewrite: Bool = false, progress: (ScanProgress) -> Void = { _ in }) throws -> WriteSummary {
         let files = try Self.audioFiles(in: folder)
         progress(ScanProgress(scanned: 0, total: files.count))
-        let stored = try storedSongs()
+        let stored = try storedSongs(includeLyrics: forceRewrite)
         let byPath = Dictionary(stored.values.map { ($0.song.path, $0) }, uniquingKeysWith: { a, _ in a })
         let savedFingerprints = Dictionary(try database.db.query("SELECT song_id, fingerprint FROM song_file_identity") {
             ($0.int64("song_id"), $0.string("fingerprint"))
@@ -64,16 +70,23 @@ final class LibraryScanner: @unchecked Sendable {
         let missingByFingerprint = Dictionary(grouping: missing.compactMap { item in
             savedFingerprints[item.song.id].map { ($0, item.song.id) }
         }, by: { $0.0 })
+
         var fingerprints: [String: String] = [:]
         fingerprints.reserveCapacity(files.count)
+        var uncachedFingerprintFiles: [FoundFile] = []
         for file in files {
             if let existing = byPath[file.path], existing.song.fileSize == file.size,
                existing.song.dateModified == file.modified, let saved = savedFingerprints[existing.song.id], !saved.isEmpty {
                 fingerprints[file.path] = saved
             } else {
-                fingerprints[file.path] = try Self.fingerprint(file.url, size: file.size)
+                uncachedFingerprintFiles.append(file)
             }
         }
+        if !uncachedFingerprintFiles.isEmpty {
+            let computed = try Self.fingerprintsParallel(for: uncachedFingerprintFiles)
+            for (path, fp) in computed { fingerprints[path] = fp }
+        }
+
         let newByFingerprint = Dictionary(grouping: files.filter { byPath[$0.path] == nil }, by: { fingerprints[$0.path]! })
         // Old playlist/stat/bookmark references can predate the fingerprint migration. A new
         // file at that old path must never inherit an orphan's identity merely by path hash.
@@ -88,13 +101,16 @@ final class LibraryScanner: @unchecked Sendable {
                 UNION SELECT item_id AS id FROM recently_played WHERE kind = 'SONG'
                 """) { $0.int64("id") })
         } else { referencedIDs = [] }
+
         var reservedIDs = Set(stored.keys).union(savedFingerprints.keys).union(referencedIDs)
         var identities: [Int64: String] = [:]
-        var scanned: [ScannedSong] = []
-        scanned.reserveCapacity(files.count)
+        identities.reserveCapacity(files.count)
+        var scanned = [ScannedSong?](repeating: nil, count: files.count)
         var changedIds = Set<Int64>()
         var seenIds = Set<Int64>()
         seenIds.reserveCapacity(files.count)
+        var pendingReads: [(index: Int, file: FoundFile, id: Int64, favorite: Bool)] = []
+
         for (index, file) in files.enumerated() {
             let fingerprint = fingerprints[file.path]!
             let id: Int64
@@ -117,17 +133,31 @@ final class LibraryScanner: @unchecked Sendable {
                existing.song.codec != nil, existing.song.codec != "AAC/ALAC",
                !(existing.song.isLossless && existing.song.bitDepth == 0),
                !(existing.song.artistId == 0 && ManualArtistAliases.artistNames[CreditText.canonicalKey(existing.song.artist)] != nil) {
-                scanned.append(existing)
+                scanned[index] = existing
+                if pendingReads.isEmpty && (index % 100 == 0 || index == files.count - 1) {
+                    progress(ScanProgress(scanned: index + 1, total: files.count, currentTitle: existing.song.title))
+                }
             } else {
-                var fresh = Self.read(file, id: id)
-                fresh.song.isFavorite = stored[id]?.song.isFavorite ?? false
-                scanned.append(fresh)
+                let favorite = stored[id]?.song.isFavorite ?? false
+                pendingReads.append((index, file, id, favorite))
                 changedIds.insert(id)
             }
-            if index % 25 == 0 || index == files.count - 1 {
-                progress(ScanProgress(scanned: index + 1, total: files.count, currentTitle: scanned.last?.song.title))
+        }
+
+        if !pendingReads.isEmpty {
+            let baseScanned = files.count - pendingReads.count
+            let readResults = Self.readParallel(pendingReads) { completedCount, latestTitle in
+                let totalScanned = min(baseScanned + completedCount, files.count)
+                if completedCount == 1 || completedCount % 8 == 0 || completedCount == pendingReads.count {
+                    progress(ScanProgress(scanned: totalScanned, total: files.count, currentTitle: latestTitle))
+                }
+            }
+            for (slot, parsed) in readResults {
+                scanned[slot] = parsed
             }
         }
+
+        let resolvedScanned = scanned.compactMap { $0 }
         let fingerprintChanges = identities.filter { savedFingerprints[$0.key] != $0.value }
         let reservedOnly = reservedIDs.subtracting(savedFingerprints.keys).subtracting(identities.keys)
         let previousIds = Set(stored.keys)
@@ -149,20 +179,24 @@ final class LibraryScanner: @unchecked Sendable {
         }
         if !forceRewrite && changedIds.isEmpty && !hasRemovals {
             try database.db.transaction {
-                for id in reservedOnly {
-                    try database.db.execute("INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')", [id])
-                }
-                for (id, fingerprint) in fingerprintChanges {
-                    try database.db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)", [id, fingerprint])
-                }
+                try database.db.executeBatch(
+                    "INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')",
+                    rows: reservedOnly.map { [$0 as SQLBindable] }
+                )
+                try database.db.executeBatch(
+                    "INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)",
+                    rows: fingerprintChanges.map { [$0.key as SQLBindable, $0.value as SQLBindable] }
+                )
             }
             progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
             return WriteSummary(upserted: 0, removed: 0, albums: 0, needsFollowUpScan: needsFollowUpScan)
         }
-        let model = LibraryModelBuilder.build(scanned.map(\.raw), aliases: try database.aliases())
-        var summary = try write(model: model, scanned: scanned, stored: stored, changedIds: changedIds, identities: fingerprintChanges, reservedOnly: reservedOnly, forceRewrite: forceRewrite)
+        let model = LibraryModelBuilder.build(resolvedScanned.map(\.raw), aliases: try database.aliases())
+        var summary = try write(model: model, scanned: resolvedScanned, stored: stored, changedIds: changedIds,
+                                identities: fingerprintChanges, reservedOnly: reservedOnly, forceRewrite: forceRewrite,
+                                removeMissing: true)
         summary.needsFollowUpScan = needsFollowUpScan
-        for item in scanned where changedIds.contains(item.song.id) {
+        for item in resolvedScanned where changedIds.contains(item.song.id) {
             ArtworkLoader.shared.forget(path: item.song.url.path)
             if let previous = stored[item.song.id], previous.song.path != item.song.path {
                 ArtworkLoader.shared.forget(path: previous.song.url.path)
@@ -170,6 +204,183 @@ final class LibraryScanner: @unchecked Sendable {
         }
         progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
         return summary
+    }
+
+    /// Fast incremental import for newly copied/moved files at known [urls] inside [folder].
+    /// Skips re-enumerating untouched catalog files and parses tags/fingerprints concurrently.
+    func importAudioFiles(_ urls: [URL], progress: (ScanProgress) -> Void = { _ in }) throws -> ImportWriteResult {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
+        var files: [FoundFile] = []
+        files.reserveCapacity(urls.count)
+        for url in urls {
+            guard Self.audioExtensions.contains(url.pathExtension.lowercased()),
+                  let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true,
+                  values.isSymbolicLink != true,
+                  let size = values.fileSize,
+                  let modified = values.contentModificationDate,
+                  let path = LibraryPaths.relativePath(of: url, in: folder) else { continue }
+            files.append(FoundFile(url: url, path: path, size: Int64(size), modified: Int64(modified.timeIntervalSince1970 * 1000)))
+        }
+        guard !files.isEmpty else {
+            return ImportWriteResult(summary: WriteSummary(upserted: 0, removed: 0, albums: 0), addedSongs: 0, importedAlbumIDs: [])
+        }
+        progress(ScanProgress(scanned: 0, total: files.count, currentTitle: files.first?.url.lastPathComponent))
+
+        let stored = try storedSongs(includeLyrics: false)
+        let byPath = Dictionary(stored.values.map { ($0.song.path, $0) }, uniquingKeysWith: { a, _ in a })
+        let savedFingerprints = Dictionary(try database.db.query("SELECT song_id, fingerprint FROM song_file_identity") {
+            ($0.int64("song_id"), $0.string("fingerprint"))
+        }, uniquingKeysWith: { a, _ in a })
+        var reservedIDs = Set(stored.keys).union(savedFingerprints.keys)
+
+        let fingerprints = try Self.fingerprintsParallel(for: files)
+        var pendingReads: [(index: Int, file: FoundFile, id: Int64, favorite: Bool)] = []
+        pendingReads.reserveCapacity(files.count)
+        var newIdentities: [Int64: String] = [:]
+        newIdentities.reserveCapacity(files.count)
+        var changedIds = Set<Int64>()
+
+        for (index, file) in files.enumerated() {
+            let id: Int64
+            if let existing = byPath[file.path] {
+                id = existing.song.id
+            } else {
+                var candidate = IdentityHash.of(UUID().uuidString)
+                while candidate == 0 || reservedIDs.contains(candidate) { candidate = IdentityHash.of(UUID().uuidString) }
+                id = candidate
+            }
+            reservedIDs.insert(id)
+            if let fp = fingerprints[file.path] {
+                newIdentities[id] = fp
+            }
+            changedIds.insert(id)
+            pendingReads.append((index, file, id, stored[id]?.song.isFavorite ?? false))
+        }
+
+        let parsedPairs = Self.readParallel(pendingReads) { completed, latestTitle in
+            progress(ScanProgress(scanned: completed, total: files.count, currentTitle: latestTitle))
+        }
+        let parsedNew = parsedPairs.map(\.1)
+
+        var mergedById = stored
+        for item in parsedNew {
+            mergedById[item.song.id] = item
+        }
+        let allScanned = Array(mergedById.values)
+        let model = LibraryModelBuilder.build(allScanned.map(\.raw), aliases: try database.aliases())
+        let summary = try write(model: model, scanned: allScanned, stored: stored, changedIds: changedIds,
+                                identities: newIdentities, reservedOnly: [], forceRewrite: false,
+                                removeMissing: false)
+        var importedAlbumIDs = Set<Int64>()
+        for id in changedIds {
+            if let albumId = model.songs[id]?.albumId, albumId != 0 {
+                importedAlbumIDs.insert(albumId)
+            }
+        }
+        for item in parsedNew {
+            ArtworkLoader.shared.forget(path: item.song.url.path)
+        }
+        progress(ScanProgress(scanned: files.count, total: files.count, isComplete: true))
+        return ImportWriteResult(summary: summary, addedSongs: parsedNew.count, importedAlbumIDs: importedAlbumIDs)
+    }
+
+    private final class ParallelBox<T>: @unchecked Sendable {
+        let lock = NSLock()
+        var value: T
+        init(_ value: T) { self.value = value }
+    }
+
+    private static func fingerprintsParallel(for files: [FoundFile]) throws -> [String: String] {
+        if files.count <= 1 {
+            var out: [String: String] = [:]
+            for file in files { out[file.path] = try fingerprint(file.url, size: file.size) }
+            return out
+        }
+        let state = ParallelBox<(next: Int, results: [String?], error: Error?)>((0, [String?](repeating: nil, count: files.count), nil))
+        let workers = min(files.count, 6)
+        let group = DispatchGroup()
+        let queue = DispatchQueue(label: "amp.scanner.fingerprint", qos: .userInitiated, attributes: .concurrent)
+
+        for _ in 0..<workers {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                while true {
+                    state.lock.lock()
+                    let failed = state.value.error != nil
+                    let idx = state.value.next
+                    state.value.next += 1
+                    state.lock.unlock()
+                    guard !failed, idx < files.count else { return }
+                    let file = files[idx]
+                    do {
+                        let fp = try Self.fingerprint(file.url, size: file.size)
+                        state.lock.lock()
+                        state.value.results[idx] = fp
+                        state.lock.unlock()
+                    } catch {
+                        state.lock.lock()
+                        if state.value.error == nil { state.value.error = error }
+                        state.lock.unlock()
+                        return
+                    }
+                }
+            }
+        }
+        group.wait()
+        if let err = state.value.error { throw err }
+        var map: [String: String] = [:]
+        map.reserveCapacity(files.count)
+        for (idx, file) in files.enumerated() {
+            if let fp = state.value.results[idx] { map[file.path] = fp }
+        }
+        return map
+    }
+
+    private static func readParallel(
+        _ jobs: [(index: Int, file: FoundFile, id: Int64, favorite: Bool)],
+        onStep: @Sendable (Int, String?) -> Void
+    ) -> [(Int, ScannedSong)] {
+        if jobs.count <= 1 {
+            var out: [(Int, ScannedSong)] = []
+            for (offset, job) in jobs.enumerated() {
+                var parsed = read(job.file, id: job.id)
+                parsed.song.isFavorite = job.favorite
+                out.append((job.index, parsed))
+                onStep(offset + 1, parsed.song.title)
+            }
+            return out
+        }
+        let workers = min(jobs.count, 6)
+        let state = ParallelBox<(next: Int, completed: Int, slots: [(Int, ScannedSong)?])>((0, 0, [(Int, ScannedSong)?](repeating: nil, count: jobs.count)))
+        let group = DispatchGroup()
+        let queue = DispatchQueue(label: "amp.scanner.read", qos: .userInitiated, attributes: .concurrent)
+
+        for _ in 0..<workers {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                while true {
+                    state.lock.lock()
+                    let idx = state.value.next
+                    state.value.next += 1
+                    state.lock.unlock()
+                    guard idx < jobs.count else { return }
+                    let job = jobs[idx]
+                    var parsed = Self.read(job.file, id: job.id)
+                    parsed.song.isFavorite = job.favorite
+                    state.lock.lock()
+                    state.value.slots[idx] = (job.index, parsed)
+                    state.value.completed += 1
+                    let snapshotCount = state.value.completed
+                    state.lock.unlock()
+                    onStep(snapshotCount, parsed.song.title)
+                }
+            }
+        }
+        group.wait()
+        return state.value.slots.compactMap { $0 }
     }
 
     /// Every playable file under [folder] (subfolders included, hidden files skipped), by path.
@@ -282,8 +493,16 @@ final class LibraryScanner: @unchecked Sendable {
         return ScannedSong(song: song, raw: raw, lyrics: tags.lyrics?.nonBlank)
     }
 
-    private func storedSongs() throws -> [Int64: ScannedSong] {
-        let rows = try database.db.query("SELECT * FROM songs") { r -> ScannedSong in
+    private func storedSongs(includeLyrics: Bool = false) throws -> [Int64: ScannedSong] {
+        let lyricsExpr = includeLyrics ? "lyrics" : "NULL AS lyrics"
+        let sql = """
+            SELECT id, title, artist, album, artist_id, album_id, duration_ms, file_path,
+                   track_number, disc_number, year, date_modified, is_favorite, genre, bpm, composer,
+                   file_size, codec, sample_rate, bitrate, channels, bit_depth, rating,
+                   raw_artist, raw_album_artist, raw_album, is_compilation, \(lyricsExpr)
+            FROM songs
+            """
+        let rows = try database.db.query(sql) { r -> ScannedSong in
             let song = LibraryDatabase.song(r)
             let raw = RawTrack(
                 songId: song.id, title: song.title, rawArtist: r.string("raw_artist"),
@@ -299,11 +518,12 @@ final class LibraryScanner: @unchecked Sendable {
     /// Writes one scan atomically: derived tables are replaced; favorites, playlists, statistics,
     /// bookmarks, artwork and aliases are kept. Unchanged song rows are skipped for fast incremental imports.
     private func write(model: LibraryModel, scanned: [ScannedSong], stored: [Int64: ScannedSong],
-                       changedIds: Set<Int64>, identities: [Int64: String], reservedOnly: Set<Int64>, forceRewrite: Bool) throws -> WriteSummary {
+                       changedIds: Set<Int64>, identities: [Int64: String], reservedOnly: Set<Int64>,
+                       forceRewrite: Bool, removeMissing: Bool = true) throws -> WriteSummary {
         let db = database.db
         let previousIds = Set(stored.keys)
         let scannedIds = Set(scanned.map(\.song.id))
-        let removed = Array(previousIds.subtracting(scannedIds))
+        let removed = removeMissing ? Array(previousIds.subtracting(scannedIds)) : []
         let songById = Dictionary(scanned.map { ($0.song.id, $0) }, uniquingKeysWith: { first, _ in first })
         try db.transaction {
             // Re-read mutable user state inside the write lock so favorites or artist photos changed while scanning are never overwritten.
@@ -318,13 +538,21 @@ final class LibraryScanner: @unchecked Sendable {
                 try db.execute("DELETE FROM songs WHERE id IN (\(placeholders(chunk.count)))", chunk)
             }
             // An empty fingerprint reserves an old ID without retaining file content metadata.
-            for id in reservedOnly {
-                try db.execute("INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')", [id])
+            if !reservedOnly.isEmpty {
+                try db.executeBatch(
+                    "INSERT OR IGNORE INTO song_file_identity (song_id, fingerprint) VALUES (?, '')",
+                    rows: reservedOnly.map { [$0 as SQLBindable] }
+                )
             }
-            for (id, fingerprint) in identities {
-                try db.execute("INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)", [id, fingerprint])
+            if !identities.isEmpty {
+                try db.executeBatch(
+                    "INSERT OR REPLACE INTO song_file_identity (song_id, fingerprint) VALUES (?, ?)",
+                    rows: identities.map { [$0.key as SQLBindable, $0.value as SQLBindable] }
+                )
             }
             let importedAt = LibraryDatabase.now()
+            var newImportRows: [[SQLBindable]] = []
+            var songWriteRows: [[SQLBindable]] = []
             for item in scanned {
                 let id = item.song.id
                 let assignment = model.songs[id]
@@ -332,7 +560,7 @@ final class LibraryScanner: @unchecked Sendable {
                 let newAlbumId = assignment?.albumId ?? 0
                 let isNew = !previousIds.contains(id)
                 if isNew {
-                    try db.execute("INSERT OR IGNORE INTO library_imports (song_id, added_at) VALUES (?, ?)", [id, importedAt])
+                    newImportRows.append([id, importedAt])
                 }
                 let needsRowWrite: Bool
                 if forceRewrite || isNew || changedIds.contains(id) {
@@ -348,50 +576,71 @@ final class LibraryScanner: @unchecked Sendable {
                     if current.song.rating == 0, let liveRating = liveRatings[id] {
                         current.song.rating = liveRating
                     }
-                    try insert(current, assignment: assignment, into: db)
+                    songWriteRows.append(Self.songRowArgs(current, assignment: assignment))
                 }
             }
+            try db.executeBatch("INSERT OR IGNORE INTO library_imports (song_id, added_at) VALUES (?, ?)", rows: newImportRows)
+            try db.executeBatch("""
+                INSERT OR REPLACE INTO songs (id, title, artist, album, artist_id, album_id, duration_ms, uri, file_path,
+                    track_number, year, date_modified, artwork_uri, is_enriched, lyrics, disc_number, composer, genre,
+                    is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, bit_depth, rating, raw_artist, raw_album_artist,
+                    raw_album, is_compilation)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, rows: songWriteRows)
+
             for table in ["song_artist_cross_ref", "albums", "artists", "album_artist_cross_ref", "unverified_credit_segment"] {
                 try db.execute("DELETE FROM \(table)")
             }
-            for credit in model.credits {
-                try db.execute("""
-                    INSERT OR REPLACE INTO song_artist_cross_ref (song_id, artist_id, role, position, credit_text, is_unresolved)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """, [credit.songId, credit.artistId, credit.role.rawValue, credit.position, credit.creditText, credit.isUnresolved])
+
+            let creditRows: [[SQLBindable]] = model.credits.map { credit in
+                [credit.songId, credit.artistId, credit.role.rawValue, credit.position, credit.creditText, credit.isUnresolved]
             }
-            for album in model.albums {
+            try db.executeBatch("""
+                INSERT OR REPLACE INTO song_artist_cross_ref (song_id, artist_id, role, position, credit_text, is_unresolved)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, rows: creditRows)
+
+            let albumRows: [[SQLBindable]] = model.albums.map { album in
                 // Year and artwork come from the album's first track.
                 let first = album.songIds.compactMap { songById[$0]?.song }
                     .min { ($0.discNumber, $0.trackNumber, $0.id) < ($1.discNumber, $1.trackNumber, $1.id) }
-                try db.execute("""
-                    INSERT OR REPLACE INTO albums (id, title, artist, artist_id, song_count, year, artwork_uri, is_compilation,
-                        album_artist_inconsistent, grouping_key)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, [album.id, album.title, album.displayArtist, album.leadArtistId, album.songIds.count, first?.year ?? 0,
-                          first?.path, album.isCompilation, album.albumArtistInconsistent, album.groupingKey])
+                return [album.id, album.title, album.displayArtist, album.leadArtistId, album.songIds.count, first?.year ?? 0,
+                        first?.path, album.isCompilation, album.albumArtistInconsistent, album.groupingKey]
             }
-            for artist in model.artists {
-                try db.execute("""
-                    INSERT OR REPLACE INTO artists (id, name, song_count, album_count, artwork_uri, artist_key, is_unresolved)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """, [artist.id, artist.name, artist.songCount, artist.albumCount, artwork[artist.key], artist.key, artist.isUnresolved])
+            try db.executeBatch("""
+                INSERT OR REPLACE INTO albums (id, title, artist, artist_id, song_count, year, artwork_uri, is_compilation,
+                    album_artist_inconsistent, grouping_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, rows: albumRows)
+
+            let artistRows: [[SQLBindable]] = model.artists.map { artist in
+                [artist.id, artist.name, artist.songCount, artist.albumCount, artwork[artist.key], artist.key, artist.isUnresolved]
             }
-            for row in model.albumArtists {
-                try db.execute("INSERT OR REPLACE INTO album_artist_cross_ref (album_id, artist_id, position) VALUES (?, ?, ?)",
-                               [row.albumId, row.artistId, row.position])
+            try db.executeBatch("""
+                INSERT OR REPLACE INTO artists (id, name, song_count, album_count, artwork_uri, artist_key, is_unresolved)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, rows: artistRows)
+
+            let albumArtistRows: [[SQLBindable]] = model.albumArtists.map { row in
+                [row.albumId, row.artistId, row.position]
             }
-            for row in model.unverifiedSegments {
-                try db.execute("""
-                    INSERT OR REPLACE INTO unverified_credit_segment (song_id, artist_id, segment_key, segment_index)
-                    VALUES (?, ?, ?, ?)
-                    """, [row.songId, row.artistId, row.segmentKey, row.segmentIndex])
+            try db.executeBatch(
+                "INSERT OR REPLACE INTO album_artist_cross_ref (album_id, artist_id, position) VALUES (?, ?, ?)",
+                rows: albumArtistRows
+            )
+
+            let unverifiedRows: [[SQLBindable]] = model.unverifiedSegments.map { row in
+                [row.songId, row.artistId, row.segmentKey, row.segmentIndex]
             }
+            try db.executeBatch("""
+                INSERT OR REPLACE INTO unverified_credit_segment (song_id, artist_id, segment_key, segment_index)
+                VALUES (?, ?, ?, ?)
+                """, rows: unverifiedRows)
         }
         return WriteSummary(upserted: scanned.count, removed: removed.count, albums: model.albums.count)
     }
 
-    private func insert(_ item: ScannedSong, assignment: SongAssignment?, into db: SQLiteDatabase) throws {
+    private static func songRowArgs(_ item: ScannedSong, assignment: SongAssignment?) -> [SQLBindable] {
         let s = item.song
         let artistId: Int64 = assignment?.primaryArtistId ?? 0
         let albumId: Int64 = assignment?.albumId ?? 0
@@ -400,13 +649,7 @@ final class LibraryScanner: @unchecked Sendable {
         args += [item.lyrics, s.discNumber, s.composer, s.genre, s.isFavorite, s.bpm] as [SQLBindable]
         args += [s.fileSize, s.codec, s.sampleRate, s.bitrate, s.channels, s.bitDepth, s.rating] as [SQLBindable]
         args += [item.raw.rawArtist, item.raw.rawAlbumArtist, item.raw.album, item.raw.isCompilation] as [SQLBindable]
-        try db.execute("""
-            INSERT OR REPLACE INTO songs (id, title, artist, album, artist_id, album_id, duration_ms, uri, file_path,
-                track_number, year, date_modified, artwork_uri, is_enriched, lyrics, disc_number, composer, genre,
-                is_favorite, bpm, file_size, codec, sample_rate, bitrate, channels, bit_depth, rating, raw_artist, raw_album_artist,
-                raw_album, is_compilation)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, args)
+        return args
     }
 }
 

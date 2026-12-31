@@ -155,20 +155,34 @@ struct AmpApp: App {
                     let targetRelPath: String
                     if let existingRel = LibraryPaths.relativePath(of: url) {
                         targetRelPath = existingRel
+                        _ = try? LibraryScanner(database: database).importAudioFiles([url])
                     } else {
                         let folder = LibraryPaths.musicFolder
                         let destination = uniqueDestination(for: url.lastPathComponent, in: folder)
-                        let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
-                        defer { try? FileManager.default.removeItem(at: staging) }
+                        let tempRoot = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath().path
+                        let sourcePath = url.standardizedFileURL.resolvingSymlinksInPath().path
                         do {
-                            try FileManager.default.copyItem(at: url, to: staging)
-                            try FileManager.default.moveItem(at: staging, to: destination)
+                            if sourcePath.hasPrefix(tempRoot) {
+                                do {
+                                    try FileManager.default.moveItem(at: url, to: destination)
+                                } catch {
+                                    let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
+                                    defer { try? FileManager.default.removeItem(at: staging) }
+                                    try FileManager.default.copyItem(at: url, to: staging)
+                                    try FileManager.default.moveItem(at: staging, to: destination)
+                                }
+                            } else {
+                                let staging = folder.appendingPathComponent(".amp-import-\(UUID().uuidString)")
+                                defer { try? FileManager.default.removeItem(at: staging) }
+                                try FileManager.default.copyItem(at: url, to: staging)
+                                try FileManager.default.moveItem(at: staging, to: destination)
+                            }
                         } catch {
                             return nil
                         }
+                        _ = try? LibraryScanner(database: database).importAudioFiles([destination])
                         targetRelPath = LibraryPaths.relativePath(of: destination) ?? destination.lastPathComponent
                     }
-                    _ = try? LibraryScanner(database: database).scan()
                     return targetRelPath
                 }.value
                 guard let resolvedPath else { return }

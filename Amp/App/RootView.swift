@@ -149,14 +149,17 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) { AppFixedNavigation() }
         .overlay(alignment: .top) {
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {
                 PersistenceWarning()
-                if let progress = library.importProgress {
-                    ProgressView(L("Importing music: %d of %d", progress.scanned, progress.total),
-                                 value: Double(progress.scanned), total: Double(max(progress.total, 1)))
-                        .font(.footnote).padding(12).background(.regularMaterial)
+                if library.importProgress != nil || library.importNotice != nil {
+                    ImportStatusPill(progress: library.importProgress, notice: library.importNotice)
+                        .padding(.horizontal, Spacing.gutter)
+                        .padding(.top, 4)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: library.importProgress != nil)
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.86), value: library.importNotice?.id)
         }
         .overlay {
             if router.showsLyrics && router.showsNowPlaying && router.presentedTool == nil {
@@ -394,6 +397,64 @@ private struct DestinationNavigationVisibility: ViewModifier {
         default:
             content.toolbar(.visible, for: .navigationBar)
         }
+    }
+}
+
+/// Sleek floating Liquid Glass status pill shown at the top while importing songs
+/// and briefly confirming when they are live in Home and Library.
+private struct ImportStatusPill: View {
+    let progress: ScanProgress?
+    let notice: LibraryStore.ImportNotice?
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let progress {
+                let done = max(progress.scanned, 0)
+                let total = max(progress.total, 1)
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .controlSize(.small)
+                    .tint(Color(red: 1.0, green: 0.72, blue: 0.16))
+                    .frame(width: 22, height: 22)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(total == 1
+                        ? L("Importing %d of %d Song", min(done, total), total)
+                        : L("Importing %d of %d Songs", min(done, total), total))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.onSurface)
+                        .lineLimit(1)
+                    if let currentTitle = progress.currentTitle, !currentTitle.isEmpty {
+                        Text(currentTitle)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(palette.onSurfaceVariant)
+                            .lineLimit(1)
+                    }
+                }
+            } else if let notice {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.18, green: 0.78, blue: 0.35))
+                Text(notice.addedCount == 1
+                    ? L("Added 1 Song")
+                    : L("Added %d Songs", notice.addedCount))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.onSurface)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background {
+            if !settings.glassEnabled {
+                Capsule().fill(colorScheme == .dark ? Color.black.opacity(0.86) : Color.white.opacity(0.94))
+            }
+        }
+        .glassCapsule(enabled: settings.glassEnabled)
+        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.32 : 0.12), radius: 14, y: 6)
     }
 }
 

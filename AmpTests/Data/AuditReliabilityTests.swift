@@ -256,4 +256,29 @@ final class AuditReliabilityTests: XCTestCase {
         XCTAssertTrue(try database.playlistEntries(playlist).isEmpty)
     }
 
+    func testIncrementalAudioImportPreservesCatalogAndIndexesNewTracks() throws {
+        let dir = try folder(), database = try LibraryDatabase.inMemory()
+        let first = dir.appendingPathComponent("existing.mp3")
+        try TagFixtures.mp3(v4: true, title: "Existing Song", artist: "Artist A", album: "Album A").write(to: first)
+        let scanner = LibraryScanner(database: database, folder: dir)
+        _ = try scanner.scan()
+        let existing = try XCTUnwrap(database.allSongs().first)
+        try database.setFavorite(songId: existing.id, true)
+
+        let second = dir.appendingPathComponent("added-1.mp3")
+        let third = dir.appendingPathComponent("added-2.flac")
+        try TagFixtures.mp3(v4: true, title: "Imported Song One", artist: "Artist B", album: "New EP").write(to: second)
+        try TagFixtures.flac(title: "Imported Song Two", artist: "Artist B", album: "New EP").write(to: third)
+
+        let result = try scanner.importAudioFiles([second, third])
+        XCTAssertEqual(result.addedSongs, 2)
+        XCTAssertEqual(result.summary.upserted, 3)
+
+        let songs = try database.allSongs()
+        XCTAssertEqual(songs.count, 3)
+        XCTAssertEqual(songs.first(where: { $0.id == existing.id })?.isFavorite, true)
+        XCTAssertTrue(songs.contains(where: { $0.title == "Imported Song One" }))
+        XCTAssertTrue(songs.contains(where: { $0.title == "Imported Song Two" }))
+        XCTAssertEqual(try database.allAlbums().count, 2)
+    }
 }
