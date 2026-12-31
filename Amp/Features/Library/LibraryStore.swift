@@ -884,7 +884,7 @@ final class LibraryStore {
                           LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()),
                           let size = values.fileSize,
                           let modified = values.contentModificationDate,
-                          let rel = LibraryScanner.relativePath(of: url, in: rootFolder) else { continue }
+                          let rel = LibraryPaths.relativePath(of: url, in: rootFolder) else { continue }
                     directDiskPaths.insert(rel)
                     let modifiedMs = Int64(modified.timeIntervalSince1970 * 1000)
                     let fileSize = Int64(size)
@@ -925,7 +925,7 @@ final class LibraryStore {
                           LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()),
                           let size = values.fileSize,
                           let modified = values.contentModificationDate,
-                          let rel = LibraryScanner.relativePath(of: url, in: rootFolder) else { continue }
+                          let rel = LibraryPaths.relativePath(of: url, in: rootFolder) else { continue }
                     subtreeDiskPaths.insert(rel)
                     let modifiedMs = Int64(modified.timeIntervalSince1970 * 1000)
                     let fileSize = Int64(size)
