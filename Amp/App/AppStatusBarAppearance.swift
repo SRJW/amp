@@ -90,7 +90,7 @@ private struct SystemAppearanceProbe: UIViewRepresentable {
             super.traitCollectionDidChange(previousTraitCollection); read()
         }
         func read() {
-            let darkBg = UIColor(red: 0x10 / 255.0, green: 0x12 / 255.0, blue: 0x16 / 255.0, alpha: 1)
+            let darkBg = UIColor.black
             let lightBg = UIColor(red: 0xF4 / 255.0, green: 0xF5 / 255.0, blue: 0xF8 / 255.0, alpha: 1)
             let targetBg = activeTheme == .dark ? darkBg : lightBg
             if window?.backgroundColor != targetBg {
