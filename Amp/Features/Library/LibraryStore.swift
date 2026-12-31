@@ -671,6 +671,68 @@ final class LibraryStore {
         }
     }
 
+    struct TransferImportSummary: Sendable {
+        let addedSongs: Int
+        let coverURLs: [URL]
+        let highlightTitle: String?
+        let highlightSubtitle: String?
+    }
+
+    /// Indexes newly saved Wi-Fi Transfer files directly without full-folder rescans,
+    /// warms hero + grid artwork, and updates Home & Library on the next frame.
+    func importTransferredFiles(_ urls: [URL]) async -> TransferImportSummary {
+        guard !urls.isEmpty else {
+            return TransferImportSummary(addedSongs: 0, coverURLs: [], highlightTitle: nil, highlightSubtitle: nil)
+        }
+        let hadWatcher = folderWatcher != nil
+        if hadWatcher { stopWatchingMusicFolder() }
+        defer { if hadWatcher { startWatchingMusicFolder() } }
+        let database = self.database
+        let folder = LibraryPaths.musicFolder
+        let result: (CatalogSnapshot, StatsSnapshot, UInt64, TransferImportSummary)? = await Task.detached(priority: .userInitiated) {
+            let scanner = LibraryScanner(database: database, folder: folder)
+            guard let write = try? scanner.importAudioFiles(urls) else { return nil }
+            let gen = database.db.changeGeneration
+            guard let catalog = try? Self.readCatalog(from: database),
+                  let stats = try? Self.readStats(from: database, albums: catalog.albums, songs: catalog.songs) else {
+                return nil
+            }
+            let coverURLs = write.importedAlbumIDs.compactMap { catalog.albumCoverSong[$0]?.url }
+            let fallbackURLs = urls.filter { _ in coverURLs.isEmpty }
+            let resolvedCovers = coverURLs.isEmpty ? Array(fallbackURLs.prefix(4)) : Array(coverURLs.prefix(4))
+            await withTaskGroup(of: Void.self) { group in
+                for coverURL in resolvedCovers {
+                    group.addTask { _ = await ArtworkLoader.shared.image(for: coverURL, maxPixels: 640) }
+                    group.addTask { _ = await ArtworkLoader.shared.image(for: coverURL, maxPixels: 320) }
+                }
+            }
+            let newest = urls.compactMap { url -> Song? in
+                guard let rel = LibraryPaths.relativePath(of: url, in: folder) else { return nil }
+                return catalog.songs.first(where: { $0.path == rel })
+            }.first
+            let summary = TransferImportSummary(
+                addedSongs: write.addedSongs,
+                coverURLs: resolvedCovers,
+                highlightTitle: newest?.title,
+                highlightSubtitle: newest?.artist
+            )
+            return (catalog, stats, gen, summary)
+        }.value
+
+        if let (catalog, stats, gen, summary) = result {
+            pendingReload?.cancel()
+            pendingReload = nil
+            pendingNeedsCatalog = false
+            reloadGeneration &+= 1
+            lastAppliedCatalogGeneration = gen
+            apply(catalog: catalog, stats: stats)
+            warmAllSongsCachesInBackground(catalog: catalog, stats: stats)
+            return summary
+        }
+        scan()
+        return TransferImportSummary(addedSongs: urls.count, coverURLs: [], highlightTitle: nil, highlightSubtitle: nil)
+    }
+
     func report(_ message: String) {
         errorMessage = message
         isShowingError = true

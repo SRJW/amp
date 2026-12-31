@@ -513,7 +513,7 @@ footer.foot {
 (function () {
   "use strict";
   var AUDIO = ["mp3","flac","m4a","aac","wav","aif","aiff","ogg","oga","opus"];
-  var PARALLEL = 2;
+  var PARALLEL = 4;
   var token = null;
   var items = [];
   var running = 0;
@@ -535,6 +535,20 @@ footer.foot {
     }
   }
 
+  function pingPhone() {
+    if (!token) return;
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/ping");
+    headers(xhr);
+    xhr.onload = function () {
+      if (xhr.status === 401) {
+        var r = parse(xhr);
+        lost(r.message);
+      }
+    };
+    xhr.send();
+  }
+
   function setPaired(on) {
     show("pairCard", !on);
     show("pickCard", on);
@@ -542,7 +556,8 @@ footer.foot {
     var badge = el("connBadge");
     badge.classList.toggle("live", on);
     el("connText").textContent = on ? "Connected to iPhone" : "Pairing required";
-    if (!on) { setTimeout(function () { try { el("code").focus(); } catch (e) {} }, 40); }
+    if (on) { pingPhone(); }
+    else { setTimeout(function () { try { el("code").focus(); } catch (e) {} }, 40); }
   }
 
   function pair() {
@@ -571,15 +586,25 @@ footer.foot {
   function parse(xhr) { try { return JSON.parse(xhr.responseText) || {}; } catch (e) { return {}; } }
 
   function add(files) {
+    var addedAudio = false;
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
       var item = { file: f, name: f.name, size: f.size, state: "queued", sent: 0, xhr: null, tries: 0 };
       if (AUDIO.indexOf(ext(f.name)) < 0) { item.state = "skipped"; item.msg = "Not a supported audio file"; }
       else if (f.size === 0) { item.state = "skipped"; item.msg = "Empty file"; }
+      else { addedAudio = true; }
       items.push(item);
       row(item);
     }
     refresh();
+    if (token && addedAudio) {
+      if (!sending) start();
+      else pump();
+    }
+  }
+
+  function activeBatchCount() {
+    return items.filter(function (it) { return it.state !== "skipped" && it.state !== "cancelled"; }).length;
   }
 
   function row(item) {
@@ -660,6 +685,7 @@ footer.foot {
     headers(xhr);
     xhr.setRequestHeader("X-File-Name", encodeURIComponent(item.name));
     xhr.setRequestHeader("X-File-Size", String(item.size));
+    xhr.setRequestHeader("X-Batch-Total", String(activeBatchCount()));
     xhr.onload = function () {
       var r = parse(xhr);
       if (xhr.status === 200 && r.status === "ok") { upload(item); }
@@ -677,6 +703,7 @@ footer.foot {
     xhr.open("POST", "/api/upload");
     headers(xhr);
     xhr.setRequestHeader("X-File-Name", encodeURIComponent(item.name));
+    xhr.setRequestHeader("X-Batch-Total", String(activeBatchCount()));
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.upload.onprogress = function (e) { if (e.lengthComputable) { item.sent = e.loaded; paint(item); refresh(); } };
     xhr.upload.onload = function () { if (!done(item)) { item.state = "saving"; paint(item); } };
@@ -684,7 +711,7 @@ footer.foot {
       var r = parse(xhr);
       if (xhr.status === 200 && r.status === "saved") { item.sent = item.size; finish(item, "saved"); }
       else if (xhr.status === 200 && r.status === "duplicate") { finish(item, "duplicate", r.message); }
-      else if (xhr.status === 429 && item.tries < 5) { item.tries++; item.state = "queued"; item.xhr = null; running--; paint(item); setTimeout(pump, 1500); }
+      else if (xhr.status === 429 && item.tries < 5) { item.tries++; item.state = "queued"; item.xhr = null; running--; paint(item); setTimeout(pump, 600); }
       else if (xhr.status === 401) { lost(r.message); finish(item, "failed", r.message); }
       else { finish(item, "failed", r.message || ("Error " + xhr.status)); }
     };

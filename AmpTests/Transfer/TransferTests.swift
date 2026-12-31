@@ -480,4 +480,93 @@ final class FolderUploadSinkTests: XCTestCase {
         let staged = (try? FileManager.default.contentsOfDirectory(atPath: root.appending(path: "staging").path)) ?? []
         XCTAssertTrue(staged.isEmpty)
     }
+
+    func testCacheUpdatesImmediatelyAfterCommit() throws {
+        let music = root.appending(path: "music")
+        let sink = FolderUploadSink(folder: music, staging: root.appending(path: "staging"))
+        XCTAssertEqual(.accept(savedName: "song.mp3"), sink.check("song.mp3", 7))
+        guard case .opened(let upload) = try sink.open("song.mp3", 7) else { return XCTFail("not opened") }
+        try upload.write(Data("ID3test".utf8))
+        try upload.commit()
+        XCTAssertEqual(.duplicate, sink.check("song.mp3", 7))
+        XCTAssertEqual(.accept(savedName: "song (2).mp3"), sink.check("song.mp3", 9))
+    }
 }
+
+final class LiveTransferEventsTests: XCTestCase {
+    private final class Box<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [T] = []
+        func append(_ item: T) { lock.withLock { values.append(item) } }
+        func snapshot() -> [T] { lock.withLock { values } }
+    }
+
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appending(path: "music"), withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws { try? FileManager.default.removeItem(at: root) }
+
+    func testLiveConnectionBatchAndSavedURLEventsFireOnValidTraffic() async throws {
+        let music = root.appending(path: "music")
+        let sink = FolderUploadSink(folder: music, staging: root.appending(path: "staging"))
+        let session = TransferSession(duration: 600, now: 1)
+        let registry = TransferRegistry()
+        let host = "192.168.1.50:8770"
+
+        let connectedEvents = Box<Bool>()
+        let batchTotals = Box<Int>()
+        let savedURLs = Box<URL>()
+
+        let router = TransferRouter(
+            session: session,
+            hostPort: host,
+            sink: sink,
+            registry: registry,
+            limits: TransferLimits(maxFileBytes: 1_000_000),
+            events: TransferEvents(
+                onBrowserConnected: { connectedEvents.append($0) },
+                onBatchDeclared: { batchTotals.append($0) },
+                onFileSavedURL: { savedURLs.append($0) }
+            ),
+            clock: { 1 }
+        )
+
+        func makeReq(_ method: String, _ path: String, _ extra: [(String, String)] = []) -> HttpRequest {
+            let all = [("Host", host)] + extra
+            let head = "\(method) \(path) HTTP/1.1\r\n" + all.map { "\($0.0): \($0.1)\r\n" }.joined() + "\r\n"
+            return try! HttpParser.readHead(Data(head.utf8))
+        }
+
+        let pageResp = await router.handle(makeReq("GET", "/"), body: MemoryBody(Data()))
+        XCTAssertEqual(200, pageResp?.status)
+        XCTAssertEqual([false], connectedEvents.snapshot())
+
+        let apiHeaders: [(String, String)] = [
+            ("Origin", "http://\(host)"),
+            (TransferRouter.pageHeader, "1"),
+            (TransferRouter.tokenHeader, session.token)
+        ]
+
+        let pingResp = await router.handle(makeReq("POST", "/api/ping", apiHeaders), body: MemoryBody(Data()))
+        XCTAssertEqual(200, pingResp?.status)
+        XCTAssertEqual([false, true], connectedEvents.snapshot())
+
+        var audio = Data("ID3".utf8)
+        audio.append(Data(repeating: 0xAA, count: 600))
+        let uploadHeaders = apiHeaders + [
+            (TransferRouter.nameHeader, "track01.mp3"),
+            (TransferRouter.batchTotalHeader, "4"),
+            ("Content-Length", "\(audio.count)")
+        ]
+        let upResp = await router.handle(makeReq("POST", "/api/upload", uploadHeaders), body: MemoryBody(audio))
+        XCTAssertEqual(200, upResp?.status)
+        XCTAssertEqual([4], batchTotals.snapshot())
+        XCTAssertEqual(1, savedURLs.snapshot().count)
+        XCTAssertEqual("track01.mp3", savedURLs.snapshot().first?.lastPathComponent)
+    }
+}
+
