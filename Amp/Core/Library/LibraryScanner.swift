@@ -299,36 +299,29 @@ final class LibraryScanner: @unchecked Sendable {
         }
         let state = ParallelBox<(next: Int, results: [String?], error: Error?)>((0, [String?](repeating: nil, count: files.count), nil))
         let workers = min(files.count, 6)
-        let group = DispatchGroup()
-        let queue = DispatchQueue(label: "amp.scanner.fingerprint", qos: .userInitiated, attributes: .concurrent)
 
-        for _ in 0..<workers {
-            group.enter()
-            queue.async {
-                defer { group.leave() }
-                while true {
+        DispatchQueue.concurrentPerform(iterations: workers) { _ in
+            while true {
+                state.lock.lock()
+                let failed = state.value.error != nil
+                let idx = state.value.next
+                state.value.next += 1
+                state.lock.unlock()
+                guard !failed, idx < files.count else { return }
+                let file = files[idx]
+                do {
+                    let fp = try Self.fingerprint(file.url, size: file.size)
                     state.lock.lock()
-                    let failed = state.value.error != nil
-                    let idx = state.value.next
-                    state.value.next += 1
+                    state.value.results[idx] = fp
                     state.lock.unlock()
-                    guard !failed, idx < files.count else { return }
-                    let file = files[idx]
-                    do {
-                        let fp = try Self.fingerprint(file.url, size: file.size)
-                        state.lock.lock()
-                        state.value.results[idx] = fp
-                        state.lock.unlock()
-                    } catch {
-                        state.lock.lock()
-                        if state.value.error == nil { state.value.error = error }
-                        state.lock.unlock()
-                        return
-                    }
+                } catch {
+                    state.lock.lock()
+                    if state.value.error == nil { state.value.error = error }
+                    state.lock.unlock()
+                    return
                 }
             }
         }
-        group.wait()
         if let err = state.value.error { throw err }
         var map: [String: String] = [:]
         map.reserveCapacity(files.count)
@@ -354,32 +347,25 @@ final class LibraryScanner: @unchecked Sendable {
         }
         let workers = min(jobs.count, 6)
         let state = ParallelBox<(next: Int, completed: Int, slots: [(Int, ScannedSong)?])>((0, 0, [(Int, ScannedSong)?](repeating: nil, count: jobs.count)))
-        let group = DispatchGroup()
-        let queue = DispatchQueue(label: "amp.scanner.read", qos: .userInitiated, attributes: .concurrent)
 
-        for _ in 0..<workers {
-            group.enter()
-            queue.async {
-                defer { group.leave() }
-                while true {
-                    state.lock.lock()
-                    let idx = state.value.next
-                    state.value.next += 1
-                    state.lock.unlock()
-                    guard idx < jobs.count else { return }
-                    let job = jobs[idx]
-                    var parsed = Self.read(job.file, id: job.id)
-                    parsed.song.isFavorite = job.favorite
-                    state.lock.lock()
-                    state.value.slots[idx] = (job.index, parsed)
-                    state.value.completed += 1
-                    let snapshotCount = state.value.completed
-                    state.lock.unlock()
-                    onStep(snapshotCount, parsed.song.title)
-                }
+        DispatchQueue.concurrentPerform(iterations: workers) { _ in
+            while true {
+                state.lock.lock()
+                let idx = state.value.next
+                state.value.next += 1
+                state.lock.unlock()
+                guard idx < jobs.count else { return }
+                let job = jobs[idx]
+                var parsed = Self.read(job.file, id: job.id)
+                parsed.song.isFavorite = job.favorite
+                state.lock.lock()
+                state.value.slots[idx] = (job.index, parsed)
+                state.value.completed += 1
+                let snapshotCount = state.value.completed
+                state.lock.unlock()
+                onStep(snapshotCount, parsed.song.title)
             }
         }
-        group.wait()
         return state.value.slots.compactMap { $0 }
     }
 
