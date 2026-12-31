@@ -2,27 +2,32 @@ import Darwin
 import Foundation
 
 /// Watches the app's music folder (and its subdirectories) via kernel VNODE events so files added
-/// through the Files app, AirDrop, Finder, or other apps appear automatically without pull-to-refresh.
+/// through USB (e.g. TUPAQ), Files, AirDrop, or Finder appear immediately without pull-to-refresh.
 final class MusicFolderWatcher: @unchecked Sendable {
-    private static let maxWatchedDirectories = 128
-    private static let debounceInterval: DispatchTimeInterval = .milliseconds(120)
-    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(800)
+    private static let maxWatchedDirectories = 512
+    private static let debounceInterval: DispatchTimeInterval = .milliseconds(75)
+    private static let settleFollowUpInterval: DispatchTimeInterval = .milliseconds(450)
     private static let maxSettleChecks = 3
 
     private let folder: URL
-    private let onChange: @Sendable () -> Void
+    private let onDirectoriesChanged: @Sendable ([URL]) -> Void
     private let queue = DispatchQueue(label: "amp.music.folder.watcher", qos: .utility)
 
     private var sources: [String: DispatchSourceFileSystemObject] = [:]
+    private var dirtyDirectories: Set<String> = []
     private var debounceWork: DispatchWorkItem?
     private var settleWork: DispatchWorkItem?
     private var settleRetriesRemaining = 0
     private var lastRecentFileSnapshot: [String: (size: Int, modified: Date)] = [:]
     private var isRunning = false
 
-    init(folder: URL = LibraryPaths.musicFolder, onChange: @escaping @Sendable () -> Void) {
+    convenience init(folder: URL = LibraryPaths.musicFolder, onChange: @escaping @Sendable () -> Void) {
+        self.init(folder: folder) { _ in onChange() }
+    }
+
+    init(folder: URL = LibraryPaths.musicFolder, onDirectoriesChanged: @escaping @Sendable ([URL]) -> Void) {
         self.folder = folder
-        self.onChange = onChange
+        self.onDirectoriesChanged = onDirectoriesChanged
     }
 
     deinit {
@@ -33,7 +38,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
         queue.async { [weak self] in
             guard let self, !self.isRunning else { return }
             self.isRunning = true
-            self.refreshWatchedDirectoriesLocked()
+            _ = self.refreshWatchedDirectoriesLocked()
         }
     }
 
@@ -45,6 +50,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
             self.debounceWork = nil
             self.settleWork?.cancel()
             self.settleWork = nil
+            self.dirtyDirectories.removeAll()
             self.settleRetriesRemaining = 0
             self.lastRecentFileSnapshot.removeAll()
             for source in self.sources.values {
@@ -54,8 +60,9 @@ final class MusicFolderWatcher: @unchecked Sendable {
         }
     }
 
-    private func refreshWatchedDirectoriesLocked() {
-        guard isRunning else { return }
+    @discardableResult
+    private func refreshWatchedDirectoriesLocked() -> [String] {
+        guard isRunning else { return [] }
         let directories = collectDirectories()
         let desired = Set(directories)
 
@@ -64,6 +71,7 @@ final class MusicFolderWatcher: @unchecked Sendable {
             sources.removeValue(forKey: path)
         }
 
+        var newlyAdded: [String] = []
         for path in directories where sources[path] == nil {
             let fd = open(path, O_EVTONLY)
             guard fd >= 0 else { continue }
@@ -73,65 +81,88 @@ final class MusicFolderWatcher: @unchecked Sendable {
                 queue: queue
             )
             source.setEventHandler { [weak self] in
-                self?.scheduleChangeLocked()
+                self?.scheduleChangeLocked(directoryPath: path)
             }
             source.setCancelHandler {
                 close(fd)
             }
             sources[path] = source
             source.resume()
+            newlyAdded.append(path)
         }
+        return newlyAdded
     }
 
-    private func scheduleChangeLocked() {
+    private func scheduleChangeLocked(directoryPath: String) {
         guard isRunning else { return }
+        dirtyDirectories.insert(directoryPath)
         // Immediately attach watchers to any newly created album/artist subdirectories before files land inside them.
-        refreshWatchedDirectoriesLocked()
+        let addedDirectories = refreshWatchedDirectoriesLocked()
+        for added in addedDirectories {
+            dirtyDirectories.insert(added)
+        }
         settleRetriesRemaining = Self.maxSettleChecks
         lastRecentFileSnapshot.removeAll()
         debounceWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
-            self.refreshWatchedDirectoriesLocked()
-            self.onChange()
-            self.scheduleSettleCheckIfNeededLocked()
+            let addedOnFire = self.refreshWatchedDirectoriesLocked()
+            for added in addedOnFire {
+                self.dirtyDirectories.insert(added)
+            }
+            let urls = self.drainDirtyDirectoryURLsLocked()
+            self.onDirectoriesChanged(urls)
+            self.scheduleSettleCheckIfNeededLocked(candidates: urls)
         }
         debounceWork = work
         queue.asyncAfter(deadline: .now() + Self.debounceInterval, execute: work)
     }
 
-    /// If a large file (e.g. FLAC/ALAC via USB/Finder, Files, or AirDrop) was still being written when the
-    /// directory event fired, run lightweight follow-up scans only while sizes/timestamps are still changing.
-    private func scheduleSettleCheckIfNeededLocked() {
+    private func drainDirtyDirectoryURLsLocked() -> [URL] {
+        let sorted = dirtyDirectories.sorted()
+        dirtyDirectories.removeAll()
+        if sorted.isEmpty { return [folder] }
+        return sorted.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
+
+    /// If a large file (e.g. FLAC/ALAC via USB/Files/AirDrop) was still being written when the
+    /// directory event fired, run lightweight follow-up checks only while sizes/timestamps change.
+    private func scheduleSettleCheckIfNeededLocked(candidates: [URL]) {
         settleWork?.cancel()
-        guard settleRetriesRemaining > 0, hasActivelyChangingFileLocked() else { return }
+        guard settleRetriesRemaining > 0, !candidates.isEmpty, hasActivelyChangingFileLocked(in: candidates) else { return }
         settleRetriesRemaining -= 1
         let followUp = DispatchWorkItem { [weak self] in
             guard let self, self.isRunning else { return }
-            self.refreshWatchedDirectoriesLocked()
-            self.onChange()
-            self.scheduleSettleCheckIfNeededLocked()
+            let added = self.refreshWatchedDirectoriesLocked()
+            var urls = candidates
+            for path in added {
+                urls.append(URL(fileURLWithPath: path, isDirectory: true))
+            }
+            self.onDirectoriesChanged(urls)
+            self.scheduleSettleCheckIfNeededLocked(candidates: urls)
         }
         settleWork = followUp
         queue.asyncAfter(deadline: .now() + Self.settleFollowUpInterval, execute: followUp)
     }
 
-    private func hasActivelyChangingFileLocked() -> Bool {
+    private func hasActivelyChangingFileLocked(in directories: [URL]) -> Bool {
         let cutoff = Date().addingTimeInterval(-2.0)
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
-        guard let enumerator = FileManager.default.enumerator(
-            at: folder,
-            includingPropertiesForKeys: keys,
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return false }
         var snapshot: [String: (size: Int, modified: Date)] = [:]
         var hasZeroByte = false
-        for case let url as URL in enumerator where LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()) {
-            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
-            let size = values.fileSize ?? 0
-            if size == 0 { hasZeroByte = true }
-            if let modified = values.contentModificationDate, modified > cutoff {
-                snapshot[url.path] = (size, modified)
+        for dir in directories {
+            guard let children = try? FileManager.default.contentsOfDirectory(
+                at: dir,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for url in children where LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()) {
+                guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+                let size = values.fileSize ?? 0
+                if size == 0 { hasZeroByte = true }
+                if let modified = values.contentModificationDate, modified > cutoff {
+                    snapshot[url.path] = (size, modified)
+                }
             }
         }
         let changed = snapshot.contains { path, info in

@@ -65,6 +65,9 @@ final class LibraryStore {
     @ObservationIgnored private var pendingNeedsCatalog = false
     @ObservationIgnored private var reloadGeneration: UInt64 = 0
     @ObservationIgnored private var lastAppliedCatalogGeneration: UInt64 = 0
+    @ObservationIgnored private var externalSyncTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingExternalDirectories: Set<URL> = []
+    @ObservationIgnored private var needsFullExternalDiff = false
     @ObservationIgnored private var importNoticeDismissTask: Task<Void, Never>?
     @ObservationIgnored private let spotlight = SpotlightIndexer()
     @ObservationIgnored private var didSyncSpotlightOnce = false
@@ -100,12 +103,12 @@ final class LibraryStore {
         entityGridCache["\(category.rawValue)|\(sortRaw)"] = cached
     }
 
-    /// Starts kernel-level folder monitoring so files added via Files, AirDrop, or Finder appear live.
+    /// Starts kernel-level folder monitoring so files added via USB (TUPAQ), Files, AirDrop, or Finder appear live.
     func startWatchingMusicFolder() {
         if folderWatcher == nil {
-            folderWatcher = MusicFolderWatcher { [weak self] in
+            folderWatcher = MusicFolderWatcher { [weak self] directories in
                 Task { @MainActor [weak self] in
-                    self?.scan()
+                    self?.syncExternalChanges(in: directories)
                 }
             }
         }
@@ -731,6 +734,218 @@ final class LibraryStore {
         }
         scan()
         return TransferImportSummary(addedSongs: urls.count, coverURLs: [], highlightTitle: nil, highlightSubtitle: nil)
+    }
+
+    private struct ExternalFileMeta: Sendable {
+        let size: Int64
+        let modified: Int64
+    }
+
+    private struct ExternalDiffResult: Sendable {
+        let changedURLs: [URL]
+        let hasRemoval: Bool
+    }
+
+    /// Incrementally indexes files added externally (USB via TUPAQ, Files app, AirDrop)
+    /// without re-scanning untouched songs, warming artwork so Home & Library update live.
+    func syncExternalChanges(in directories: [URL]? = nil) {
+        if let directories, !directories.isEmpty {
+            pendingExternalDirectories.formUnion(directories)
+        } else {
+            needsFullExternalDiff = true
+        }
+        guard externalSyncTask == nil else { return }
+        externalSyncTask = Task { [weak self] in
+            await self?.runExternalSyncLoop()
+        }
+    }
+
+    private func runExternalSyncLoop() async {
+        defer { externalSyncTask = nil }
+        while true {
+            if scanProgress != nil {
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                continue
+            }
+            let useFullDiff = needsFullExternalDiff || songs.isEmpty
+            let scopedDirs = useFullDiff ? nil : Array(pendingExternalDirectories)
+            needsFullExternalDiff = false
+            pendingExternalDirectories.removeAll()
+
+            if songs.isEmpty {
+                scan()
+                if !needsFullExternalDiff && pendingExternalDirectories.isEmpty { return }
+                continue
+            }
+
+            let existingByPath: [String: ExternalFileMeta] = Dictionary(
+                songs.map { ($0.path, ExternalFileMeta(size: $0.fileSize, modified: $0.dateModified)) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let database = self.database
+            let folder = LibraryPaths.musicFolder
+
+            let diff = await Task.detached(priority: .userInitiated) {
+                Self.detectExternalFolderChanges(in: scopedDirs, rootFolder: folder, existingByPath: existingByPath)
+            }.value
+
+            if diff.hasRemoval {
+                scan()
+            } else if !diff.changedURLs.isEmpty {
+                let changedURLs = diff.changedURLs
+                let applied: (CatalogSnapshot, StatsSnapshot, UInt64)? = await Task.detached(priority: .userInitiated) {
+                    let scanner = LibraryScanner(database: database, folder: folder)
+                    guard let write = try? scanner.importAudioFiles(changedURLs) else { return nil }
+                    let gen = database.db.changeGeneration
+                    guard let catalog = try? Self.readCatalog(from: database),
+                          let stats = try? Self.readStats(from: database, albums: catalog.albums, songs: catalog.songs) else {
+                        return nil
+                    }
+                    let coverURLs = Array(write.importedAlbumIDs.prefix(6)).compactMap { catalog.albumCoverSong[$0]?.url }
+                    if !coverURLs.isEmpty {
+                        await withTaskGroup(of: Void.self) { group in
+                            for coverURL in coverURLs {
+                                group.addTask { _ = await ArtworkLoader.shared.image(for: coverURL, maxPixels: 640) }
+                                group.addTask { _ = await ArtworkLoader.shared.image(for: coverURL, maxPixels: 320) }
+                            }
+                        }
+                    }
+                    return (catalog, stats, gen)
+                }.value
+
+                if let (catalog, stats, gen) = applied {
+                    pendingReload?.cancel()
+                    pendingReload = nil
+                    pendingNeedsCatalog = false
+                    reloadGeneration &+= 1
+                    lastAppliedCatalogGeneration = gen
+                    apply(catalog: catalog, stats: stats)
+                    warmAllSongsCachesInBackground(catalog: catalog, stats: stats)
+                } else {
+                    scan()
+                }
+            }
+
+            if !needsFullExternalDiff && pendingExternalDirectories.isEmpty {
+                return
+            }
+        }
+    }
+
+    private nonisolated static func detectExternalFolderChanges(
+        in directories: [URL]?,
+        rootFolder: URL,
+        existingByPath: [String: ExternalFileMeta]
+    ) -> ExternalDiffResult {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+        guard let directories, !directories.isEmpty else {
+            guard let diskFiles = try? LibraryScanner.audioFiles(in: rootFolder) else {
+                return ExternalDiffResult(changedURLs: [], hasRemoval: false)
+            }
+            var diskPaths = Set<String>()
+            diskPaths.reserveCapacity(diskFiles.count)
+            var changedURLs: [URL] = []
+            for file in diskFiles {
+                diskPaths.insert(file.path)
+                guard file.size > 0 else { continue }
+                if let known = existingByPath[file.path] {
+                    if known.size != file.size || known.modified != file.modified {
+                        changedURLs.append(file.url)
+                    }
+                } else {
+                    changedURLs.append(file.url)
+                }
+            }
+            let hasRemoval = existingByPath.keys.contains { !diskPaths.contains($0) }
+            return ExternalDiffResult(changedURLs: changedURLs, hasRemoval: hasRemoval)
+        }
+
+        let resolvedRoot = rootFolder.standardizedFileURL.resolvingSymlinksInPath().path
+        var changedByPath: [String: URL] = [:]
+        var hasRemoval = false
+
+        for dir in directories {
+            let resolvedDir = dir.standardizedFileURL.resolvingSymlinksInPath().path
+            if resolvedDir == resolvedRoot {
+                guard let children = try? FileManager.default.contentsOfDirectory(
+                    at: dir,
+                    includingPropertiesForKeys: keys,
+                    options: [.skipsHiddenFiles]
+                ) else {
+                    hasRemoval = true
+                    continue
+                }
+                var directDiskPaths = Set<String>()
+                for url in children {
+                    guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                          values.isSymbolicLink != true,
+                          values.isRegularFile == true,
+                          LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()),
+                          let size = values.fileSize,
+                          let modified = values.contentModificationDate,
+                          let rel = LibraryScanner.relativePath(of: url, in: rootFolder) else { continue }
+                    directDiskPaths.insert(rel)
+                    let modifiedMs = Int64(modified.timeIntervalSince1970 * 1000)
+                    let fileSize = Int64(size)
+                    guard fileSize > 0 else { continue }
+                    if let known = existingByPath[rel] {
+                        if known.size != fileSize || known.modified != modifiedMs {
+                            changedByPath[rel] = url
+                        }
+                    } else {
+                        changedByPath[rel] = url
+                    }
+                }
+                if existingByPath.keys.contains(where: { !$0.contains("/") && !directDiskPaths.contains($0) }) {
+                    hasRemoval = true
+                }
+            } else if resolvedDir.hasPrefix(resolvedRoot + "/") {
+                let relDir = String(resolvedDir.dropFirst(resolvedRoot.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                var existsIsDir: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: resolvedDir, isDirectory: &existsIsDir), existsIsDir.boolValue else {
+                    if existingByPath.keys.contains(where: { $0 == relDir || $0.hasPrefix(relDir + "/") }) {
+                        hasRemoval = true
+                    }
+                    continue
+                }
+                guard let enumerator = FileManager.default.enumerator(
+                    at: dir,
+                    includingPropertiesForKeys: keys,
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                ) else { continue }
+                var subtreeDiskPaths = Set<String>()
+                for case let url as URL in enumerator {
+                    guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+                    if values.isSymbolicLink == true {
+                        enumerator.skipDescendants()
+                        continue
+                    }
+                    guard values.isRegularFile == true,
+                          LibraryScanner.audioExtensions.contains(url.pathExtension.lowercased()),
+                          let size = values.fileSize,
+                          let modified = values.contentModificationDate,
+                          let rel = LibraryScanner.relativePath(of: url, in: rootFolder) else { continue }
+                    subtreeDiskPaths.insert(rel)
+                    let modifiedMs = Int64(modified.timeIntervalSince1970 * 1000)
+                    let fileSize = Int64(size)
+                    guard fileSize > 0 else { continue }
+                    if let known = existingByPath[rel] {
+                        if known.size != fileSize || known.modified != modifiedMs {
+                            changedByPath[rel] = url
+                        }
+                    } else {
+                        changedByPath[rel] = url
+                    }
+                }
+                if existingByPath.keys.contains(where: { ($0 == relDir || $0.hasPrefix(relDir + "/")) && !subtreeDiskPaths.contains($0) }) {
+                    hasRemoval = true
+                }
+            }
+        }
+
+        let sortedURLs = changedByPath.keys.sorted().compactMap { changedByPath[$0] }
+        return ExternalDiffResult(changedURLs: sortedURLs, hasRemoval: hasRemoval)
     }
 
     func report(_ message: String) {

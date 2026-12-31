@@ -42,7 +42,7 @@ struct RootView: View {
         routedContent
         .onAppear {
             library.startWatchingMusicFolder()
-            library.scan()
+            library.syncExternalChanges()
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -61,7 +61,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { oldPhase, phase in
             if phase == .active, oldPhase == .background {
                 library.startWatchingMusicFolder()
-                library.scan()
+                library.syncExternalChanges()
             }
             if phase == .background {
                 library.stopWatchingMusicFolder()
