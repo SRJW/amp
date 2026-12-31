@@ -57,37 +57,79 @@ enum PlayerBackdropPalette {
         )
     }
 
-    /// Rich saturated backdrop stops anchored to the cover's lower edge so full-bleed album artwork
-    /// dissolves invisibly into the page without turning grey or washed out.
-    static func albumStops(for color: Color) -> Stops {
+    /// Appearance-aware backdrop stops derived from album artwork:
+    /// - Dark: deep rich tones so white typography and vibrant track highlights pop cleanly.
+    /// - Light: luminous soft pastel tones matching the artwork hue with crisp dark ink.
+    static func albumStops(for color: Color, scheme: ColorScheme = .dark) -> Stops {
         var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        let isLight = scheme == .light
         guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else {
+            if isLight {
+                return Stops(
+                    top: Color(red: 0.92, green: 0.93, blue: 0.95),
+                    mid: Color(red: 0.94, green: 0.95, blue: 0.97),
+                    bottom: Color(red: 0.97, green: 0.97, blue: 0.98)
+                )
+            }
             return Stops(
-                top: Color(red: 0.14, green: 0.16, blue: 0.22),
-                mid: Color(red: 0.10, green: 0.12, blue: 0.18),
-                bottom: Color(red: 0.06, green: 0.07, blue: 0.12)
+                top: Color(red: 0.12, green: 0.14, blue: 0.20),
+                mid: Color(red: 0.09, green: 0.11, blue: 0.16),
+                bottom: Color(red: 0.06, green: 0.07, blue: 0.11)
             )
         }
         if saturation < 0.09 {
-            let topB = min(max(brightness * 0.72, 0.18), 0.26)
+            if isLight {
+                return Stops(
+                    top: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: 0.92, alpha: 1)),
+                    mid: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: 0.95, alpha: 1)),
+                    bottom: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: 0.97, alpha: 1))
+                )
+            }
+            let topB = min(max(brightness * 0.42, 0.12), 0.17)
             return Stops(
                 top: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB, alpha: 1)),
-                mid: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.72, alpha: 1)),
-                bottom: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.48, alpha: 1))
+                mid: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.76, alpha: 1)),
+                bottom: Color(uiColor: UIColor(hue: hue, saturation: 0, brightness: topB * 0.54, alpha: 1))
             )
         }
-        let topSat = min(max(saturation * 1.15, 0.56), 0.92)
-        let midSat = min(max(saturation * 1.10, 0.52), 0.88)
-        let botSat = min(max(saturation * 1.02, 0.46), 0.82)
-        let topBright = min(max(brightness * 0.92, 0.30), 0.46)
-        let midBright = min(max(topBright * 0.78, 0.22), 0.36)
-        let botBright = min(max(topBright * 0.54, 0.14), 0.24)
-        let hueDrift: CGFloat = (hue < 0.12 || hue > 0.88) ? -0.02 : 0.018
+        let hueDrift: CGFloat = (hue < 0.12 || hue > 0.88) ? -0.015 : 0.015
+        if isLight {
+            let chromaScale = min(max((saturation - 0.09) / 0.24, 0.35), 1.0)
+            let topSat = min(max(saturation * 0.56, 0.16), 0.34) * chromaScale
+            let midSat = topSat * 0.80
+            let botSat = topSat * 0.62
+            return Stops(
+                top: Color(uiColor: UIColor(hue: wrapped(hue), saturation: topSat, brightness: 0.88, alpha: 1)),
+                mid: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift * 0.5), saturation: midSat, brightness: 0.92, alpha: 1)),
+                bottom: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift), saturation: botSat, brightness: 0.955, alpha: 1))
+            )
+        }
+        let chromaScale = min(max((saturation - 0.09) / 0.20, 0.35), 1.0)
+        let topSat = min(max(saturation * 0.95, 0.38 * chromaScale), 0.84)
+        let midSat = topSat * 0.94
+        let botSat = topSat * 0.88
+        let topBright = min(max(brightness * 0.54, 0.16), 0.27)
+        let midBright = topBright * 0.78
+        let botBright = topBright * 0.58
         return Stops(
             top: Color(uiColor: UIColor(hue: wrapped(hue), saturation: topSat, brightness: topBright, alpha: 1)),
             mid: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift * 0.5), saturation: midSat, brightness: midBright, alpha: 1)),
             bottom: Color(uiColor: UIColor(hue: wrapped(hue + hueDrift), saturation: botSat, brightness: botBright, alpha: 1))
         )
+    }
+
+    /// High-contrast artwork accent used to highlight the currently playing track inside album pages.
+    static func albumHighlightInk(for color: Color, scheme: ColorScheme) -> Color {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        let isLight = scheme == .light
+        guard UIColor(color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha),
+              saturation >= 0.09 else {
+            return isLight ? Color(red: 0.08, green: 0.08, blue: 0.10) : .white
+        }
+        if isLight {
+            return Color(uiColor: UIColor(hue: hue, saturation: min(max(saturation * 0.96, 0.68), 0.92), brightness: 0.44, alpha: 1))
+        }
+        return Color(uiColor: UIColor(hue: hue, saturation: min(max(saturation * 0.78, 0.45), 0.68), brightness: 0.96, alpha: 1))
     }
 
     /// Keep a single artwork-derived hue dark enough for the player's white text.

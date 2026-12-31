@@ -239,7 +239,7 @@ struct LibraryOverviewView: View {
                 }
 
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { router.showsImporter = true } label: {
+                    Button { router.showsAddMusic = true } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .semibold))
                     }

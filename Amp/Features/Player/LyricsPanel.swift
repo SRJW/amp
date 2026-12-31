@@ -388,13 +388,14 @@ private struct LyricsPanelContent: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(line.isEmpty ? " " : line)
                             .font(compact ? .headline : (immersive ? .system(size: 24, weight: .bold) : .title3.weight(.semibold)))
-                            .foregroundStyle(immersive ? Color.white.opacity(0.92) : palette.onSurface)
+                            .foregroundStyle(immersive ? Color.white.opacity(0.94) : palette.onSurface)
                         if let translated = translations[index], !line.isEmpty {
                             Text(translated)
                                 .font(compact ? .subheadline : (immersive ? .system(size: 16, weight: .medium) : .callout.weight(.medium)))
-                                .foregroundStyle(immersive ? palette.primary.opacity(0.88) : palette.primary.opacity(0.9))
+                                .foregroundStyle(immersive ? Color.white.opacity(0.80) : palette.primary.opacity(0.9))
                         }
                     }
+                    .shadow(color: immersive ? .black.opacity(0.38) : .clear, radius: 6, y: 1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -671,10 +672,10 @@ struct SyncedLyricsView: View {
             styled = immersive ? immersiveLineSweep(text, index: index, position: position) : base.foregroundColor(palette.onSurface)
         } else if immersive {
             let opacity: Double
-            if index == current - 1 { opacity = 0.28 }
-            else if index == current + 1 { opacity = 0.44 }
-            else if distance == 2 { opacity = 0.28 }
-            else { opacity = 0.18 }
+            if index == current - 1 { opacity = 0.50 }
+            else if index == current + 1 { opacity = 0.66 }
+            else if distance == 2 { opacity = 0.48 }
+            else { opacity = 0.36 }
             styled = base.foregroundColor(Color.white.opacity(opacity))
         } else {
             let fade = compact ? 1 : max(1 - Double(distance) * 0.15, 0.45)
@@ -682,17 +683,17 @@ struct SyncedLyricsView: View {
         }
         let translationColor: Color = {
             if immersive {
-                if isCurrent { return palette.primary.opacity(0.95) }
-                let opacity: Double = index == current - 1 ? 0.24 : (index == current + 1 ? 0.36 : (distance == 2 ? 0.24 : 0.16))
+                if isCurrent { return Color.white.opacity(0.86) }
+                let opacity: Double = index == current - 1 ? 0.44 : (index == current + 1 ? 0.58 : (distance == 2 ? 0.40 : 0.30))
                 return Color.white.opacity(opacity)
             }
             return isCurrent ? palette.primary : palette.onSurfaceVariant.opacity(compact ? 0.8 : max(0.85 - Double(distance) * 0.14, 0.35))
         }()
         let lineBlur: CGFloat = {
             guard immersive, !isCurrent, !reduceMotion, budget.allowsDecorativeMotion else { return 0 }
-            if distance == 1 { return 0.4 }
-            if distance == 2 { return 1.0 }
-            return 1.8
+            if distance == 1 { return 0.25 }
+            if distance == 2 { return 0.7 }
+            return 1.2
         }()
         return VStack(alignment: .leading, spacing: compact ? 2 : 5) {
             styled
@@ -706,6 +707,7 @@ struct SyncedLyricsView: View {
                     .lineSpacing(immersive ? 1 : 0)
             }
         }
+        .shadow(color: immersive ? .black.opacity(0.42) : .clear, radius: 6, y: 1)
         .blur(radius: lineBlur)
         .scaleEffect(isCurrent || compact || immersive ? 1 : 0.96, anchor: .leading)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: isCurrent)

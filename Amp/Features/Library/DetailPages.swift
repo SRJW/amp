@@ -94,14 +94,17 @@ struct AlbumDetailView: View {
         let origin = CollectionRef.album(albumId)
         let coverURL = library.albumCoverSong[albumId]?.url
         let source = ArtworkPaletteSource.track(coverURL)
-        let sampled = artworkPalette.palette(for: source).forScheme(.dark)
-        let stops = PlayerBackdropPalette.albumStops(for: Color(argb: sampled.bottomEdgeColor))
+        let isLight = themeScheme == .light
+        let heroInk: Color = isLight ? Color(red: 0.07, green: 0.07, blue: 0.09) : .white
+        let sampled = artworkPalette.palette(for: source).forScheme(themeScheme)
+        let stops = PlayerBackdropPalette.albumStops(for: resolvedAlbumBackdropColor(sampled), scheme: themeScheme)
 
         PlayerSongReveal(destination: .album(albumId), songs: songs) {
             GeometryReader { geo in
                 let width = geo.size.width
-                let topBarOffset = max(geo.safeAreaInsets.top, 20) + 54
-                let coverSide = max(width - 52, 200)
+                let realSafeTop = max(geo.safeAreaInsets.top, windowTopSafeAreaInset())
+                let topBarOffset = realSafeTop + 56
+                let coverSide = min(max(width - 60, 200), 350)
                 let metaTopSpacer = topBarOffset + coverSide + 18
                 ScrollView {
                     if let album = library.album(albumId) {
@@ -126,6 +129,8 @@ struct AlbumDetailView: View {
                                     canPlay: !songs.isEmpty,
                                     isFavorite: settings.isAlbumFavorite(albumId),
                                     playInk: stops.top,
+                                    heroInk: heroInk,
+                                    isLight: isLight,
                                     onPlay: { actions.playInOrder(songs, origin: origin) },
                                     onShuffle: { actions.playShuffled(songs, origin: origin) },
                                     onToggleFavorite: { settings.toggleFavoriteAlbum(albumId) },
@@ -145,13 +150,15 @@ struct AlbumDetailView: View {
                                     selection: selecting ? $selected : nil
                                 )
 
-                                AlbumFooterSummary(album: album, songs: songs)
+                                AlbumFooterSummary(album: album, songs: songs, heroInk: heroInk, isLight: isLight)
 
                                 if !moreAlbums.isEmpty && !album.artist.isBlank {
                                     AlbumMoreByArtistShelf(
                                         artistName: album.artist,
                                         artistId: album.artistId,
-                                        albums: moreAlbums
+                                        albums: moreAlbums,
+                                        heroInk: heroInk,
+                                        isLight: isLight
                                     )
                                 }
 
@@ -180,14 +187,14 @@ struct AlbumDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.ultraThinMaterial)
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.white.opacity(0.16)).frame(height: 0.5)
+                    Rectangle().fill(heroInk.opacity(0.14)).frame(height: 0.5)
                 }
             }
         }
         .tracksLibraryScrolling()
         .ignoresSafeArea(.container, edges: .top)
         .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .toolbarColorScheme(themeScheme, for: .navigationBar)
         .modifier(CollectionTopEdgeEffect())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -197,7 +204,7 @@ struct AlbumDetailView: View {
                         selecting = false
                         selected.removeAll()
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(heroInk)
                 }
             } else {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -231,15 +238,15 @@ struct AlbumDetailView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis")
-                            .foregroundStyle(.white)
+                            .foregroundStyle(heroInk)
                     }
                     .buttonBorderShape(.circle)
-                    .tint(.white)
+                    .tint(heroInk)
                     .accessibilityLabel("Album options")
                 }
             }
         }
-        .tint(.white)
+        .tint(heroInk)
         .confirmationDialog(
             L("Delete album from device?"),
             isPresented: $pendingAlbumDeletion,
@@ -275,7 +282,30 @@ struct AlbumDetailView: View {
             artworkPalette.set(palette, for: .track(coverURL), revision: revision)
         }
         .background { AlbumPageBackground(stops: stops) }
-        .collectionArtworkTheme(source, alwaysFollowArtwork: true, forcedScheme: .dark)
+        .collectionArtworkTheme(source, alwaysFollowArtwork: true)
+    }
+
+    private func resolvedAlbumBackdropColor(_ sampled: LyricsPalette) -> Color {
+        let edgeColor = UIColor(Color(argb: sampled.bottomEdgeColor))
+        var h: CGFloat = 0, edgeSat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if edgeColor.getHue(&h, saturation: &edgeSat, brightness: &b, alpha: &a), edgeSat >= 0.18 {
+            return Color(argb: sampled.bottomEdgeColor)
+        }
+        let dominantColor = UIColor(Color(argb: sampled.artworkDominant))
+        var domSat: CGFloat = 0
+        if dominantColor.getHue(&h, saturation: &domSat, brightness: &b, alpha: &a), domSat >= 0.16 {
+            return Color(argb: sampled.artworkDominant)
+        }
+        return Color(argb: sampled.bottomEdgeColor)
+    }
+
+    private func windowTopSafeAreaInset() -> CGFloat {
+        let top = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .safeAreaInsets.top ?? 0
+        return max(top, 47)
     }
 }
 
@@ -287,10 +317,12 @@ private struct AlbumScrollArtwork: View {
     let width: CGFloat
     let topOffset: CGFloat
     let coverSide: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let totalHeight = topOffset + coverSide + 36
+        let isLight = colorScheme == .light
         GeometryReader { geo in
             let offset = geo.frame(in: .named(Self.coordinateSpace)).minY
             let pull = reduceMotion ? 0 : max(offset, 0)
@@ -300,7 +332,7 @@ private struct AlbumScrollArtwork: View {
                 AlbumArtworkView(albumId: albumId, maxPixels: 600)
                     .frame(width: width, height: totalHeight)
                     .blur(radius: 44)
-                    .opacity(0.62)
+                    .opacity(isLight ? 0.34 : 0.56)
                     .mask(LinearGradient(stops: [
                         .init(color: .white, location: 0.0),
                         .init(color: .white.opacity(0.75), location: 0.72),
@@ -310,7 +342,7 @@ private struct AlbumScrollArtwork: View {
                 AlbumArtworkView(albumId: albumId, maxPixels: 1200)
                     .frame(width: coverSide, height: coverSide)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.32), radius: 18, y: 10)
+                    .shadow(color: .black.opacity(isLight ? 0.16 : 0.32), radius: 18, y: 10)
                     .padding(.top, topOffset)
             }
             .frame(width: width, height: totalHeight, alignment: .top)
@@ -347,6 +379,8 @@ private struct AlbumHeroHeader: View {
     let canPlay: Bool
     let isFavorite: Bool
     let playInk: Color
+    let heroInk: Color
+    let isLight: Bool
     let onPlay: () -> Void
     let onShuffle: () -> Void
     let onToggleFavorite: () -> Void
@@ -365,36 +399,39 @@ private struct AlbumHeroHeader: View {
     }
 
     var body: some View {
+        let playCircleFill = isLight ? Color(red: 0.08, green: 0.08, blue: 0.10) : Color.white
+        let playIconInk = isLight ? Color.white : playInk
+
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(CollectionDisplayTitle.normalized(album.title))
                     .font(.system(size: 24, weight: .bold))
                     .tracking(-0.3)
-                    .foregroundStyle(.white)
+                    .foregroundStyle(heroInk)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2)
-                    .shadow(color: .black.opacity(0.24), radius: 10, y: 2)
+                    .shadow(color: isLight ? .clear : .black.opacity(0.22), radius: 10, y: 2)
                     .accessibilityIdentifier("collectionHeroTitle")
 
                 if let onOpenArtist, !album.artist.isBlank {
                     Button(action: onOpenArtist) {
                         Text(album.artist)
                             .font(.system(size: 19, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.88))
+                            .foregroundStyle(heroInk.opacity(isLight ? 0.82 : 0.88))
                             .lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 } else if !album.artist.isBlank {
                     Text(album.artist)
                         .font(.system(size: 19, weight: .regular))
-                        .foregroundStyle(.white.opacity(0.88))
+                        .foregroundStyle(heroInk.opacity(isLight ? 0.82 : 0.88))
                         .lineLimit(1)
                 }
 
                 if !metadataLine.isEmpty {
                     Text(metadataLine)
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.72))
+                        .foregroundStyle(heroInk.opacity(isLight ? 0.60 : 0.72))
                         .lineLimit(1)
                         .padding(.top, 2)
                 }
@@ -408,7 +445,7 @@ private struct AlbumHeroHeader: View {
                         isFavorite: isFavorite,
                         iconSize: 19,
                         hitSize: 48,
-                        ink: .white,
+                        ink: heroInk,
                         reduceMotion: reduceMotion,
                         addLabel: L("Favorite album"),
                         removeLabel: L("Remove album from favorites"),
@@ -422,7 +459,7 @@ private struct AlbumHeroHeader: View {
                     Button(action: onShuffle) {
                         Image(systemName: "shuffle")
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(heroInk)
                             .frame(width: 48, height: 48)
                             .contentShape(Circle())
                             .glassCircle(enabled: settings.glassEnabled, interactive: true)
@@ -433,11 +470,11 @@ private struct AlbumHeroHeader: View {
                     Button(action: onPlay) {
                         Image(systemName: "play.fill")
                             .font(.system(size: 21, weight: .bold))
-                            .foregroundStyle(playInk)
+                            .foregroundStyle(playIconInk)
                             .offset(x: 1.5)
                             .frame(width: 56, height: 56)
-                            .background(Circle().fill(Color.white))
-                            .shadow(color: .black.opacity(0.20), radius: 12, y: 5)
+                            .background(Circle().fill(playCircleFill))
+                            .shadow(color: .black.opacity(isLight ? 0.14 : 0.22), radius: 12, y: 5)
                             .contentShape(Circle())
                     }
                     .buttonStyle(FloatingControlPressStyle())
@@ -457,7 +494,8 @@ private struct AlbumHeroHeader: View {
 private struct AlbumFooterSummary: View {
     let album: Album
     let songs: [Song]
-    @Environment(\.palette) private var palette
+    let heroInk: Color
+    let isLight: Bool
 
     private var summaryLine: String {
         let totalMs = songs.reduce(Int64(0)) { $0 + $1.durationMs }
@@ -499,31 +537,27 @@ private struct AlbumFooterSummary: View {
 
     var body: some View {
         if !songs.isEmpty {
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(summaryLine)
-                        .font(.system(size: 13.5, weight: .regular))
-                        .foregroundStyle(Color.white.opacity(0.76))
-                    if let formatTag {
-                        Text(formatTag)
-                            .font(.system(size: 10, weight: .bold))
-                            .tracking(0.6)
-                            .foregroundStyle(Color.white.opacity(0.82))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color.white.opacity(0.14))
-                            )
-                    }
-                    if let yearLine {
-                        Text(yearLine)
-                            .font(.system(size: 12.5, weight: .regular))
-                            .foregroundStyle(Color.white.opacity(0.62))
-                    }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(summaryLine)
+                    .font(.system(size: 13.5, weight: .regular))
+                    .foregroundStyle(heroInk.opacity(isLight ? 0.66 : 0.76))
+                if let formatTag {
+                    Text(formatTag)
+                        .font(.system(size: 10, weight: .bold))
+                        .tracking(0.6)
+                        .foregroundStyle(heroInk.opacity(isLight ? 0.78 : 0.84))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(heroInk.opacity(isLight ? 0.08 : 0.14))
+                        )
                 }
-                Spacer(minLength: 8)
-                AlbumBarcodeView(album: album)
+                if let yearLine {
+                    Text(yearLine)
+                        .font(.system(size: 12.5, weight: .regular))
+                        .foregroundStyle(heroInk.opacity(isLight ? 0.56 : 0.64))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
@@ -533,64 +567,18 @@ private struct AlbumFooterSummary: View {
     }
 }
 
-private struct AlbumBarcodeView: View {
-    let album: Album
-
-    private var codeDigits: String {
-        var seed = UInt64(bitPattern: album.id &* 6364136223846793005) ^ UInt64(album.title.hashValue & 0xFFFF_FFFF)
-        var digits = "6"
-        for _ in 0..<11 {
-            seed = seed &* 2862933555777941757 &+ 3037000493
-            digits.append(String((seed >> 16) % 10))
-        }
-        return digits
-    }
-
-    private var formattedDigits: String {
-        let chars = Array(codeDigits)
-        guard chars.count == 12 else { return codeDigits }
-        return "\(chars[0])  \(String(chars[1...5]))  \(String(chars[6...10]))  \(chars[11])"
-    }
-
-    var body: some View {
-        let digits = codeDigits
-        VStack(spacing: 4) {
-            Canvas { context, size in
-                let bars = 38
-                let step = size.width / CGFloat(bars)
-                var hash = UInt64(bitPattern: album.id) ^ UInt64(digits.hashValue & 0xFFFF_FFFF)
-                for i in 0..<bars {
-                    hash = hash &* 1664525 &+ 1013904223
-                    let isGuard = (i == 0 || i == 2 || i == bars / 2 || i == bars / 2 + 2 || i == bars - 1 || i == bars - 3)
-                    let thickness: CGFloat = isGuard ? 1.6 : ((hash % 3 == 0) ? 2.2 : 1.1)
-                    let height = isGuard ? size.height : size.height * 0.86
-                    if isGuard || (hash & 1) == 0 {
-                        let rect = CGRect(x: CGFloat(i) * step, y: 0, width: min(thickness, step * 0.85), height: height)
-                        context.fill(Path(rect), with: .color(.white.opacity(0.68)))
-                    }
-                }
-            }
-            .frame(width: 112, height: 34)
-
-            Text(formattedDigits)
-                .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.64))
-                .lineLimit(1)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 private struct AlbumMoreByArtistShelf: View {
     let artistName: String
     let artistId: Int64
     let albums: [Album]
+    let heroInk: Color
+    let isLight: Bool
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Rectangle()
-                .fill(Color.white.opacity(0.14))
+                .fill(heroInk.opacity(isLight ? 0.10 : 0.14))
                 .frame(height: 0.5)
                 .padding(.horizontal, 20)
 
@@ -602,12 +590,12 @@ private struct AlbumMoreByArtistShelf: View {
                 HStack(spacing: 4) {
                     Text(L("More by %@", artistName))
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(heroInk)
                         .lineLimit(1)
                     if artistId != 0 {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.62))
+                            .foregroundStyle(heroInk.opacity(isLight ? 0.54 : 0.62))
                     }
                     Spacer(minLength: 0)
                 }
@@ -627,15 +615,15 @@ private struct AlbumMoreByArtistShelf: View {
                                 AlbumArtworkView(albumId: album.id, maxPixels: 340)
                                     .frame(width: 152, height: 152)
                                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .shadow(color: .black.opacity(0.24), radius: 8, y: 4)
+                                    .shadow(color: .black.opacity(isLight ? 0.14 : 0.24), radius: 8, y: 4)
                                 Text(CollectionDisplayTitle.normalized(album.title))
                                     .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(heroInk)
                                     .lineLimit(1)
                                 if (1900...2099).contains(album.year) {
                                     Text(String(album.year))
                                         .font(.system(size: 12.5))
-                                        .foregroundStyle(Color.white.opacity(0.66))
+                                        .foregroundStyle(heroInk.opacity(isLight ? 0.60 : 0.66))
                                         .lineLimit(1)
                                 }
                             }

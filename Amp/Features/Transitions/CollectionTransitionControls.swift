@@ -191,23 +191,28 @@ private struct AlbumTrackRow: View {
     }
 
     var body: some View {
+        let activeColor = isCurrent ? palette.primary : palette.onSurface
         HStack(spacing: 6) {
             HStack(spacing: 10) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(isCurrent ? palette.onSurface : .clear)
-                        .frame(width: 5, height: 5)
-                    Text("\(trackNumber)")
-                        .font(.system(size: 15, weight: isCurrent ? .semibold : .regular).monospacedDigit())
-                        .foregroundStyle(isCurrent ? palette.onSurface : palette.onSurfaceVariant)
-                        .frame(minWidth: 20, alignment: .leading)
+                Group {
+                    if isCurrent {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(palette.primary)
+                            .frame(width: 24, alignment: .leading)
+                    } else {
+                        Text("\(trackNumber)")
+                            .font(.system(size: 15, weight: .regular).monospacedDigit())
+                            .foregroundStyle(palette.onSurfaceVariant)
+                            .frame(minWidth: 20, alignment: .leading)
+                    }
                 }
                 .frame(width: 32, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(song.title)
                         .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
-                        .foregroundStyle(palette.onSurface)
+                        .foregroundStyle(activeColor)
                         .lineLimit(1)
                     if let featuredArtistLine {
                         Text(featuredArtistLine)
@@ -220,8 +225,8 @@ private struct AlbumTrackRow: View {
 
                 if song.durationMs > 0 {
                     Text(formatDuration(song.durationMs))
-                        .font(.system(size: 14, weight: .regular).monospacedDigit())
-                        .foregroundStyle(palette.onSurfaceVariant)
+                        .font(.system(size: 14, weight: isCurrent ? .medium : .regular).monospacedDigit())
+                        .foregroundStyle(isCurrent ? palette.primary : palette.onSurfaceVariant)
                 }
             }
             .contentShape(Rectangle())

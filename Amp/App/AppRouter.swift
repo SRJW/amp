@@ -130,6 +130,7 @@ final class AppRouter {
         get { section == .search }
         set { if newValue { activate(.search) } }
     }
+    var showsAddMusic = false
     var showsImporter = false
     var showsNowPlaying = false
     var showsLyrics = false

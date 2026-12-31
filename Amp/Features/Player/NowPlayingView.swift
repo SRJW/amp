@@ -1173,6 +1173,19 @@ struct ExpandedLyrics: View {
                             )
                             .frame(width: width, height: heroTotalHeight)
                             .clipped()
+                            .overlay {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.00),
+                                        .init(color: Color.black.opacity(0.28), location: 0.30),
+                                        .init(color: Color.black.opacity(0.56), location: 0.56),
+                                        .init(color: Color.black.opacity(0.42), location: 1.00),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .allowsHitTesting(false)
+                            }
                             .scaleEffect(heroScale, anchor: .top)
                             .opacity(backdropAlpha)
                             .ignoresSafeArea(edges: .top)
@@ -1190,6 +1203,8 @@ struct ExpandedLyrics: View {
 
                             if let song = liveSong {
                                 LyricsPanel(song: song, immersive: true)
+                                    .environment(\.colorScheme, .dark)
+                                    .environment(\.palette, .artwork(sampled, scheme: .dark))
                                     .frame(width: width)
                                     .frame(maxHeight: .infinity)
                                     .padding(.bottom, 74)

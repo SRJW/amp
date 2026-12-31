@@ -413,7 +413,7 @@ struct AllSongsView: View {
                     .accessibilityIdentifier("songsClearFilters")
                 }
                 Divider()
-                Button(L("Import music"), systemImage: "plus") { router.showsImporter = true }
+                Button(L("Import music"), systemImage: "plus") { router.showsAddMusic = true }
             },
             isSearching: showsSearch,
             filtersActive: showsFilters || hasFilters,

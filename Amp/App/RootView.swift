@@ -33,7 +33,7 @@ struct RootView: View {
         scenePhase == .active && settings.introductionCompleted
             && (router.section == .home || router.section == .library)
             && !router.showsNowPlaying && !router.showsSearch && router.presentedTool == nil
-            && !router.showsImporter && !router.showsNewPlaylist && !library.isShowingError
+            && !router.showsAddMusic && !router.showsImporter && !router.showsNewPlaylist && !library.isShowingError
             && router.songsForPlaylist == nil && router.songForDetails == nil
             && router.songForTagEdit == nil && router.songToShare == nil
     }
@@ -235,6 +235,9 @@ struct RootView: View {
         @Bindable var library = library
         themedPresentation
         .routerSheets(active: !router.showsNowPlaying || router.presentedTool != nil)
+        .sheet(isPresented: $router.showsAddMusic) {
+            AddMusicSheet().preferredColorScheme(themeScheme)
+        }
         .alert("New playlist", isPresented: $router.showsNewPlaylist) { NewPlaylistAlert() }
         .nativeFileImporter(isPresented: $router.showsImporter, allowedContentTypes: SystemDocumentPicker.audioContentTypes, allowsMultipleSelection: true) { result in
             switch result {

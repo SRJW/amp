@@ -177,16 +177,16 @@ struct AppFixedNavigation: View {
         let compactWasActive = compactProgress > 0.01
         let nativeInteractive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
         let nativeTransitionVisible = useNativeGlass && effectiveCompact < 0.02 && !hiddenByLyrics
-            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.18
+            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.30
         let nativeVisible = nativeInteractive || nativeTransitionVisible
         let nativeOpacity: Double = nativeInteractive
             ? 1.0
-            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.16, playerProgress))) : 0.0)
+            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.28, playerProgress))) : 0.0)
         let suppressSwiftUISurface = nativeVisible || (useNativeGlass && !compactWasActive && !showsPlayerCapsule)
         let swiftUIGlyphFade: Double = if nativeInteractive {
             0.0
         } else if suppressSwiftUISurface && inPlayer {
-            Double(PlayerDockMotion.smoothstep(0.00, 0.16, playerProgress))
+            Double(PlayerDockMotion.smoothstep(0.00, 0.26, playerProgress))
         } else {
             1.0
         }

@@ -180,7 +180,7 @@ struct EntityCategoryView: View {
                     ForEach(choices, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
                 if category == .playlists { Button("New playlist", systemImage: "plus") { router.showsNewPlaylist = true } }
-                Button("Import music", systemImage: "plus") { router.showsImporter = true }
+                Button("Import music", systemImage: "plus") { router.showsAddMusic = true }
             },
             isSearching: showsSearch,
             searchContent: { namespace in

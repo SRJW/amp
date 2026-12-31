@@ -15,11 +15,12 @@ struct MiniPill: Equatable {
 
 /// Closed-form critically damped spring and pill-to-canvas expansion (Apple Music iOS 18/26 style).
 enum PlayerDockMotion {
-    static let stiffness: Double = 260
-    static let settledPoints: CGFloat = 0.5
-    static let leastSettle: CGFloat = 0.14
+    static let stiffness: Double = 380
+    static let closeStiffness: Double = 580
+    static let settledPoints: CGFloat = 1.2
+    static let leastSettle: CGFloat = 0.09
     static let scrimAlpha: Double = 0.32
-    static let flickSpeed: CGFloat = 340
+    static let flickSpeed: CGFloat = 300
     static let reducedPace: Double = 3.5
     static let cardCorner: CGFloat = 8
     static let controlsSlide: CGFloat = 24
@@ -47,7 +48,7 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.00, 0.20, t)
+        smoothstep(0.00, 0.28, t)
     }
 
     static func contentFade(_ t: CGFloat) -> CGFloat {
@@ -55,7 +56,7 @@ enum PlayerDockMotion {
     }
 
     static func miniPillFade(_ t: CGFloat) -> CGFloat {
-        1 - smoothstep(0.00, 0.22, t)
+        1 - smoothstep(0.00, 0.28, t)
     }
 
     static func featherDissolve(_ t: CGFloat) -> CGFloat {
@@ -66,12 +67,13 @@ enum PlayerDockMotion {
                             releaseVelocity: CGFloat, averageVelocity: CGFloat) -> (closes: Bool, velocity: CGFloat) {
         let speed = abs(releaseVelocity) >= abs(averageVelocity) ? releaseVelocity : averageVelocity
         let span = dragSpan(for: travel)
-        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > span * 0.32
+        let closes = abs(speed) >= flickSpeed ? speed > 0 : offset > span * 0.28
         return (closes, speed)
     }
 
     static func spring(from: CGFloat, to: CGFloat, velocity: CGFloat,
-                       elapsed: TimeInterval, threshold: CGFloat) -> (value: CGFloat, velocity: CGFloat, settled: Bool) {
+                       elapsed: TimeInterval, threshold: CGFloat,
+                       stiffness: Double = stiffness) -> (value: CGFloat, velocity: CGFloat, settled: Bool) {
         let omega = stiffness.squareRoot()
         let tau = max(elapsed, 0)
         let d = Double(from - to), v = Double(velocity)
@@ -340,7 +342,8 @@ final class PlayerDock {
             to: current.to,
             velocity: current.velocity,
             elapsed: (now - start) * (reduceMotionProvider() ? PlayerDockMotion.reducedPace : 1),
-            threshold: PlayerDockMotion.settledPoints / max(travel, 1)
+            threshold: PlayerDockMotion.settledPoints / max(travel, 1),
+            stiffness: current.to == 0 ? PlayerDockMotion.closeStiffness : PlayerDockMotion.stiffness
         )
         setFraction(result.settled ? current.to : result.value)
         refreshFlags()
