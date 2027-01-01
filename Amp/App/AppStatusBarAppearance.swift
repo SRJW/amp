@@ -91,7 +91,7 @@ private struct SystemAppearanceProbe: UIViewRepresentable {
         }
         func read() {
             let darkBg = UIColor.black
-            let lightBg = UIColor(red: 0xF2 / 255.0, green: 0xF2 / 255.0, blue: 0xF7 / 255.0, alpha: 1)
+            let lightBg = UIColor.white
             let targetBg = activeTheme == .dark ? darkBg : lightBg
             if window?.backgroundColor != targetBg {
                 window?.backgroundColor = targetBg
