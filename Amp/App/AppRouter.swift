@@ -78,6 +78,8 @@ enum Tool: String, CaseIterable, Identifiable, Hashable {
 }
 
 enum HomeCollectionDestination: Hashable {
+    case favoriteSongs
+    case heavyRotation
     case recentlyAdded
     case genreMix(String)
     case moodMix(LibraryMood)
@@ -85,6 +87,8 @@ enum HomeCollectionDestination: Hashable {
 
     var zoomSourceID: String {
         switch self {
+        case .favoriteSongs: "home.favoriteSongs"
+        case .heavyRotation: "home.heavyRotation"
         case .recentlyAdded: "home.recentlyAdded"
         case .genreMix(let genre): "home.genre.\(genre)"
         case .moodMix(let mood): "home.mood.\(mood.rawValue)"

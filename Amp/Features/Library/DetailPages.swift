@@ -497,6 +497,9 @@ private struct AlbumFooterSummary: View {
     let heroInk: Color
     let isLight: Bool
 
+    @Environment(PlayerController.self) private var player
+    @State private var metadata: AlbumAppleMusicMetadata?
+
     private var summaryLine: String {
         let totalMs = songs.reduce(Int64(0)) { $0 + $1.durationMs }
         let duration: String?
@@ -518,51 +521,117 @@ private struct AlbumFooterSummary: View {
         return [countLabel(songs.count, "song"), duration].compactMap { $0 }.joined(separator: "   ")
     }
 
+    private var isLosslessAlbum: Bool {
+        songs.contains(where: \.isLossless)
+    }
+
+    private var isHiResLosslessAlbum: Bool {
+        songs.contains(where: { $0.isLossless && ($0.sampleRate > 48_000 || $0.bitDepth >= 24) })
+    }
+
     private var formatTag: String? {
-        if songs.contains(where: \.isLossless) {
-            let codec = songs.compactMap { $0.codec?.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first(where: { !$0.isEmpty })?.uppercased()
-            return codec.map { "\($0) · Lossless" } ?? "Lossless"
+        if isHiResLosslessAlbum {
+            return "HI-RES LOSSLESS"
+        }
+        if isLosslessAlbum {
+            return "LOSSLESS"
         }
         return songs.compactMap { $0.codec?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first(where: { !$0.isEmpty })?.uppercased()
     }
 
     private var yearLine: String? {
+        if let dateText = metadata?.releaseDateText, !dateText.isEmpty {
+            return dateText
+        }
         let resolvedYear = (1900...2099).contains(album.year)
             ? album.year
             : songs.map(\.year).first(where: { (1900...2099).contains($0) })
         return resolvedYear.map(String.init)
     }
 
+    private var activeAlbumSong: Song? {
+        if let current = player.state.currentSong, current.albumId == album.id {
+            return current
+        }
+        return songs.first
+    }
+
+    private var resolvedAppleMusicURL: URL? {
+        if let active = activeAlbumSong,
+           let trackURLString = metadata?.trackURLsByTitle[AlbumBarcodeLookup.normalizeKey(active.title)],
+           let trackURL = URL(string: trackURLString) {
+            return trackURL
+        }
+        if let albumURLString = metadata?.albumURLString, let albumURL = URL(string: albumURLString) {
+            return albumURL
+        }
+        return AlbumBarcodeLookup.fallbackURL(
+            artist: album.artist,
+            album: CollectionDisplayTitle.normalized(album.title),
+            trackTitle: activeAlbumSong?.title
+        )
+    }
+
     var body: some View {
         if !songs.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(summaryLine)
-                    .font(.system(size: 13.5, weight: .regular))
-                    .foregroundStyle(heroInk.opacity(isLight ? 0.66 : 0.76))
-                if let formatTag {
-                    Text(formatTag)
-                        .font(.system(size: 10, weight: .bold))
-                        .tracking(0.6)
-                        .foregroundStyle(heroInk.opacity(isLight ? 0.78 : 0.84))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(heroInk.opacity(isLight ? 0.08 : 0.14))
-                        )
+            HStack(alignment: .bottom, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(summaryLine)
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundStyle(heroInk.opacity(isLight ? 0.84 : 0.90))
+
+                    if let formatTag {
+                        HStack(spacing: 6) {
+                            if isLosslessAlbum {
+                                LosslessWaveGlyph(
+                                    color: heroInk.opacity(isLight ? 0.62 : 0.66),
+                                    width: 18,
+                                    height: 10
+                                )
+                            }
+                            Text(formatTag)
+                                .font(.system(size: 10, weight: .semibold))
+                                .tracking(0.8)
+                                .foregroundStyle(heroInk.opacity(isLight ? 0.62 : 0.66))
+                        }
+                        .padding(.top, 1)
+                    }
+
+                    if let yearLine {
+                        Text(yearLine)
+                            .font(.system(size: 12.5, weight: .regular))
+                            .foregroundStyle(heroInk.opacity(isLight ? 0.56 : 0.62))
+                            .padding(.top, 2)
+                    }
+
+                    if let copyright = metadata?.copyright, !copyright.isEmpty {
+                        Text(copyright)
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundStyle(heroInk.opacity(isLight ? 0.52 : 0.58))
+                            .lineLimit(2)
+                    }
                 }
-                if let yearLine {
-                    Text(yearLine)
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(heroInk.opacity(isLight ? 0.56 : 0.64))
-                }
+
+                Spacer(minLength: 8)
+
+                AlbumBarcodeView(
+                    upc: metadata?.upc ?? AlbumBarcodeLookup.fallbackUPC(album: album),
+                    destinationURL: resolvedAppleMusicURL,
+                    ink: heroInk,
+                    isLight: isLight
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 16)
             .padding(.bottom, 18)
+            .task(id: "\(album.id)|\(album.artist)|\(album.title)|\(songs.count)") {
+                let titles = songs.map(\.title)
+                let resolved = await AlbumBarcodeLookup.shared.resolve(album: album, songTitles: titles)
+                guard !Task.isCancelled else { return }
+                metadata = resolved
+            }
         }
     }
 }
@@ -1174,9 +1243,13 @@ struct ArtistDetailView: View {
                                     .foregroundStyle(.white)
                                     .lineLimit(1)
                                 if isCurrent {
-                                    Image(systemName: "waveform")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Color.white.opacity(0.9))
+                                    PlayingWaveformIndicator(
+                                        color: Color.white.opacity(0.92),
+                                        isPlaying: player.state.isPlaying,
+                                        barWidth: 2.0,
+                                        barSpacing: 1.6,
+                                        maxHeight: 11
+                                    )
                                 }
                             }
                             if !subtitleParts.isEmpty {

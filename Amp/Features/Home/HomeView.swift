@@ -132,8 +132,10 @@ struct HomeView: View {
                 .padding(.horizontal, Spacing.gutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 12) {
                     shuffleAllCard
+                    favoriteSongsHeroCard
+                    heavyRotationHeroCard
                     recentlyAddedHeroCard
                     if let featured = library.featuredAlbums.first {
                         featuredAlbumHeroCard(featured)
@@ -150,28 +152,7 @@ struct HomeView: View {
             actions.playShuffled(library.songs, source: .library)
         } label: {
             ZStack(alignment: .bottomLeading) {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.03, green: 0.34, blue: 1.0),
-                        Color(red: 0.00, green: 0.62, blue: 0.96),
-                        Color(red: 0.06, green: 0.78, blue: 0.88)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-
-                RadialGradient(
-                    colors: [Color(red: 0.35, green: 0.90, blue: 0.88).opacity(0.60), .clear],
-                    center: UnitPoint(x: 0.90, y: 0.82),
-                    startRadius: 8,
-                    endRadius: 210
-                )
-
-                Image(systemName: "shuffle")
-                    .font(.system(size: 66, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.95))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .offset(y: -14)
+                HomeShuffleArtwork()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Your Library"))
@@ -183,42 +164,119 @@ struct HomeView: View {
                 }
                 .padding(16)
             }
-            .frame(width: 226, height: 298)
+            .frame(width: 240, height: 320)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+            )
             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(L("Shuffle All"))
     }
 
-    private var recentlyAddedHeroCard: some View {
-        let recentAlbumIds = library.recentlyAddedAlbums.map(\.id)
-        return Button {
-            router.open(.homeCollection(.recentlyAdded))
+    private var favoriteSongsHeroCard: some View {
+        Button {
+            router.open(.homeCollection(.favoriteSongs))
         } label: {
             ZStack(alignment: .bottomLeading) {
-                HomeRecentlyAddedCollage(albumIds: recentAlbumIds)
+                HomeFavoriteSongsArtwork(starSize: 114, starOffsetY: -26)
 
                 LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.30), Color.black.opacity(0.76)],
+                    colors: [.clear, Color.black.opacity(0.16), Color.black.opacity(0.38)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
-                .frame(height: 120)
+                .frame(height: 110)
                 .frame(maxHeight: .infinity, alignment: .bottom)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L("New in Your Library"))
+                    Text(L("Playlist"))
                         .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.82))
-                    Text(L("Recently Added"))
+                        .foregroundStyle(.white.opacity(0.86))
+                    Text(L("Favorite Songs"))
                         .font(.system(size: 18.5, weight: .bold))
                         .foregroundStyle(.white)
                 }
                 .padding(16)
             }
-            .frame(width: 226, height: 298)
+            .frame(width: 240, height: 320)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+        }
+        .buttonStyle(PressScaleStyle())
+        .modifier(ZoomTransitionSourceModifier(id: HomeCollectionDestination.favoriteSongs.zoomSourceID, namespace: zoomNamespace))
+        .accessibilityLabel(L("Favorite Songs"))
+    }
+
+    private var heavyRotationAlbumIds: [Int64] {
+        var ids: [Int64] = []
+        var seen: Set<Int64> = []
+        func append(_ id: Int64) {
+            guard id != 0, seen.insert(id).inserted else { return }
+            ids.append(id)
+        }
+        for song in snapshot.mostPlayedSongs {
+            append(song.albumId)
+            if ids.count >= 4 { return ids }
+        }
+        for item in snapshot.recentlyPlayed {
+            if case .album(let album, _) = item {
+                append(album.id)
+                if ids.count >= 4 { return ids }
+            }
+        }
+        for album in library.albums {
+            append(album.id)
+            if ids.count >= 4 { return ids }
+        }
+        return ids
+    }
+
+    private var heavyRotationHeroCard: some View {
+        let albumIds = heavyRotationAlbumIds
+        return Button {
+            router.open(.homeCollection(.heavyRotation))
+        } label: {
+            HomeAdaptiveHeroFooterCard(
+                subtitle: L("Your Most Played"),
+                title: L("Heavy Rotation"),
+                sampleAlbumIds: albumIds
+            ) {
+                HomeRecentlyAddedCollage(albumIds: albumIds, fallbackIcon: "chart.bar.fill")
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+            )
+            .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
+        }
+        .buttonStyle(PressScaleStyle())
+        .modifier(ZoomTransitionSourceModifier(id: HomeCollectionDestination.heavyRotation.zoomSourceID, namespace: zoomNamespace))
+        .accessibilityLabel(L("Heavy Rotation"))
+    }
+
+    private var recentlyAddedHeroCard: some View {
+        let recentAlbumIds = Array(library.recentlyAddedAlbums.prefix(4).map(\.id))
+        return Button {
+            router.open(.homeCollection(.recentlyAdded))
+        } label: {
+            HomeAdaptiveHeroFooterCard(
+                subtitle: L("New in Your Library"),
+                title: L("Recently Added"),
+                sampleAlbumIds: recentAlbumIds
+            ) {
+                HomeRecentlyAddedCollage(albumIds: recentAlbumIds)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+            )
             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(PressScaleStyle())
@@ -253,8 +311,12 @@ struct HomeView: View {
                 }
                 .padding(16)
             }
-            .frame(width: 226, height: 298)
+            .frame(width: 240, height: 320)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+            )
             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(PressScaleStyle())
@@ -267,7 +329,7 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(snapshot.recentlyPlayed) { item in
                         recentlyPlayedCard(item)
                     }
@@ -285,16 +347,20 @@ struct HomeView: View {
                 router.open(.artist(artist.id))
             } label: {
                 VStack(spacing: 8) {
-                    ArtistArtworkView(artist: artist, fontSize: 44, maxPixels: 320)
-                        .frame(width: 140, height: 140)
+                    ArtistArtworkView(artist: artist, fontSize: 48, maxPixels: 340)
+                        .frame(width: 154, height: 154)
                         .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                        )
                         .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
                     Text(artist.name)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(palette.onSurface)
                         .lineLimit(1)
                 }
-                .frame(width: 140)
+                .frame(width: 154)
             }
             .buttonStyle(PressScaleStyle())
         case .album(let album, _):
@@ -303,12 +369,16 @@ struct HomeView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     AlbumArtworkView(albumId: album.id, maxPixels: 340)
-                        .frame(width: 140, height: 140)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(width: 154, height: 154)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                        )
                         .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(CollectionDisplayTitle.normalized(album.title))
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: 14.5, weight: .medium))
                             .foregroundStyle(palette.onSurface)
                             .lineLimit(1)
                         Text(album.artist)
@@ -317,7 +387,7 @@ struct HomeView: View {
                             .lineLimit(1)
                     }
                 }
-                .frame(width: 140)
+                .frame(width: 154)
             }
             .buttonStyle(PressScaleStyle())
         case .playlist(let playlist, _):
@@ -326,15 +396,19 @@ struct HomeView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     PlaylistCoverView(playlist: playlist)
-                        .frame(width: 140, height: 140)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .frame(width: 154, height: 154)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                        )
                         .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
                     Text(playlist.name)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(palette.onSurface)
                         .lineLimit(1)
                 }
-                .frame(width: 140)
+                .frame(width: 154)
             }
             .buttonStyle(PressScaleStyle())
         }
@@ -347,9 +421,9 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(library.recentlyAddedAlbums.prefix(12)) { album in
-                        albumShelfCard(album, side: 142, cornerRadius: 12)
+                        albumShelfCard(album, side: 154, cornerRadius: 14)
                     }
                 }
                 .padding(.horizontal, Spacing.gutter)
@@ -365,7 +439,7 @@ struct HomeView: View {
                 .padding(.horizontal, Spacing.gutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 14) {
+                LazyHStack(spacing: 12) {
                     ForEach(snapshot.genreMixes) { mix in
                         let dest = HomeCollectionDestination.genreMix(mix.key)
                         Button {
@@ -391,8 +465,12 @@ struct HomeView: View {
                                 }
                                 .padding(16)
                             }
-                            .frame(width: 220, height: 292)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .frame(width: 240, height: 320)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(palette.outline.opacity(0.35), lineWidth: 0.5)
+                            )
                             .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
                         }
                         .buttonStyle(PressScaleStyle())
@@ -412,7 +490,7 @@ struct HomeView: View {
                 .padding(.horizontal, Spacing.gutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(snapshot.moodMixes) { mix in
                         let dest = HomeCollectionDestination.moodMix(mix.mood)
                         Button {
@@ -422,6 +500,10 @@ struct HomeView: View {
                                 HomeMoodArtwork(mood: mix.mood)
                                     .frame(width: 154, height: 154)
                                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                                    )
                                     .shadow(color: Color.black.opacity(0.10), radius: 8, y: 3)
 
                                 VStack(alignment: .leading, spacing: 1) {
@@ -464,9 +546,22 @@ struct HomeView: View {
                             router.openPlayer()
                         } label: {
                             HStack(spacing: 12) {
-                                SongArtworkView(song: song, maxPixels: 180)
-                                    .frame(width: 50, height: 50)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                ZStack {
+                                    SongArtworkView(song: song, maxPixels: 180)
+                                    if isPlaying {
+                                        Color.black.opacity(0.45)
+                                        PlayingWaveformIndicator(
+                                            color: .white,
+                                            isPlaying: player.state.isPlaying
+                                        )
+                                    }
+                                }
+                                .frame(width: 50, height: 50)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                                )
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(song.title)
                                         .font(.system(size: 15.5, weight: .semibold))
@@ -513,9 +608,9 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(snapshot.favoriteAlbums.prefix(12)) { album in
-                        albumShelfCard(album, side: 156, cornerRadius: 14)
+                        albumShelfCard(album, side: 154, cornerRadius: 14)
                     }
                 }
                 .padding(.horizontal, Spacing.gutter)
@@ -530,22 +625,26 @@ struct HomeView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 14) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(snapshot.artists.prefix(12)) { artist in
                         Button {
                             router.open(.artist(artist.id))
                         } label: {
                             VStack(spacing: 8) {
-                                ArtistArtworkView(artist: artist, fontSize: 44, maxPixels: 320)
-                                    .frame(width: 142, height: 142)
+                                ArtistArtworkView(artist: artist, fontSize: 48, maxPixels: 340)
+                                    .frame(width: 154, height: 154)
                                     .clipShape(Circle())
+                                    .overlay(
+                                        Circle()
+                                            .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                                    )
                                     .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
                                 Text(artist.name)
                                     .font(.system(size: 14.5, weight: .medium))
                                     .foregroundStyle(palette.onSurface)
                                     .lineLimit(1)
                             }
-                            .frame(width: 142)
+                            .frame(width: 154)
                         }
                         .buttonStyle(PressScaleStyle())
                         .contextMenu {
@@ -573,6 +672,10 @@ struct HomeView: View {
                 AlbumArtworkView(albumId: album.id, maxPixels: 340)
                     .frame(width: side, height: side)
                     .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .stroke(palette.outline.opacity(0.45), lineWidth: 0.5)
+                    )
                     .shadow(color: Color.black.opacity(0.08), radius: 6, y: 3)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(CollectionDisplayTitle.normalized(album.title))

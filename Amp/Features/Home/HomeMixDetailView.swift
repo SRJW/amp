@@ -170,9 +170,10 @@ enum HomeMoodTheme {
     }
 }
 
-/// 2×2 album mosaic artwork used for Recently Added hero card & detail screen.
+/// 2×2 album mosaic artwork used for Recently Added / Heavy Rotation hero cards & detail screens.
 struct HomeRecentlyAddedCollage: View {
     let albumIds: [Int64]
+    var fallbackIcon: String = "square.stack.fill"
 
     var body: some View {
         let slots = Array(albumIds.prefix(4))
@@ -209,11 +210,230 @@ struct HomeRecentlyAddedCollage: View {
                     endPoint: .bottomTrailing
                 )
                 .overlay {
-                    Image(systemName: "square.stack.fill")
+                    Image(systemName: fallbackIcon)
                         .font(.system(size: 52, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.85))
                 }
             }
+        }
+    }
+}
+
+/// Electric cobalt-to-aqua Shuffle All hero artwork matching reference IMG_4330.
+struct HomeShuffleArtwork: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.047, green: 0.365, blue: 0.973),
+                    Color(red: 0.000, green: 0.502, blue: 1.000),
+                    Color(red: 0.070, green: 0.722, blue: 0.945)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            RadialGradient(
+                colors: [Color(red: 0.18, green: 0.84, blue: 0.98).opacity(0.65), .clear],
+                center: UnitPoint(x: 0.88, y: 0.84),
+                startRadius: 10,
+                endRadius: 230
+            )
+
+            RadialGradient(
+                colors: [Color(red: 0.04, green: 0.24, blue: 0.92).opacity(0.55), .clear],
+                center: UnitPoint(x: 0.15, y: 0.12),
+                startRadius: 6,
+                endRadius: 210
+            )
+
+            Image(systemName: "shuffle")
+                .font(.system(size: 84, weight: .bold))
+                .foregroundStyle(Color(red: 0.96, green: 0.965, blue: 0.975))
+                .offset(y: -26)
+        }
+    }
+}
+
+/// Coral, rose, amber, and magenta sunset mesh gradient + rounded 5-point star matching reference IMG_4331.
+struct HomeFavoriteSongsArtwork: View {
+    var starSize: CGFloat = 114
+    var starOffsetY: CGFloat = -26
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.80, green: 0.32, blue: 0.19),
+                    Color(red: 0.89, green: 0.42, blue: 0.44),
+                    Color(red: 0.96, green: 0.28, blue: 0.42)
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+
+            RadialGradient(
+                colors: [Color(red: 0.95, green: 0.62, blue: 0.20).opacity(0.88), .clear],
+                center: UnitPoint(x: 0.88, y: 0.56),
+                startRadius: 10,
+                endRadius: 210
+            )
+
+            RadialGradient(
+                colors: [Color(red: 0.93, green: 0.22, blue: 0.55).opacity(0.90), .clear],
+                center: UnitPoint(x: 0.18, y: 0.88),
+                startRadius: 12,
+                endRadius: 210
+            )
+
+            RadialGradient(
+                colors: [Color(red: 0.78, green: 0.28, blue: 0.14).opacity(0.75), .clear],
+                center: UnitPoint(x: 0.08, y: 0.08),
+                startRadius: 8,
+                endRadius: 185
+            )
+
+            RoundedStarShape(innerRatio: 0.45, cornerRadiusFactor: 0.088)
+                .fill(Color(red: 0.97, green: 0.955, blue: 0.945))
+                .frame(width: starSize, height: starSize)
+                .offset(y: starOffsetY)
+        }
+    }
+}
+
+/// 240×320 editorial collage card with square artwork on top and an adaptive blurred-edge footer below.
+struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
+    let subtitle: String
+    let title: String
+    let sampleAlbumIds: [Int64]
+    @ViewBuilder let artwork: () -> Artwork
+
+    @Environment(LibraryStore.self) private var library
+    @State private var footerTone: FooterTone = .darkDefault
+
+    private struct FooterTone: Equatable {
+        let base: Color
+        let edgeWash: Color
+        let text: Color
+        let subtitle: Color
+
+        static let darkDefault = FooterTone(
+            base: Color(red: 0.055, green: 0.058, blue: 0.068),
+            edgeWash: Color(red: 0.075, green: 0.078, blue: 0.088),
+            text: .white,
+            subtitle: Color.white.opacity(0.74)
+        )
+    }
+
+    var body: some View {
+        let cardW: CGFloat = 240
+        let cardH: CGFloat = 320
+        let squareSide: CGFloat = 240
+
+        ZStack(alignment: .top) {
+            footerTone.base
+
+            artwork()
+                .frame(width: cardW, height: squareSide)
+                .clipped()
+
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                LinearGradient(
+                    colors: [
+                        footerTone.edgeWash.opacity(0.0),
+                        footerTone.edgeWash.opacity(0.62),
+                        footerTone.base
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(subtitle)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(footerTone.subtitle)
+                        .lineLimit(1)
+                    Text(title)
+                        .font(.system(size: 18.5, weight: .bold))
+                        .foregroundStyle(footerTone.text)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 16)
+                .frame(height: cardH - squareSide, alignment: .bottomLeading)
+                .background(footerTone.base)
+            }
+        }
+        .frame(width: cardW, height: cardH)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+        }
+        .shadow(color: Color.black.opacity(0.18), radius: 10, y: 4)
+        .task(id: sampleAlbumIds.map(String.init).joined(separator: ",")) {
+            let resolved = await resolveFooterTone()
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.25)) {
+                footerTone = resolved
+            }
+        }
+    }
+
+    private func resolveFooterTone() async -> FooterTone {
+        let bottomRowIds: [Int64] = sampleAlbumIds.count >= 4
+            ? [sampleAlbumIds[2], sampleAlbumIds[3]]
+            : Array(sampleAlbumIds.suffix(1))
+
+        var samples: [UIColor] = []
+        for id in bottomRowIds {
+            guard let url = library.albumCoverSong[id]?.url else { continue }
+            let palette = await LyricsPaletteCache.shared.palette(for: .track(url))
+            samples.append(UIColor(Color(argb: palette.bottomEdgeColor)))
+        }
+        guard !samples.isEmpty else { return .darkDefault }
+
+        var rSum: CGFloat = 0, gSum: CGFloat = 0, bSum: CGFloat = 0, count: CGFloat = 0
+        for color in samples {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            if color.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                rSum += r; gSum += g; bSum += b; count += 1
+            }
+        }
+        guard count > 0 else { return .darkDefault }
+        let r = rSum / count
+        let g = gSum / count
+        let b = bSum / count
+        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+        if luma > 0.52 {
+            // Soft pastel footer matching bright bottom artwork (IMG_4332 Recently Added).
+            let mixR = min(r * 0.72 + 0.28 * 0.88, 0.94)
+            let mixG = min(g * 0.72 + 0.28 * 0.90, 0.95)
+            let mixB = min(b * 0.72 + 0.28 * 0.94, 0.97)
+            let base = Color(red: Double(mixR), green: Double(mixG), blue: Double(mixB))
+            return FooterTone(
+                base: base,
+                edgeWash: base,
+                text: Color(red: 0.06, green: 0.06, blue: 0.08),
+                subtitle: Color(red: 0.06, green: 0.06, blue: 0.08).opacity(0.66)
+            )
+        } else {
+            // Rich deep charcoal-tinted footer matching dark artwork (IMG_4332 Heavy Rotation).
+            let mixR = r * 0.26 + 0.035
+            let mixG = g * 0.26 + 0.036
+            let mixB = b * 0.26 + 0.042
+            let base = Color(red: Double(mixR), green: Double(mixG), blue: Double(mixB))
+            return FooterTone(
+                base: base,
+                edgeWash: base,
+                text: .white,
+                subtitle: Color.white.opacity(0.74)
+            )
         }
     }
 }
@@ -347,6 +567,30 @@ struct HomeMixDetailView: View {
 
     private var songs: [Song] {
         switch destination {
+        case .favoriteSongs:
+            return library.songs
+                .filter(\.isFavorite)
+                .sorted { a, b in
+                    let la = library.browseFacts[a.id]?.lastPlayedAt ?? a.dateModified
+                    let lb = library.browseFacts[b.id]?.lastPlayedAt ?? b.dateModified
+                    if la != lb { return la > lb }
+                    return a.title.localizedStandardCompare(b.title) == .orderedAscending
+                }
+        case .heavyRotation:
+            let played = library.songs
+                .filter { (library.browseFacts[$0.id]?.plays ?? 0) > 0 }
+                .sorted { a, b in
+                    let pa = library.browseFacts[a.id]?.plays ?? 0
+                    let pb = library.browseFacts[b.id]?.plays ?? 0
+                    if pa != pb { return pa > pb }
+                    let la = library.browseFacts[a.id]?.lastPlayedAt ?? 0
+                    let lb = library.browseFacts[b.id]?.lastPlayedAt ?? 0
+                    if la != lb { return la > lb }
+                    return a.id < b.id
+                }
+            return played.isEmpty
+                ? SongBrowseRequest(songs: library.songs, facts: library.browseFacts, query: "", sort: .recentlyPlayed).results()
+                : Array(played.prefix(50))
         case .recentlyAdded:
             return SongBrowseRequest(songs: library.songs, facts: library.browseFacts, query: "", sort: .recentlyAdded).results()
         case .genreMix(let genre):
@@ -360,6 +604,10 @@ struct HomeMixDetailView: View {
 
     private var title: String {
         switch destination {
+        case .favoriteSongs:
+            return L("Favorite Songs")
+        case .heavyRotation:
+            return L("Heavy Rotation")
         case .recentlyAdded:
             return L("Recently Added")
         case .genreMix(let genre):
@@ -374,6 +622,10 @@ struct HomeMixDetailView: View {
 
     private var backdropColors: [Color] {
         switch destination {
+        case .favoriteSongs:
+            return [Color(red: 0.85, green: 0.14, blue: 0.24), Color(red: 0.45, green: 0.04, blue: 0.07), Color(red: 0.26, green: 0.02, blue: 0.04)]
+        case .heavyRotation:
+            return [Color(red: 0.14, green: 0.14, blue: 0.16), Color(red: 0.08, green: 0.08, blue: 0.10), Color(red: 0.04, green: 0.04, blue: 0.05)]
         case .recentlyAdded:
             return [Color(red: 0.14, green: 0.17, blue: 0.28), Color(red: 0.09, green: 0.11, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.12)]
         case .genreMix(let genre):
@@ -384,6 +636,22 @@ struct HomeMixDetailView: View {
         case .favoriteAlbums:
             return []
         }
+    }
+
+    private var heavyRotationAlbumIds: [Int64] {
+        var ids: [Int64] = []
+        var seen = Set<Int64>()
+        for song in songs where song.albumId != 0 && seen.insert(song.albumId).inserted {
+            ids.append(song.albumId)
+            if ids.count == 4 { break }
+        }
+        if ids.count < 4 {
+            for album in library.albums where seen.insert(album.id).inserted {
+                ids.append(album.id)
+                if ids.count == 4 { break }
+            }
+        }
+        return ids
     }
 
     private var favoriteAlbums: [Album] {
@@ -401,6 +669,8 @@ struct HomeMixDetailView: View {
         Group {
             if destination == .favoriteAlbums {
                 favoriteAlbumsPage
+            } else if destination == .favoriteSongs {
+                favoriteSongsPage
             } else {
                 mixTracksPage
             }
@@ -548,9 +818,238 @@ struct HomeMixDetailView: View {
         .preferredColorScheme(.dark)
     }
 
+    private var favoriteSongsPage: some View {
+        let list = songs
+        let songActions = router.songActions(actions, source: .favorites)
+        let totalMs = list.reduce(Int64(0)) { $0 + $1.durationMs }
+        let totalMinutes = max(1, Int((totalMs + 30_000) / 60_000))
+        let durationLabel: String = if totalMs <= 0 {
+            ""
+        } else if list.count == 1 {
+            formatDuration(totalMs)
+        } else if totalMinutes < 60 {
+            list.count <= 4 ? formatDuration(totalMs) : "\(totalMinutes) \(totalMinutes == 1 ? "minute" : "minutes")"
+        } else {
+            "\(totalMinutes / 60) hr \(totalMinutes % 60) min"
+        }
+
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack {
+                    Color.clear
+                        .frame(height: 270)
+                    RoundedStarShape(innerRatio: 0.45, cornerRadiusFactor: 0.088)
+                        .fill(Color(red: 0.97, green: 0.955, blue: 0.945))
+                        .frame(width: 132, height: 132)
+                        .padding(.top, 54)
+                }
+                .frame(maxWidth: .infinity)
+
+                HStack(spacing: 6) {
+                    Text(L("Favorite Songs"))
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(.white)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.62))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 16)
+
+                HStack(spacing: 12) {
+                    Menu {
+                        Button { list.reversed().forEach { actions.playNext($0) } } label: {
+                            Label(L("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward")
+                        }
+                        Button { list.forEach { actions.addToQueue($0) } } label: {
+                            Label(L("Add to queue"), systemImage: "text.badge.plus")
+                        }
+                        Button { router.songsForPlaylist = list } label: {
+                            Label(L("Add to playlist"), systemImage: "music.note.list")
+                        }
+                    } label: {
+                        Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color.white.opacity(0.18)))
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    .disabled(list.isEmpty)
+                    .accessibilityLabel(L("Queue options"))
+
+                    Spacer(minLength: 12)
+
+                    Button {
+                        actions.playShuffled(list, source: .favorites)
+                    } label: {
+                        Image(systemName: "shuffle")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(Color.white.opacity(0.18)))
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    .disabled(list.isEmpty)
+                    .accessibilityLabel(L("Shuffle"))
+
+                    Button {
+                        actions.playInOrder(list, source: .favorites)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 21, weight: .bold))
+                            .foregroundStyle(.black)
+                            .offset(x: 1.5)
+                            .frame(width: 56, height: 56)
+                            .background(Circle().fill(Color.white))
+                            .shadow(color: Color.black.opacity(0.24), radius: 12, y: 5)
+                    }
+                    .buttonStyle(FloatingControlPressStyle())
+                    .disabled(list.isEmpty)
+                    .accessibilityLabel(L("Play"))
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 22)
+
+                if list.isEmpty {
+                    EmptyState(message: L("Star songs you love to see them here."), systemImage: "star")
+                        .padding(.top, 24)
+                } else {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(list.enumerated()), id: \.element.id) { index, song in
+                            let isCurrent = player.currentSongID == song.id
+                            VStack(spacing: 0) {
+                                Button {
+                                    actions.play(list, startIndex: index, origin: nil, source: .favorites)
+                                    router.openPlayer()
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 9, weight: .semibold))
+                                            .foregroundStyle(Color.white.opacity(0.45))
+                                            .frame(width: 14)
+
+                                        Group {
+                                            if isCurrent {
+                                                PlayingWaveformIndicator(color: .white, isPlaying: player.state.isPlaying)
+                                            } else {
+                                                Text(String(format: "%02d", index + 1))
+                                                    .font(.system(size: 15, weight: .regular).monospacedDigit())
+                                                    .foregroundStyle(Color.white.opacity(0.58))
+                                            }
+                                        }
+                                        .frame(width: 26, alignment: .leading)
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(song.title)
+                                                .font(.system(size: 16, weight: isCurrent ? .semibold : .medium))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                            Text(song.artist)
+                                                .font(.system(size: 13.5, weight: .regular))
+                                                .foregroundStyle(Color.white.opacity(0.64))
+                                                .lineLimit(1)
+                                        }
+
+                                        Spacer(minLength: 8)
+
+                                        if song.durationMs > 0 {
+                                            Text(formatDuration(song.durationMs))
+                                                .font(.system(size: 14, weight: .regular).monospacedDigit())
+                                                .foregroundStyle(Color.white.opacity(0.64))
+                                        }
+                                    }
+                                    .padding(.leading, 8)
+                                    .padding(.trailing, 20)
+                                    .padding(.vertical, 10)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    SongActionItems(song: song, actions: songActions)
+                                }
+
+                                if index < list.count - 1 {
+                                    Rectangle()
+                                        .fill(Color.white.opacity(0.16))
+                                        .frame(height: 0.5)
+                                        .padding(.leading, 58)
+                                        .padding(.trailing, 20)
+                                }
+                            }
+                        }
+                    }
+
+                    Text([countLabel(list.count, "song"), durationLabel].filter { !$0.isEmpty }.joined(separator: "   "))
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.86))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 22)
+                        .padding(.bottom, AppNavigationMetrics.reservedHeight + 24)
+                }
+            }
+        }
+        .tracksLibraryScrolling()
+        .ignoresSafeArea(.container, edges: .top)
+        .background {
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.80, green: 0.12, blue: 0.24),
+                        Color(red: 0.42, green: 0.03, blue: 0.06),
+                        Color(red: 0.26, green: 0.02, blue: 0.03)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                RadialGradient(
+                    colors: [Color(red: 0.98, green: 0.18, blue: 0.22).opacity(0.85), .clear],
+                    center: UnitPoint(x: 0.52, y: 0.20),
+                    startRadius: 20,
+                    endRadius: 340
+                )
+            }
+            .ignoresSafeArea()
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { list.reversed().forEach { actions.playNext($0) } } label: {
+                        Label(L("Play next"), systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    Button { list.forEach { actions.addToQueue($0) } } label: {
+                        Label(L("Add to queue"), systemImage: "text.badge.plus")
+                    }
+                    Button { router.songsForPlaylist = list } label: {
+                        Label(L("Add to playlist"), systemImage: "music.note.list")
+                    }
+                    if !list.isEmpty {
+                        Button { router.editTags(list) } label: {
+                            Label(L("Edit tags"), systemImage: "pencil")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .foregroundStyle(.white)
+                }
+                .buttonBorderShape(.circle)
+                .tint(.white)
+                .accessibilityLabel(L("More"))
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
     @ViewBuilder
     private var heroArtwork: some View {
         switch destination {
+        case .favoriteSongs:
+            HomeFavoriteSongsArtwork(starSize: 120, starOffsetY: 0)
+        case .heavyRotation:
+            HomeRecentlyAddedCollage(albumIds: heavyRotationAlbumIds, fallbackIcon: "flame.fill")
         case .recentlyAdded:
             let ids = library.recentlyAddedAlbums.map(\.id)
             HomeRecentlyAddedCollage(albumIds: ids)
@@ -620,9 +1119,17 @@ struct HomeMixDetailView: View {
                     router.openPlayer()
                 } label: {
                     HStack(spacing: 12) {
-                        SongArtworkView(song: song, maxPixels: 180)
-                            .frame(width: 50, height: 50)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        ZStack {
+                            SongArtworkView(song: song, maxPixels: 180)
+                                .frame(width: 50, height: 50)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            if playing {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(Color.black.opacity(0.48))
+                                    .frame(width: 50, height: 50)
+                                PlayingWaveformIndicator(color: .white, isPlaying: player.state.isPlaying)
+                            }
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title)
                                 .font(.system(size: 16, weight: .semibold))

@@ -177,6 +177,7 @@ private struct AlbumTrackRow: View {
     var showsActions = true
     let actions: SongActions
     let onTap: () -> Void
+    @Environment(PlayerController.self) private var player
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var swipe: CGFloat = 0
@@ -196,15 +197,13 @@ private struct AlbumTrackRow: View {
             HStack(spacing: 10) {
                 Group {
                     if isCurrent {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(palette.primary)
+                        PlayingWaveformIndicator(color: palette.primary, isPlaying: player.state.isPlaying)
                             .frame(width: 24, alignment: .leading)
                     } else {
-                        Text("\(trackNumber)")
+                        Text(trackNumber < 100 ? String(format: "%02d", trackNumber) : "\(trackNumber)")
                             .font(.system(size: 15, weight: .regular).monospacedDigit())
                             .foregroundStyle(palette.onSurfaceVariant)
-                            .frame(minWidth: 20, alignment: .leading)
+                            .frame(minWidth: 24, alignment: .leading)
                     }
                 }
                 .frame(width: 32, alignment: .leading)
