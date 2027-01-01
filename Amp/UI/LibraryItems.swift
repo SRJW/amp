@@ -236,7 +236,7 @@ struct TrackRow: View {
 
             if showsDivider {
                 Rectangle()
-                    .fill(palette.onSurface.opacity(0.13))
+                    .fill(palette.outline)
                     .frame(height: 0.5)
                     .padding(.leading, Spacing.md + 52 + Spacing.md)
                     .padding(.trailing, Spacing.md)

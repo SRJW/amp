@@ -578,7 +578,7 @@ private struct AlbumMoreByArtistShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Rectangle()
-                .fill(heroInk.opacity(isLight ? 0.10 : 0.14))
+                .fill(heroInk.opacity(isLight ? 0.22 : 0.24))
                 .frame(height: 0.5)
                 .padding(.horizontal, 20)
 
@@ -1213,7 +1213,7 @@ struct ArtistDetailView: View {
 
             if showsDivider {
                 Rectangle()
-                    .fill(Color.white.opacity(0.14))
+                    .fill(Color.white.opacity(0.24))
                     .frame(height: 0.5)
                     .padding(.leading, 78)
                     .padding(.trailing, 20)

@@ -85,7 +85,7 @@ struct CollectionTransitionTrackList: View {
     private var topRule: some View {
         if albumStyle && !tracks.isEmpty {
             Rectangle()
-                .fill(palette.onSurface.opacity(0.09))
+                .fill(palette.onSurface.opacity(0.22))
                 .frame(height: 0.5)
                 .padding(.horizontal, Spacing.lg)
         }
@@ -151,13 +151,13 @@ private struct TransitionTrackEntryView: View {
 
             if albumStyle || isSelecting {
                 Rectangle()
-                    .fill(palette.onSurface.opacity(albumStyle ? 0.09 : 0.14))
+                    .fill(palette.onSurface.opacity(albumStyle ? 0.22 : 0.24))
                     .frame(height: 0.5)
                     .padding(.leading, albumStyle ? (isLast ? Spacing.lg : (isSelecting ? 104 : 58)) : (isSelecting ? 60 : Spacing.lg))
                     .padding(.trailing, Spacing.lg)
             } else {
                 Rectangle()
-                    .fill(palette.onSurface.opacity(0.13))
+                    .fill(palette.outline)
                     .frame(height: 0.5)
                     .padding(.leading, Spacing.md + 52 + Spacing.md)
                     .padding(.trailing, Spacing.md)

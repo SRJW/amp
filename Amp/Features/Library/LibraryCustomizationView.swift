@@ -49,7 +49,7 @@ struct LibraryCustomizationView: View {
                         .deleteDisabled(true)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 2, trailing: 16))
-                        .listRowSeparatorTint(palette.outline.opacity(0.28))
+                        .listRowSeparatorTint(palette.outline)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityLabel("\(visible ? L(LibraryCustomizationText.hide) : L(LibraryCustomizationText.show)) \(L(category.title))")
                         .accessibilityValue(visible ? L(LibraryCustomizationText.visible) : L(LibraryCustomizationText.hidden))

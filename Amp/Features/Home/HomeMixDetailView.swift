@@ -655,7 +655,7 @@ struct HomeMixDetailView: View {
 
             if showDivider {
                 Divider()
-                    .overlay(Color.white.opacity(0.12))
+                    .overlay(Color.white.opacity(0.24))
                     .padding(.leading, 80)
             }
         }

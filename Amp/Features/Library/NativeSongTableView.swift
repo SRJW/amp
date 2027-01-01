@@ -808,7 +808,7 @@ private final class NativeSongCell: UITableViewCell {
 
         contentView.backgroundColor = isHighlighted ? primary.withAlphaComponent(PlayerButtonConstants.highlightOpacity) : .clear
         hairlineView.isHidden = !showsHairline
-        hairlineView.backgroundColor = onSurface.withAlphaComponent(0.11)
+        hairlineView.backgroundColor = UIColor(palette.outline)
         hairlineTrailingConstraint.constant = -hairlineTrailingInset
         artworkContainer.layer.borderColor = onSurface.withAlphaComponent(0.08).cgColor
 
