@@ -301,6 +301,20 @@ struct HomeFavoriteSongsArtwork: View {
     }
 }
 
+private struct HomeHeroFooterTone: Equatable {
+    let base: Color
+    let edgeWash: Color
+    let text: Color
+    let subtitle: Color
+
+    static let darkDefault = HomeHeroFooterTone(
+        base: Color(red: 0.055, green: 0.058, blue: 0.068),
+        edgeWash: Color(red: 0.075, green: 0.078, blue: 0.088),
+        text: .white,
+        subtitle: Color.white.opacity(0.74)
+    )
+}
+
 /// 240×320 editorial collage card with square artwork on top and an adaptive blurred-edge footer below.
 struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
     let subtitle: String
@@ -309,21 +323,7 @@ struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
     @ViewBuilder let artwork: () -> Artwork
 
     @Environment(LibraryStore.self) private var library
-    @State private var footerTone: FooterTone = .darkDefault
-
-    private struct FooterTone: Equatable {
-        let base: Color
-        let edgeWash: Color
-        let text: Color
-        let subtitle: Color
-
-        static let darkDefault = FooterTone(
-            base: Color(red: 0.055, green: 0.058, blue: 0.068),
-            edgeWash: Color(red: 0.075, green: 0.078, blue: 0.088),
-            text: .white,
-            subtitle: Color.white.opacity(0.74)
-        )
-    }
+    @State private var footerTone: HomeHeroFooterTone = .darkDefault
 
     var body: some View {
         let cardW: CGFloat = 240
@@ -384,7 +384,7 @@ struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
         }
     }
 
-    private func resolveFooterTone() async -> FooterTone {
+    private func resolveFooterTone() async -> HomeHeroFooterTone {
         let bottomRowIds: [Int64] = sampleAlbumIds.count >= 4
             ? [sampleAlbumIds[2], sampleAlbumIds[3]]
             : Array(sampleAlbumIds.suffix(1))
@@ -416,7 +416,7 @@ struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
             let mixG = min(g * 0.72 + 0.28 * 0.90, 0.95)
             let mixB = min(b * 0.72 + 0.28 * 0.94, 0.97)
             let base = Color(red: Double(mixR), green: Double(mixG), blue: Double(mixB))
-            return FooterTone(
+            return HomeHeroFooterTone(
                 base: base,
                 edgeWash: base,
                 text: Color(red: 0.06, green: 0.06, blue: 0.08),
@@ -428,7 +428,7 @@ struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
             let mixG = g * 0.26 + 0.036
             let mixB = b * 0.26 + 0.042
             let base = Color(red: Double(mixR), green: Double(mixG), blue: Double(mixB))
-            return FooterTone(
+            return HomeHeroFooterTone(
                 base: base,
                 edgeWash: base,
                 text: .white,
