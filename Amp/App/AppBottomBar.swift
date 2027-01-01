@@ -177,16 +177,16 @@ struct AppFixedNavigation: View {
         let compactWasActive = compactProgress > 0.01
         let nativeInteractive = useNativeGlass && !inPlayer && effectiveCompact < 0.02 && !hiddenByLyrics
         let nativeTransitionVisible = useNativeGlass && effectiveCompact < 0.02 && !hiddenByLyrics
-            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.30
+            && !compactWasActive && !showsPlayerCapsule && playerProgress < 0.19
         let nativeVisible = nativeInteractive || nativeTransitionVisible
         let nativeOpacity: Double = nativeInteractive
             ? 1.0
-            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.00, 0.28, playerProgress))) : 0.0)
+            : (nativeTransitionVisible ? (1.0 - Double(PlayerDockMotion.smoothstep(0.02, 0.18, playerProgress))) : 0.0)
         let suppressSwiftUISurface = nativeVisible || (useNativeGlass && !compactWasActive && !showsPlayerCapsule)
         let swiftUIGlyphFade: Double = if nativeInteractive {
             0.0
         } else if suppressSwiftUISurface && inPlayer {
-            Double(PlayerDockMotion.smoothstep(0.00, 0.26, playerProgress))
+            Double(PlayerDockMotion.smoothstep(0.00, 0.08, playerProgress))
         } else {
             1.0
         }
@@ -550,8 +550,14 @@ private struct AppNavigationBarContent: View, Animatable {
         let liftAnimation: Animation? = environment.accessibilityReduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.82)
         let lensVisibility = barOpacity * lensCompactOpacity
 
-        let labelOpacity = Double(1 - PlayerDockMotion.smoothstep(0.00, 0.24, max(c, playerProgress)))
-        let currentIconOffsetY = nativeIconOffsetY * CGFloat(labelOpacity)
+        let labelOpacity = disablesSurface
+            ? 0.0
+            : Double(1 - PlayerDockMotion.smoothstep(0.00, 0.24, max(c, playerProgress)))
+        let compactOffsetFactor = Double(1 - PlayerDockMotion.smoothstep(0.00, 0.24, c))
+        let playerOffsetFactor = disablesSurface
+            ? Double(1 - PlayerDockMotion.smoothstep(0.18, 0.46, playerProgress))
+            : Double(1 - PlayerDockMotion.smoothstep(0.00, 0.24, playerProgress))
+        let currentIconOffsetY = nativeIconOffsetY * CGFloat(compactOffsetFactor * playerOffsetFactor)
 
         GlassGroup(spacing: 0, enabled: glassEnabled && barOpacity > 0.001) {
             ZStack(alignment: .leading) {
@@ -561,7 +567,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Home"), section: .home, index: 0, blend: glyphBlend,
                                x: pillLocalTabX(for: 0, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.home.selectedIcon)
-                                .font(.system(size: 22.5, weight: .semibold))
+                                .font(.system(size: 23.0, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 0, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
@@ -569,7 +575,7 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Library"), section: .library, index: 1, blend: glyphBlend,
                                x: pillLocalTabX(for: 1, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.library.selectedIcon)
-                                .font(.system(size: 22.5, weight: .semibold))
+                                .font(.system(size: 23.0, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 1, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
@@ -577,13 +583,13 @@ private struct AppNavigationBarContent: View, Animatable {
                         button(L("Settings"), section: .settings, index: 2, blend: glyphBlend,
                                x: pillLocalTabX(for: 2, compact: c, ease: compactEase), labelOpacity: labelOpacity, iconOffsetY: currentIconOffsetY) {
                             Image(systemName: LibrarySection.settings.selectedIcon)
-                                .font(.system(size: 22.5, weight: .semibold))
+                                .font(.system(size: 23.0, weight: .semibold))
                                 .scaleEffect(iconScale)
                         }
                         .opacity(tabOpacity(for: 2, inactiveOpacity: inactiveCompactOpacity, masterOpacity: glyphMasterOpacity))
                     }
                     .frame(width: pillExpandedWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
-                    .font(.system(size: 22.5 * iconScale, weight: .semibold))
+                    .font(.system(size: 23.0 * iconScale, weight: .semibold))
                     .buttonStyle(FloatingControlPressStyle(enabled: (showsPlayerCapsule || playerProgress < 0.5) && c < 0.5))
                     .allowsHitTesting(c < 0.5 && (!compactWasActive || playerProgress >= 0.35 || playerProgress < 0.05))
                     .frame(width: pillCurrentWidth, height: AppNavigationMetrics.buttonsHeight, alignment: .leading)
@@ -668,7 +674,7 @@ private struct AppNavigationBarContent: View, Animatable {
                 Button { onSelectSection(.search) } label: {
                     ZStack {
                         Image(systemName: LibrarySection.search.selectedIcon)
-                            .font(.system(size: 25, weight: .medium))
+                            .font(.system(size: 26.0, weight: .semibold))
                             .scaleEffect(iconScale)
                             .foregroundStyle(searchColor)
                     }
