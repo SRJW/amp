@@ -71,6 +71,10 @@ final class PlayerController {
     @ObservationIgnored private var wasPlayingBeforeInterruption = false
     @ObservationIgnored private var headphonePolicy = HeadphoneRoutePolicy()
     @ObservationIgnored private let settings: AppSettings?
+    @ObservationIgnored private let animatedArtworkStore: AnimatedArtworkStore?
+    @ObservationIgnored private var animatedArtwork: AnimatedArtwork?
+    @ObservationIgnored private var animatedArtworkSongId: Int64?
+    @ObservationIgnored private var animatedArtworkTask: Task<Void, Never>?
     @ObservationIgnored var continuousContinuation: ((_ current: Song, _ existingIds: Set<Int64>, _ shuffled: Bool) -> [Song])?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
@@ -163,11 +167,12 @@ final class PlayerController {
     /// The next track is queued gaplessly once this little of the current one remains.
     private static let gaplessLeadMs: Int64 = 8_000
 
-    init(database: LibraryDatabase, transitions: TransitionSettingsStore, settings: AppSettings? = nil, persistence: JSONStore<PersistedPlaybackState>? = nil) {
+    init(database: LibraryDatabase, transitions: TransitionSettingsStore, settings: AppSettings? = nil, animatedArtworkStore: AnimatedArtworkStore? = nil, persistence: JSONStore<PersistedPlaybackState>? = nil) {
         self.persistence = persistence ?? JSONStore<PersistedPlaybackState>(name: "playback.json", debounce: .milliseconds(250))
         self.database = database
         self.transitions = transitions
         self.settings = settings
+        self.animatedArtworkStore = animatedArtworkStore
         if settings?.bitPerfectMode == true {
             engine.setBitPerfect(true)
         }
@@ -1317,11 +1322,16 @@ final class PlayerController {
         PlayerWidgetPublisher.publish(song: state.currentSong, playing: state.isPlaying, positionMs: currentPositionMs(),
                                       durationMs: state.durationMs, database: database, forceReload: forceWidgetReload)
         guard let song = state.currentSong else {
+            animatedArtworkTask?.cancel()
+            animatedArtworkTask = nil
+            animatedArtwork = nil
+            animatedArtworkSongId = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             syncRemoteFeedbackState()
             return
         }
+        updateAnimatedArtwork(for: song)
         if artworkSongId != song.id {
             artworkSongId = song.id
             let exact = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 600)
@@ -1341,9 +1351,67 @@ final class PlayerController {
             MPNowPlayingInfoPropertyPlaybackRate: state.isPlaying ? 1.0 : 0.0,
         ]
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        addAnimatedArtwork(to: &info)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = state.isPlaying ? .playing : .paused
         syncRemoteFeedbackState()
+    }
+
+    private func updateAnimatedArtwork(for song: Song) {
+        guard UserDefaults.standard.bool(forKey: "player.animatedArtworkEnabled") else {
+            animatedArtworkTask?.cancel()
+            animatedArtworkTask = nil
+            animatedArtwork = nil
+            animatedArtworkSongId = nil
+            return
+        }
+        guard animatedArtworkSongId != song.id else { return }
+        animatedArtworkSongId = song.id
+        animatedArtwork = nil
+        animatedArtworkTask?.cancel()
+        guard let store = animatedArtworkStore else { return }
+        animatedArtworkTask = Task { [weak self] in
+            let result = await store.artwork(for: song)
+            guard !Task.isCancelled, let self, self.state.currentSong?.id == song.id else { return }
+            self.animatedArtwork = result
+            self.animatedArtworkTask = nil
+            self.updateNowPlaying()
+        }
+    }
+
+    private func addAnimatedArtwork(to info: inout [String: Any]) {
+        guard #available(iOS 26.0, *),
+              let animatedArtwork,
+              let store = animatedArtworkStore else { return }
+        let supported = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
+
+        if supported.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork),
+           let streamURL = animatedArtwork.squareStreamURL {
+            let artworkID = animatedArtwork.id + "|square"
+            info[MPNowPlayingInfoProperty1x1AnimatedArtwork] = MPMediaItemAnimatedArtwork(
+                artworkID: artworkID,
+                previewImageRequestHandler: { _ in
+                    await store.previewImage(for: streamURL)
+                },
+                videoAssetFileURLRequestHandler: { _ in
+                    await store.localVideoFile(for: streamURL, artworkID: artworkID)
+                }
+            )
+        }
+
+        if supported.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork),
+           let streamURL = animatedArtwork.tallStreamURL {
+            let artworkID = animatedArtwork.id + "|tall"
+            info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = MPMediaItemAnimatedArtwork(
+                artworkID: artworkID,
+                previewImageRequestHandler: { _ in
+                    await store.previewImage(for: streamURL)
+                },
+                videoAssetFileURLRequestHandler: { _ in
+                    await store.localVideoFile(for: streamURL, artworkID: artworkID)
+                }
+            )
+        }
     }
 
     private func loadArtwork(for song: Song) {
