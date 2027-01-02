@@ -291,7 +291,7 @@ struct PlayerMeshBackdropView: View {
     var body: some View {
         GeometryReader { proxy in
             let fraction = proxy.size.height > 0 ? min(max(seam / proxy.size.height, 0), 1) : 0
-            ZStack {
+            let meshContent = ZStack {
                 PlayerArtworkMesh.fallbackColor
                 if let mesh {
                     PlayerMeshLayerView(mesh: mesh, seamFraction: fraction)
@@ -317,6 +317,12 @@ struct PlayerMeshBackdropView: View {
                     )
                     .allowsHitTesting(false)
                 }
+            }
+
+            if secondaryMesh == nil {
+                meshContent.drawingGroup(opaque: true)
+            } else {
+                meshContent
             }
         }
         .accessibilityHidden(true)

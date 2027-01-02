@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private struct ArtworkSlideFrame: Identifiable {
+private struct ArtworkSlideFrame: Identifiable, @unchecked Sendable {
     let id: String
     let image: UIImage?
     let dominant: Color
@@ -17,7 +17,7 @@ private struct ArtworkSlideFrame: Identifiable {
 private final class ArtworkSlideFrameCache {
     static let shared = ArtworkSlideFrameCache()
     private var entries: [(id: String, frame: ArtworkSlideFrame)] = []
-    private let capacity = 8
+    private let capacity = 12
 
     func get(_ id: String) -> ArtworkSlideFrame? {
         entries.first { $0.id == id }?.frame
@@ -48,6 +48,8 @@ struct ReferencePlayerBackdrop: View {
     @State private var lastDragDirection = 1
     @State private var safeAreaTop: CGFloat = 0
     private static let duration = 0.88
+    static let maxArtworkPixels = 1200
+    private static let fallbackPixelSizes = [1200, 800, 600, 500, 340, 320, 180, 150, 144, 120]
 
     init(song: Song?, artworkDrag: Binding<Double>) {
         self.song = song
@@ -60,11 +62,12 @@ struct ReferencePlayerBackdrop: View {
                 initial.replaceCurrent(cachedFrame)
             } else if let cachedImage = ArtworkLoader.shared.cachedImage(
                 for: url,
-                maxPixels: 1600,
-                fallbackSizes: [800, 600, 500, 320, 150, 144, 120]
+                maxPixels: Self.maxArtworkPixels,
+                fallbackSizes: Self.fallbackPixelSizes
             ) {
-                let dominantARGB = LyricsPaletteCache.shared.cachedPalette(for: url)?.artworkDominant
-                    ?? LyricsPalette.fallback.artworkDominant
+                let sampledPalette = LyricsPaletteCache.shared.cachedPalette(for: url)
+                    ?? LyricsPaletteCache.shared.quickPalette(for: url, image: cachedImage)
+                let dominantARGB = sampledPalette.artworkDominant
                 let signature = Self.coverSignature(for: cachedImage)
                 let seedString = signature.map(String.init) ?? url.path
                 let isFull = max(cachedImage.size.width * cachedImage.scale, cachedImage.size.height * cachedImage.scale) > 500
@@ -77,8 +80,9 @@ struct ReferencePlayerBackdrop: View {
                     topMesh: PlayerArtworkMesh(image: cachedImage, seedString: seedString, edge: .top),
                     legacyPalette: PlayerLegacyMeshPalette(image: cachedImage),
                     coverSignature: signature,
-                    isFullResolution: isFull && LyricsPaletteCache.shared.cachedPalette(for: url) != nil
+                    isFullResolution: isFull
                 )
+                if isFull { ArtworkSlideFrameCache.shared.put(seeded) }
                 initial.replaceCurrent(seeded)
             }
         }
@@ -185,20 +189,21 @@ struct ReferencePlayerBackdrop: View {
                 frame = resolved
                 ArtworkSlideFrameCache.shared.put(frame)
                 let sameTrackOrCover = !frames.moving && (
+                    frames.current == nil ||
                     frames.current?.id == expectedID ||
                     (frame.coverSignature != nil && frame.coverSignature == frames.current?.coverSignature) ||
                     (frame.image == nil && frames.current != nil && frames.current?.image == nil)
                 )
                 if sameTrackOrCover {
                     frames.replaceCurrent(frame)
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { artworkDrag = 0 }
                     progress = 1
                 } else {
                     let start = direction == dragDirection ? dragProgress : 0
                     let began = frames.offer(frame, direction: direction)
                     if began { animatePair(from: start) }
                     else if !frames.moving {
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { artworkDrag = 0 }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) { artworkDrag = 0 }
                         progress = 1
                     }
                 }
@@ -238,6 +243,17 @@ struct ReferencePlayerBackdrop: View {
         } else { PlayerMissingArtworkBackdrop() }
     }
 
+    static func prewarm(url: URL) async {
+        let revision = ArtworkLoader.shared.revision(for: url.path)
+        let expectedID = "\(url.path)|\(revision)"
+        if let cached = ArtworkSlideFrameCache.shared.get(expectedID), cached.isFullResolution {
+            return
+        }
+        if let frame = await buildFrame(url: url), !Task.isCancelled {
+            ArtworkSlideFrameCache.shared.put(frame)
+        }
+    }
+
     private func loadOptional(_ url: URL?) async -> ArtworkSlideFrame? {
         guard let url else { return nil }
         return await load(url)
@@ -245,21 +261,36 @@ struct ReferencePlayerBackdrop: View {
 
     private func load(_ url: URL) async -> ArtworkSlideFrame? {
         let revision = ArtworkLoader.shared.revision(for: url.path)
-        async let image = ArtworkLoader.shared.image(for: url, maxPixels: 1600)
+        let expectedID = "\(url.path)|\(revision)"
+        if let cached = ArtworkSlideFrameCache.shared.get(expectedID), cached.isFullResolution {
+            return cached
+        }
+        return await Self.buildFrame(url: url)
+    }
+
+    private static func buildFrame(url: URL) async -> ArtworkSlideFrame? {
+        let revision = ArtworkLoader.shared.revision(for: url.path)
+        async let image = ArtworkLoader.shared.image(for: url, maxPixels: maxArtworkPixels)
         async let colors = LyricsPaletteCache.shared.palette(for: url)
         let (loaded, sampled) = await (image, colors)
         guard !Task.isCancelled, revision == ArtworkLoader.shared.revision(for: url.path) else { return nil }
-        let signature = loaded.flatMap(Self.coverSignature(for:))
-        let seedString = signature.map(String.init) ?? url.path
-        return ArtworkSlideFrame(id: "\(url.path)|\(revision)", image: loaded, dominant: Color(argb: sampled.artworkDominant),
-                                 statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
-                                 mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .bottom) },
-                                 topMesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .top) },
-                                 legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) },
-                                 coverSignature: signature)
+        return await Task.detached(priority: .userInitiated) {
+            let signature = loaded.flatMap(Self.coverSignature(for:))
+            let seedString = signature.map(String.init) ?? url.path
+            return ArtworkSlideFrame(
+                id: "\(url.path)|\(revision)",
+                image: loaded,
+                dominant: Color(argb: sampled.artworkDominant),
+                statusProfile: loaded.map { PlayerArtworkStatusProfile(image: $0, dominant: sampled.artworkDominant) },
+                mesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .bottom) },
+                topMesh: loaded.flatMap { PlayerArtworkMesh(image: $0, seedString: seedString, edge: .top) },
+                legacyPalette: loaded.flatMap { PlayerLegacyMeshPalette(image: $0) },
+                coverSignature: signature
+            )
+        }.value
     }
 
-    private static func coverSignature(for image: UIImage) -> UInt64? {
+    private nonisolated static func coverSignature(for image: UIImage) -> UInt64? {
         guard let cgImage = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let side = 8
         var pixels = [UInt32](repeating: 0, count: side * side)

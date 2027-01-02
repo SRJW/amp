@@ -48,19 +48,19 @@ enum PlayerDockMotion {
     }
 
     static func fade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.00, 0.28, t)
+        smoothstep(0.00, 0.06, t)
     }
 
     static func contentFade(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.26, 0.78, t)
+        smoothstep(0.22, 0.74, t)
     }
 
     static func miniPillFade(_ t: CGFloat) -> CGFloat {
-        1 - smoothstep(0.00, 0.28, t)
+        1 - smoothstep(0.00, 0.16, t)
     }
 
     static func featherDissolve(_ t: CGFloat) -> CGFloat {
-        smoothstep(0.72, 0.95, t)
+        smoothstep(0.28, 0.78, t)
     }
 
     static func pullRelease(offset: CGFloat, travel: CGFloat,
@@ -103,6 +103,13 @@ struct DockFrame: Equatable {
     var featherDissolve: CGFloat { PlayerDockMotion.featherDissolve(t) }
     var controlsOffsetY: CGFloat { PlayerDockMotion.clamp(1 - t, 0, 1) * PlayerDockMotion.controlsSlide }
     var scrim: Double { PlayerDockMotion.scrimAlpha * Double(t) }
+    /// Hide the resting cover slot until the flying cover is settled cleanly at `openRect`,
+    /// then keep the resting cover opaque underneath while `PlayerDockCover` dissolves away.
+    var slotHidden: Bool { docks && t < 0.91 }
+    var coverOpacity: Double {
+        guard docks else { return 0 }
+        return Double(1 - PlayerDockMotion.smoothstep(0.91, 0.99, t))
+    }
 
     func containerRect(screenSize: CGSize) -> CGRect {
         let full = CGRect(origin: .zero, size: screenSize)
@@ -117,8 +124,16 @@ struct DockFrame: Equatable {
 
     func artworkRect(open: CGRect) -> CGRect {
         guard docks, let mini else { return open }
-        let p = pow(PlayerDockMotion.clamp(t, 0, 1), 1.20)
-        return PlayerDockMotion.rect(open: open, mini: mini.rect, t: p, travel: travel)
+        let u = PlayerDockMotion.clamp(t, 0, 1)
+        let px = 1 - pow(1 - u, 1.55)
+        let py = 1 - pow(1 - u, 1.32)
+        func lerp(_ a: CGFloat, _ b: CGFloat, _ p: CGFloat) -> CGFloat { a + (b - a) * p }
+        return CGRect(
+            x: lerp(mini.minX, open.minX, px),
+            y: lerp(mini.minY, open.minY, py),
+            width: lerp(mini.width, open.width, px),
+            height: lerp(mini.height, open.height, py)
+        )
     }
 
     func artworkCorner(openCorner: CGFloat = 0) -> CGFloat {
@@ -371,7 +386,7 @@ struct PlayerDockCover: View {
     @State private var image: UIImage?
     @State private var imagePath: String?
 
-    private static let cacheSizes = [800, 600, 500, 320, 150, 144, 120]
+    private static let cacheSizes = [1200, 800, 600, 500, 340, 320, 180, 150, 144, 120]
 
     var body: some View {
         let appearance = settings.playerBackground
@@ -384,14 +399,15 @@ struct PlayerDockCover: View {
             frosted: appearance.gradientStyle == .frostedArtwork
         )
         let dissolve = frame.featherDissolve
-        let shadowAlpha = Double(1 - PlayerDockMotion.smoothstep(0.0, 0.35, frame.t))
+        let shadowAlpha = Double(1 - PlayerDockMotion.smoothstep(0.0, 0.14, frame.t))
+        let needsSideFeather = openRect.width < screen.width - 0.5 && dissolve > 0.001
         Group {
             if let image, imagePath == song.url.path {
                 Image(uiImage: image).resizable().scaledToFill()
-            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes) {
+            } else if let cached = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1200, fallbackSizes: Self.cacheSizes) {
                 Image(uiImage: cached).resizable().scaledToFill()
             } else {
-                SongArtworkView(song: song, maxPixels: 800)
+                SongArtworkView(song: song, maxPixels: 1200)
             }
         }
         .frame(width: rect.width, height: rect.height)
@@ -402,12 +418,29 @@ struct PlayerDockCover: View {
                 Color.white.opacity(Double(1 - dissolve))
             }
         }
-        .shadow(color: .black.opacity(0.20 * shadowAlpha), radius: 6 * shadowAlpha, y: 2 * shadowAlpha)
+        .mask {
+            if needsSideFeather {
+                let side = PlayerArtworkComposition.sideFeather
+                ZStack {
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: side),
+                        .init(color: .white, location: 1 - side),
+                        .init(color: .clear, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                    Color.white.opacity(Double(1 - dissolve))
+                }
+            } else {
+                Color.white
+            }
+        }
+        .shadow(color: .black.opacity(0.14 * shadowAlpha), radius: 5 * shadowAlpha, y: 2 * shadowAlpha)
+        .opacity(frame.coverOpacity)
         .position(x: rect.midX, y: rect.midY)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: song.url.path, initial: true) { _, path in
-            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes)
+            image = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1200, fallbackSizes: Self.cacheSizes)
             imagePath = path
         }
         .task(id: song.url.path) {
@@ -415,14 +448,14 @@ struct PlayerDockCover: View {
             if let current = image, imagePath == path, max(current.size.width, current.size.height) >= 600 {
                 return
             }
-            if let hiRes = await ArtworkLoader.shared.image(for: song.url, maxPixels: 800), !Task.isCancelled {
+            if let hiRes = await ArtworkLoader.shared.image(for: song.url, maxPixels: 1200), !Task.isCancelled {
                 image = hiRes
                 imagePath = path
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: ArtworkLoader.didChange)) { note in
             guard note.object as? String == song.url.path else { return }
-            if let updated = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 800, fallbackSizes: Self.cacheSizes) {
+            if let updated = ArtworkLoader.shared.cachedImage(for: song.url, maxPixels: 1200, fallbackSizes: Self.cacheSizes) {
                 image = updated
                 imagePath = song.url.path
             }

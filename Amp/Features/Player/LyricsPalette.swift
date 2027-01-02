@@ -468,6 +468,16 @@ actor LyricsPaletteCache {
         return memory.get(source, revision: ArtworkLoader.shared.revision(for: url.path))
     }
 
+    /// Synchronously derives and caches a palette from an already-decoded image in memory.
+    nonisolated func quickPalette(for url: URL, image: UIImage) -> LyricsPalette {
+        let source = ArtworkPaletteSource.track(url)
+        let revision = ArtworkLoader.shared.revision(for: url.path)
+        if let cached = memory.get(source, revision: revision) { return cached }
+        let palette = image.cgImage.flatMap(Self.sample).map(LyricsPalette.fromPixels) ?? .fallback
+        memory.put(palette, source: source, revision: revision)
+        return palette
+    }
+
     func palette(for url: URL) async -> LyricsPalette {
         await palette(for: .track(url))
     }
@@ -488,7 +498,7 @@ actor LyricsPaletteCache {
     }
 
     /// ARGB pixels of [image] scaled to 32 × 32.
-    private static func sample(_ image: CGImage) -> [UInt32]? {
+    private nonisolated static func sample(_ image: CGImage) -> [UInt32]? {
         let size = samplePixels
         var rgba = [UInt8](repeating: 0, count: size * size * 4)
         let drawn: Bool = rgba.withUnsafeMutableBytes { buffer in

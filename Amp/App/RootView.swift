@@ -123,16 +123,12 @@ struct RootView: View {
                 }
                 .onChange(of: player.state.currentSong?.url, initial: true) { _, url in
                     if let url {
-                        Task.detached(priority: .userInitiated) {
-                            async let artwork = ArtworkLoader.shared.image(for: url, maxPixels: 800)
-                            async let palette = LyricsPaletteCache.shared.palette(for: url)
-                            _ = await (artwork, palette)
-                        }
+                        Task { await ReferencePlayerBackdrop.prewarm(url: url) }
                     }
                     guard !dock.isMoving, geometry.size.width > 0, geometry.size.height > 0 else { return }
                     let coverH = PlayerArtworkComposition.artworkHeight(in: geometry.size)
                     let imageSize = url.flatMap {
-                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 800, fallbackSizes: [600, 500, 320, 150, 144, 120])?.size
+                        ArtworkLoader.shared.cachedImage(for: $0, maxPixels: 1200, fallbackSizes: [800, 600, 500, 340, 320, 180, 150, 144, 120])?.size
                     } ?? CGSize(width: 1, height: 1)
                     let rect = PlayerArtworkComposition.playerFrame(
                         image: imageSize,
@@ -788,7 +784,7 @@ private struct PlayerDockOverlay: View {
         ZStack {
             NowPlayingView(drag: playerMotion)
                 .frame(width: screenSize.width, height: screenSize.height)
-                .environment(\.playerArtworkInFlight, dock.isMoving)
+                .environment(\.playerArtworkInFlight, dock.frame().slotHidden)
 
             PlayerDockCoverHost(openRect: artworkFrames.expanded, screenSize: screenSize)
         }
