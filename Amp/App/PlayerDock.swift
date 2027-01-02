@@ -129,10 +129,10 @@ struct DockFrame: Equatable {
         let py = 1 - pow(1 - u, 1.32)
         func lerp(_ a: CGFloat, _ b: CGFloat, _ p: CGFloat) -> CGFloat { a + (b - a) * p }
         return CGRect(
-            x: lerp(mini.minX, open.minX, px),
-            y: lerp(mini.minY, open.minY, py),
-            width: lerp(mini.width, open.width, px),
-            height: lerp(mini.height, open.height, py)
+            x: lerp(mini.rect.minX, open.minX, px),
+            y: lerp(mini.rect.minY, open.minY, py),
+            width: lerp(mini.rect.width, open.width, px),
+            height: lerp(mini.rect.height, open.height, py)
         )
     }
 
