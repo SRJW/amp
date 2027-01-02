@@ -844,7 +844,7 @@ private struct HomeZoomDestinationModifier: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
             switch kind {
-            case .recentlyAdded, .genreMix, .moodMix:
+            case .recentlyAdded, .favoriteSongs, .heavyRotation, .genreMix, .moodMix:
                 content.navigationTransition(.zoom(sourceID: kind.zoomSourceID, in: namespace))
             case .favoriteAlbums:
                 content
