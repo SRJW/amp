@@ -219,82 +219,125 @@ struct HomeRecentlyAddedCollage: View {
     }
 }
 
-/// Electric cobalt-to-aqua Shuffle All hero artwork matching reference IMG_4330.
+/// Electric cobalt-to-aqua Shuffle All hero artwork matching Apple Music (IMG_4340 / IMG_4330).
 struct HomeShuffleArtwork: View {
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.047, green: 0.365, blue: 0.973),
-                    Color(red: 0.000, green: 0.502, blue: 1.000),
-                    Color(red: 0.070, green: 0.722, blue: 0.945)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if #available(iOS 18.0, *) {
+                MeshGradient(
+                    width: 3,
+                    height: 3,
+                    points: [
+                        SIMD2(0.0, 0.0), SIMD2(0.52, 0.0), SIMD2(1.0, 0.0),
+                        SIMD2(0.0, 0.50), SIMD2(0.46, 0.48), SIMD2(1.0, 0.50),
+                        SIMD2(0.0, 1.0), SIMD2(0.48, 1.0), SIMD2(1.0, 1.0)
+                    ],
+                    colors: [
+                        Color(red: 0.106, green: 0.392, blue: 0.941),
+                        Color(red: 0.055, green: 0.322, blue: 0.914),
+                        Color(red: 0.016, green: 0.161, blue: 0.765),
 
-            RadialGradient(
-                colors: [Color(red: 0.18, green: 0.84, blue: 0.98).opacity(0.65), .clear],
-                center: UnitPoint(x: 0.88, y: 0.84),
-                startRadius: 10,
-                endRadius: 230
-            )
+                        Color(red: 0.153, green: 0.620, blue: 0.839),
+                        Color(red: 0.110, green: 0.486, blue: 0.945),
+                        Color(red: 0.012, green: 0.392, blue: 0.996),
 
-            RadialGradient(
-                colors: [Color(red: 0.04, green: 0.24, blue: 0.92).opacity(0.55), .clear],
-                center: UnitPoint(x: 0.15, y: 0.12),
-                startRadius: 6,
-                endRadius: 210
-            )
+                        Color(red: 0.067, green: 0.718, blue: 0.761),
+                        Color(red: 0.118, green: 0.722, blue: 0.965),
+                        Color(red: 0.125, green: 0.678, blue: 0.812)
+                    ]
+                )
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.08, green: 0.36, blue: 0.94),
+                        Color(red: 0.04, green: 0.48, blue: 0.96),
+                        Color(red: 0.10, green: 0.70, blue: 0.86)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                RadialGradient(
+                    colors: [Color(red: 0.016, green: 0.161, blue: 0.765).opacity(0.85), .clear],
+                    center: UnitPoint(x: 0.96, y: 0.04),
+                    startRadius: 6,
+                    endRadius: 210
+                )
+
+                RadialGradient(
+                    colors: [Color(red: 0.067, green: 0.718, blue: 0.761).opacity(0.85), .clear],
+                    center: UnitPoint(x: 0.06, y: 0.94),
+                    startRadius: 8,
+                    endRadius: 215
+                )
+            }
 
             Image(systemName: "shuffle")
-                .font(.system(size: 84, weight: .bold))
-                .foregroundStyle(Color(red: 0.96, green: 0.965, blue: 0.975))
-                .offset(y: -26)
+                .font(.system(size: 84, weight: .semibold))
+                .foregroundStyle(Color(red: 0.965, green: 0.97, blue: 0.98))
+                .offset(y: -28)
         }
     }
 }
 
-/// Coral, rose, amber, and magenta sunset mesh gradient + rounded 5-point star matching reference IMG_4331.
+/// Coral, crimson-rose, and warm tangerine mesh gradient + crisp rounded 5-point star matching IMG_4340 / IMG_4331.
 struct HomeFavoriteSongsArtwork: View {
-    var starSize: CGFloat = 114
-    var starOffsetY: CGFloat = -26
+    var starSize: CGFloat = 104
+    var starOffsetY: CGFloat = -24
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.80, green: 0.32, blue: 0.19),
-                    Color(red: 0.89, green: 0.42, blue: 0.44),
-                    Color(red: 0.96, green: 0.28, blue: 0.42)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            if #available(iOS 18.0, *) {
+                MeshGradient(
+                    width: 3,
+                    height: 3,
+                    points: [
+                        SIMD2(0.0, 0.0), SIMD2(0.52, 0.0), SIMD2(1.0, 0.0),
+                        SIMD2(0.0, 0.50), SIMD2(0.50, 0.48), SIMD2(1.0, 0.52),
+                        SIMD2(0.0, 1.0), SIMD2(0.50, 1.0), SIMD2(1.0, 1.0)
+                    ],
+                    colors: [
+                        Color(red: 0.784, green: 0.278, blue: 0.275),
+                        Color(red: 0.765, green: 0.192, blue: 0.400),
+                        Color(red: 0.847, green: 0.282, blue: 0.239),
 
-            RadialGradient(
-                colors: [Color(red: 0.95, green: 0.62, blue: 0.20).opacity(0.88), .clear],
-                center: UnitPoint(x: 0.88, y: 0.56),
-                startRadius: 10,
-                endRadius: 210
-            )
+                        Color(red: 0.914, green: 0.333, blue: 0.294),
+                        Color(red: 0.855, green: 0.345, blue: 0.180),
+                        Color(red: 0.976, green: 0.455, blue: 0.118),
 
-            RadialGradient(
-                colors: [Color(red: 0.93, green: 0.22, blue: 0.55).opacity(0.90), .clear],
-                center: UnitPoint(x: 0.18, y: 0.88),
-                startRadius: 12,
-                endRadius: 210
-            )
+                        Color(red: 0.961, green: 0.416, blue: 0.118),
+                        Color(red: 0.988, green: 0.318, blue: 0.345),
+                        Color(red: 0.953, green: 0.243, blue: 0.443)
+                    ]
+                )
+            } else {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.78, green: 0.27, blue: 0.32),
+                        Color(red: 0.92, green: 0.35, blue: 0.25),
+                        Color(red: 0.96, green: 0.25, blue: 0.44)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
 
-            RadialGradient(
-                colors: [Color(red: 0.78, green: 0.28, blue: 0.14).opacity(0.75), .clear],
-                center: UnitPoint(x: 0.08, y: 0.08),
-                startRadius: 8,
-                endRadius: 185
-            )
+                RadialGradient(
+                    colors: [Color(red: 0.97, green: 0.45, blue: 0.12).opacity(0.88), .clear],
+                    center: UnitPoint(x: 0.10, y: 0.90),
+                    startRadius: 10,
+                    endRadius: 215
+                )
 
-            RoundedStarShape(innerRatio: 0.45, cornerRadiusFactor: 0.088)
-                .fill(Color(red: 0.97, green: 0.955, blue: 0.945))
+                RadialGradient(
+                    colors: [Color(red: 0.765, green: 0.192, blue: 0.400).opacity(0.75), .clear],
+                    center: UnitPoint(x: 0.50, y: 0.06),
+                    startRadius: 8,
+                    endRadius: 180
+                )
+            }
+
+            RoundedStarShape()
+                .fill(Color(red: 0.975, green: 0.96, blue: 0.95))
                 .frame(width: starSize, height: starSize)
                 .offset(y: starOffsetY)
         }
@@ -352,11 +395,11 @@ struct HomeAdaptiveHeroFooterCard<Artwork: View>: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(subtitle)
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.system(size: 14.5, weight: .regular))
                         .foregroundStyle(footerTone.subtitle)
                         .lineLimit(1)
                     Text(title)
-                        .font(.system(size: 18.5, weight: .bold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(footerTone.text)
                         .lineLimit(1)
                 }
@@ -838,9 +881,9 @@ struct HomeMixDetailView: View {
                 ZStack {
                     Color.clear
                         .frame(height: 270)
-                    RoundedStarShape(innerRatio: 0.45, cornerRadiusFactor: 0.088)
-                        .fill(Color(red: 0.97, green: 0.955, blue: 0.945))
-                        .frame(width: 132, height: 132)
+                    RoundedStarShape()
+                        .fill(Color(red: 0.975, green: 0.96, blue: 0.95))
+                        .frame(width: 122, height: 122)
                         .padding(.top, 54)
                 }
                 .frame(maxWidth: .infinity)

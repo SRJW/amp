@@ -156,10 +156,10 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Your Library"))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.84))
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.80))
                     Text(L("Shuffle All"))
-                        .font(.system(size: 18.5, weight: .bold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 .padding(16)
@@ -181,22 +181,14 @@ struct HomeView: View {
             router.open(.homeCollection(.favoriteSongs))
         } label: {
             ZStack(alignment: .bottomLeading) {
-                HomeFavoriteSongsArtwork(starSize: 114, starOffsetY: -26)
-
-                LinearGradient(
-                    colors: [.clear, Color.black.opacity(0.16), Color.black.opacity(0.38)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 110)
-                .frame(maxHeight: .infinity, alignment: .bottom)
+                HomeFavoriteSongsArtwork()
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L("Playlist"))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.86))
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.80))
                     Text(L("Favorite Songs"))
-                        .font(.system(size: 18.5, weight: .bold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 .padding(16)
@@ -301,11 +293,11 @@ struct HomeView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(album.artist)
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.82))
+                        .font(.system(size: 14.5, weight: .regular))
+                        .foregroundStyle(.white.opacity(0.80))
                         .lineLimit(1)
                     Text(CollectionDisplayTitle.normalized(album.title))
-                        .font(.system(size: 18.5, weight: .bold))
+                        .font(.system(size: 16.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                 }
@@ -456,10 +448,10 @@ struct HomeView: View {
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L("Recently Added"))
-                                        .font(.system(size: 13.5, weight: .medium))
-                                        .foregroundStyle(.white.opacity(0.84))
+                                        .font(.system(size: 14.5, weight: .regular))
+                                        .foregroundStyle(.white.opacity(0.80))
                                     Text(L("New in %@", mix.title))
-                                        .font(.system(size: 18, weight: .bold))
+                                        .font(.system(size: 16.5, weight: .semibold))
                                         .foregroundStyle(.white)
                                         .lineLimit(2)
                                 }

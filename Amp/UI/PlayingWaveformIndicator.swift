@@ -55,8 +55,9 @@ struct PlayingWaveformIndicator: View {
 
 /// Softly rounded 5-point star matching Apple Music's "Favorite Songs" playlist emblem.
 struct RoundedStarShape: Shape {
-    var innerRatio: CGFloat = 0.45
-    var cornerRadiusFactor: CGFloat = 0.085
+    var innerRatio: CGFloat = 0.455
+    var tipRadiusFactor: CGFloat = 0.032
+    var valleyRadiusFactor: CGFloat = 0.008
 
     func path(in rect: CGRect) -> Path {
         let center = CGPoint(x: rect.midX, y: rect.midY)
@@ -75,7 +76,8 @@ struct RoundedStarShape: Shape {
         }
 
         let segLength = hypot(vertices[1].x - vertices[0].x, vertices[1].y - vertices[0].y)
-        let cornerRadius = min(outerRadius * 2 * cornerRadiusFactor, segLength * 0.42)
+        let tipRadius = min(outerRadius * 2 * tipRadiusFactor, segLength * 0.42)
+        let valleyRadius = min(outerRadius * 2 * valleyRadiusFactor, segLength * 0.42)
 
         var path = Path()
         let startMid = CGPoint(
@@ -88,7 +90,8 @@ struct RoundedStarShape: Shape {
             let current = vertices[i]
             let next = vertices[(i + 1) % 10]
             let nextMid = CGPoint(x: (current.x + next.x) * 0.5, y: (current.y + next.y) * 0.5)
-            path.addArc(tangent1End: current, tangent2End: nextMid, radius: cornerRadius)
+            let radius = i.isMultiple(of: 2) ? tipRadius : valleyRadius
+            path.addArc(tangent1End: current, tangent2End: nextMid, radius: radius)
         }
         path.closeSubpath()
         return path
